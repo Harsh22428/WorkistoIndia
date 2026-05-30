@@ -1,0 +1,151 @@
+import puppeteer from "puppeteer";
+import { supabaseAdmin } from "../lib/supabase";
+
+function esc(s: any): string {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] as string));
+}
+
+function skillChips(skills: string[], bg = "#eee", fg = "#222"): string {
+  return (skills ?? [])
+    .map((s) => `<span class="chip" style="background:${bg};color:${fg}">${esc(s)}</span>`)
+    .join("");
+}
+
+const SIMPLE = (p: any) => `
+<!doctype html><html><head><meta charset="utf-8"/><style>
+body{font-family:Arial,Helvetica,sans-serif;color:#222;margin:40px;font-size:13px;line-height:1.5}
+h1{margin:0 0 4px;font-size:26px}
+h2{margin:18px 0 6px;font-size:14px;border-bottom:1px solid #999;padding-bottom:3px;letter-spacing:1px;text-transform:uppercase}
+.meta{color:#555;margin-bottom:10px}
+.chip{display:inline-block;padding:3px 8px;border-radius:10px;margin:2px;font-size:12px}
+</style></head><body>
+<h1>${esc(p.name)}</h1>
+<div class="meta">${esc(p.email)} • ${esc(p.mobile)} • ${esc(p.location ?? "")}</div>
+${p.summary ? `<h2>Summary</h2><p>${esc(p.summary)}</p>` : ""}
+<h2>Skills</h2><div>${skillChips(p.skills ?? [])}</div>
+<h2>Experience</h2><p>${esc(p.experience_years ?? 0)} years</p>
+<h2>Education</h2><p>${esc(p.education ?? "")}</p>
+</body></html>`;
+
+// Modern: two-column, accent color on the left, chip-style skills, clean sans-serif.
+const MODERN = (p: any) => `
+<!doctype html><html><head><meta charset="utf-8"/><style>
+*{box-sizing:border-box}
+body{font-family:'Helvetica Neue',Arial,sans-serif;color:#1f2937;margin:0;font-size:12.5px;line-height:1.55}
+.wrap{display:grid;grid-template-columns:35% 65%;min-height:1122px}
+.left{background:#0b5fff;color:#fff;padding:32px 22px}
+.left h1{font-size:24px;margin:0 0 4px;font-weight:700;letter-spacing:.2px}
+.left .title{color:#d6e3ff;font-size:12px;margin-bottom:18px}
+.left h3{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#bfd3ff;margin:18px 0 6px;border-bottom:1px solid rgba(255,255,255,.25);padding-bottom:4px}
+.left .contact div{margin:3px 0}
+.right{padding:32px 28px}
+.right h2{font-size:14px;text-transform:uppercase;letter-spacing:1.5px;color:#0b5fff;margin:14px 0 8px;border-bottom:2px solid #0b5fff;padding-bottom:4px}
+.chip{display:inline-block;padding:4px 9px;border-radius:999px;margin:3px 3px 3px 0;font-size:11.5px}
+.summary{color:#374151}
+.section p{margin:4px 0 10px}
+</style></head><body>
+<div class="wrap">
+  <aside class="left">
+    <h1>${esc(p.name)}</h1>
+    <div class="title">${esc(p.headline ?? "Professional")}</div>
+    <h3>Contact</h3>
+    <div class="contact">
+      <div>${esc(p.email)}</div>
+      <div>${esc(p.mobile)}</div>
+      <div>${esc(p.location ?? "")}</div>
+    </div>
+    <h3>Skills</h3>
+    <div>${skillChips(p.skills ?? [], "rgba(255,255,255,.15)", "#fff")}</div>
+    <h3>Languages</h3>
+    <div>${skillChips(p.languages ?? ["English", "Hindi"], "rgba(255,255,255,.15)", "#fff")}</div>
+  </aside>
+  <main class="right">
+    ${p.summary ? `<section class="section"><h2>Summary</h2><p class="summary">${esc(p.summary)}</p></section>` : ""}
+    <section class="section">
+      <h2>Experience</h2>
+      <p><strong>${esc(p.experience_years ?? 0)} years</strong> of professional experience across ${esc((p.skills ?? []).slice(0, 3).join(", "))}.</p>
+    </section>
+    <section class="section">
+      <h2>Education</h2>
+      <p>${esc(p.education ?? "")}</p>
+    </section>
+    <section class="section">
+      <h2>Preferences</h2>
+      <p>Preferred location: ${esc(p.preferred_location ?? "Flexible")}<br/>
+      Expected salary: ${p.expected_salary ? `₹${esc(p.expected_salary)}` : "Negotiable"}</p>
+    </section>
+  </main>
+</div>
+</body></html>`;
+
+// Corporate: formal serif, monochrome, rule lines, no color accents, sidebar on right.
+const CORPORATE = (p: any) => `
+<!doctype html><html><head><meta charset="utf-8"/><style>
+*{box-sizing:border-box}
+body{font-family:'Georgia','Times New Roman',serif;color:#111;margin:0;font-size:12.5px;line-height:1.6}
+.page{padding:48px 56px}
+.head{text-align:center;border-bottom:2px solid #111;padding-bottom:14px;margin-bottom:18px}
+.head h1{margin:0;font-size:28px;letter-spacing:3px;font-weight:normal}
+.head .meta{margin-top:6px;font-size:11.5px;letter-spacing:1px;color:#333}
+.grid{display:grid;grid-template-columns:68% 32%;gap:28px}
+h2{font-size:12.5px;text-transform:uppercase;letter-spacing:2px;border-bottom:1px solid #111;padding-bottom:3px;margin:18px 0 8px;font-weight:bold}
+.chip{display:inline-block;padding:2px 0;margin:0 10px 3px 0;font-size:12px}
+.side ul{padding-left:16px;margin:4px 0}
+.side li{margin-bottom:3px}
+</style></head><body>
+<div class="page">
+  <header class="head">
+    <h1>${esc((p.name ?? "").toUpperCase())}</h1>
+    <div class="meta">${esc(p.email)}  |  ${esc(p.mobile)}  |  ${esc(p.location ?? "")}</div>
+  </header>
+  <div class="grid">
+    <main>
+      ${p.summary ? `<h2>Professional Summary</h2><p>${esc(p.summary)}</p>` : ""}
+      <h2>Professional Experience</h2>
+      <p><em>${esc(p.experience_years ?? 0)} years</em> — bringing expertise in ${esc((p.skills ?? []).slice(0, 4).join(", "))}.</p>
+      <h2>Education</h2>
+      <p>${esc(p.education ?? "")}</p>
+    </main>
+    <aside class="side">
+      <h2>Core Skills</h2>
+      <ul>${(p.skills ?? []).map((s: string) => `<li>${esc(s)}</li>`).join("")}</ul>
+      <h2>Preferences</h2>
+      <ul>
+        <li>Location: ${esc(p.preferred_location ?? "Open")}</li>
+        <li>Salary: ${p.expected_salary ? `₹${esc(p.expected_salary)}` : "Negotiable"}</li>
+      </ul>
+    </aside>
+  </div>
+</div>
+</body></html>`;
+
+const TEMPLATES = { simple: SIMPLE, modern: MODERN, corporate: CORPORATE };
+export type ResumeTemplate = keyof typeof TEMPLATES;
+
+export async function generateResumePdf(userId: number, template: ResumeTemplate = "simple") {
+  const admin = supabaseAdmin();
+  const { data: user } = await admin.from("users").select("name, email, mobile").eq("id", userId).single();
+  const { data: profile } = await admin.from("candidate_profiles").select("*").eq("user_id", userId).single();
+  const render = TEMPLATES[template] ?? SIMPLE;
+  const html = render({
+    ...user,
+    ...profile,
+    location: profile?.current_location ?? profile?.preferred_location,
+    summary: profile?.summary ?? `Professional with ${profile?.experience_years ?? 0} years of experience.`,
+  });
+
+  const browser = await puppeteer.launch({ args: ["--no-sandbox", "--disable-setuid-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: "networkidle0" });
+    const pdf = await page.pdf({ format: "A4", margin: { top: "20mm", bottom: "20mm", left: "15mm", right: "15mm" } });
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
+    const path = `${userId}/generated_${template}_${Date.now()}.pdf`;
+    await admin.storage.from(bucket).upload(path, pdf, { contentType: "application/pdf", upsert: true });
+    const { data: pub } = admin.storage.from(bucket).getPublicUrl(path);
+    await admin.from("resumes").insert({ user_id: userId, resume_file: pub.publicUrl, resume_score: 85 });
+    return pub.publicUrl;
+  } finally {
+    await browser.close();
+  }
+}

@@ -1,0 +1,43 @@
+"use client";
+import { useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
+
+export default function AuthCallback() {
+  const router = useRouter();
+  const next = useSearchParams().get("next") ?? "/candidate";
+
+  useEffect(() => {
+    (async () => {
+      await supabase.auth.getSession();
+      let user: any = null;
+      try {
+        const pendingRole = typeof window !== "undefined" ? sessionStorage.getItem("pending_role") : null;
+        const body: Record<string, unknown> = {};
+        if (pendingRole) body.role = pendingRole;
+        const res = await api<{ user: any }>("/api/auth/sync", { method: "POST", body: JSON.stringify(body) });
+        user = res?.user;
+        if (typeof window !== "undefined") sessionStorage.removeItem("pending_role");
+      } catch { /* already provisioned */ }
+
+      if (user && !user.mobile_verified) {
+        router.replace(`/verify-phone?next=${encodeURIComponent(next)}`);
+        return;
+      }
+      router.replace(next);
+    })();
+  }, [next, router]);
+
+  return (
+    <div className="flex flex-col items-center gap-4 py-10 text-center">
+      <div className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-current border-t-transparent" />
+      </div>
+      <div>
+        <h2 className="font-display text-xl font-bold">Signing you in…</h2>
+        <p className="mt-1 text-sm text-ink-500">Hang tight, redirecting to your dashboard.</p>
+      </div>
+    </div>
+  );
+}

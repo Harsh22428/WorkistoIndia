@@ -1,0 +1,151 @@
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { LanguageSwitcher } from "./LanguageSwitcher";
+import { Button } from "./ui/Button";
+import { Icon } from "./ui/Icon";
+import { Drawer } from "./ui/Drawer";
+
+export function SiteHeader() {
+  const t = useTranslations();
+  const pathname = usePathname();
+  const [open, setOpen] = useState(false);
+
+  const links = [
+    { href: "/jobs", label: t("nav.jobs") },
+    { href: "/employers", label: t("nav.employers") },
+    { href: "/services", label: t("nav.services") },
+    { href: "/partner-program", label: t("nav.partnerProgram") },
+  ];
+
+  return (
+    <>
+      <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/80 backdrop-blur supports-[backdrop-filter]:bg-white/70">
+        <div className="container-app flex h-16 items-center justify-between gap-3">
+          <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-pop">
+              <Icon.Briefcase size={18} />
+            </span>
+            <span className="text-ink-900">{t("brand")}</span>
+          </Link>
+
+          <nav className="hidden items-center gap-1 md:flex">
+            {links.map((l) => {
+              const active = pathname === l.href || pathname?.startsWith(l.href + "/");
+              return (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium ${active ? "text-brand-700" : "text-ink-700 hover:text-ink-900 hover:bg-ink-100"}`}
+                >
+                  {l.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden md:block"><LanguageSwitcher /></div>
+            <Button href="/login" variant="ghost" size="sm" className="hidden sm:inline-flex">{t("nav.login")}</Button>
+            <Button href="/register" variant="primary" size="sm" className="hidden sm:inline-flex">{t("nav.register")}</Button>
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="btn-icon btn-outline md:hidden"
+              aria-label="Open menu"
+            >
+              <Icon.Menu />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <Drawer open={open} onClose={() => setOpen(false)} side="right" title={t("brand")}>
+        <nav className="space-y-1">
+          {links.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              onClick={() => setOpen(false)}
+              className="nav-item"
+            >
+              {l.label}
+              <Icon.ChevronRight size={16} className="ml-auto text-ink-400" />
+            </Link>
+          ))}
+        </nav>
+        <div className="my-5 divider" />
+        <div className="space-y-2">
+          <Button href="/login" variant="outline" className="w-full">{t("nav.login")}</Button>
+          <Button href="/register" variant="primary" className="w-full">{t("nav.register")}</Button>
+        </div>
+        <div className="mt-5 flex items-center justify-between rounded-xl border border-ink-100 bg-ink-50 p-3">
+          <span className="text-xs font-semibold uppercase tracking-wide text-ink-500">Language</span>
+          <LanguageSwitcher />
+        </div>
+      </Drawer>
+    </>
+  );
+}
+
+export function SiteFooter() {
+  const t = useTranslations();
+  return (
+    <footer className="mt-16 border-t border-ink-100 bg-white">
+      <div className="container-app py-10 md:py-14">
+        <div className="grid gap-8 md:grid-cols-12">
+          <div className="md:col-span-4">
+            <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-pop">
+                <Icon.Briefcase size={18} />
+              </span>
+              {t("brand")}
+            </Link>
+            <p className="mt-3 max-w-sm text-sm text-ink-600">{t("tagline")}</p>
+            <div className="mt-4 flex gap-2">
+              <a className="btn-icon btn-outline" aria-label="Email" href="mailto:hi@workistoindia.com"><Icon.Mail /></a>
+              <a className="btn-icon btn-outline" aria-label="Phone" href="tel:+910000000000"><Icon.Phone /></a>
+              <a className="btn-icon btn-outline" aria-label="Website" href="#"><Icon.Globe /></a>
+            </div>
+          </div>
+          <div className="md:col-span-2">
+            <div className="font-display text-sm font-semibold text-ink-900">{t("footer.forCandidates")}</div>
+            <ul className="mt-3 space-y-2 text-sm text-ink-600">
+              <li><Link className="hover:text-ink-900" href="/jobs">{t("footer.findJobs")}</Link></li>
+              <li><Link className="hover:text-ink-900" href="/services">{t("footer.careerServices")}</Link></li>
+              <li><Link className="hover:text-ink-900" href="/register">{t("footer.createProfile")}</Link></li>
+            </ul>
+          </div>
+          <div className="md:col-span-2">
+            <div className="font-display text-sm font-semibold text-ink-900">{t("footer.forEmployers")}</div>
+            <ul className="mt-3 space-y-2 text-sm text-ink-600">
+              <li><Link className="hover:text-ink-900" href="/employers">{t("footer.postAJob")}</Link></li>
+              <li><Link className="hover:text-ink-900" href="/employers#pricing">{t("footer.pricing")}</Link></li>
+            </ul>
+          </div>
+          <div className="md:col-span-2">
+            <div className="font-display text-sm font-semibold text-ink-900">{t("footer.company")}</div>
+            <ul className="mt-3 space-y-2 text-sm text-ink-600">
+              <li><Link className="hover:text-ink-900" href="/partner-program">{t("footer.partnerProgram")}</Link></li>
+              <li><Link className="hover:text-ink-900" href="/contact">{t("footer.contact")}</Link></li>
+            </ul>
+          </div>
+          <div className="md:col-span-2">
+            <div className="font-display text-sm font-semibold text-ink-900">Newsletter</div>
+            <p className="mt-3 text-sm text-ink-600">Job tips and platform updates.</p>
+            <form className="mt-3 flex gap-2">
+              <input type="email" placeholder="you@email.com" className="input flex-1" />
+              <button className="btn-primary btn-sm" type="submit">Join</button>
+            </form>
+          </div>
+        </div>
+        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-ink-100 pt-6 md:flex-row">
+          <div className="text-xs text-ink-500">© {new Date().getFullYear()} {t("brand")}. All rights reserved.</div>
+          <div className="text-xs text-ink-500">Made with care for India.</div>
+        </div>
+      </div>
+    </footer>
+  );
+}

@@ -1,0 +1,31 @@
+import { Router } from "express";
+import auth from "./auth";
+import candidate from "./candidate";
+import jobs from "./jobs";
+import employer from "./employer";
+import matching from "./matching";
+import payment from "./payment";
+import admin from "./admin";
+import superadmin from "./superadmin";
+import analytics from "./analytics";
+import notifications from "./notifications";
+import partner from "./partner";
+import plans from "./plans";
+import internal from "./internal";
+
+const r = Router();
+r.use("/auth", auth);
+r.use("/plans", plans);
+r.use("/candidate", candidate);
+r.use("/jobs", jobs);
+r.use("/employer", employer);
+r.use("/matching", matching);
+r.use("/payment", payment);
+r.use("/admin", admin);
+r.use("/superadmin", superadmin);
+r.use("/analytics", analytics);
+r.use("/notifications", notifications);
+r.use("/partner", partner);
+r.use("/internal", internal);
+
+export default r;

@@ -1,0 +1,176 @@
+import { Router } from "express";
+import multer from "multer";
+import pdfParse from "pdf-parse";
+import { z } from "zod";
+import { authJwt, requireRole } from "../middleware/auth";
+import { supabaseAdmin } from "../lib/supabase";
+import { CandidateProfileSchema } from "@workisto/shared";
+import { analyzeResumeText } from "@workisto/shared";
+import { recalcProfileScore } from "../services/profileScore";
+import { recommendedJobsForCandidate } from "../services/matching";
+import { generateResumePdf } from "../services/resumeGenerator";
+import { HttpError } from "../middleware/error";
+
+const r = Router();
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+r.use(authJwt, requireRole("candidate"));
+
+r.get("/profile", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data, error } = await admin
+      .from("candidate_profiles")
+      .select("*, users!inner(id, name, email, mobile, locale)")
+      .eq("user_id", req.user!.id)
+      .single();
+    if (error) throw error;
+    res.json({ profile: data });
+  } catch (e) { next(e); }
+});
+
+r.put("/profile", async (req, res, next) => {
+  try {
+    const input = CandidateProfileSchema.parse(req.body);
+    const admin = supabaseAdmin();
+    await admin.from("candidate_profiles").update({ ...input, updated_at: new Date().toISOString() }).eq("user_id", req.user!.id);
+    const score = await recalcProfileScore(req.user!.id);
+    res.json({ ok: true, profile_score: score });
+  } catch (e) { next(e); }
+});
+
+r.post("/resume-upload", upload.single("file"), async (req, res, next) => {
+  try {
+    if (!req.file) throw new HttpError(400, "file_required");
+    const admin = supabaseAdmin();
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
+    const path = `${req.user!.id}/${Date.now()}_${req.file.originalname.replace(/[^\w.\-]/g, "_")}`;
+    const { error: upErr } = await admin.storage.from(bucket).upload(path, req.file.buffer, {
+      contentType: req.file.mimetype, upsert: true,
+    });
+    if (upErr) throw new HttpError(400, upErr.message);
+    const { data: pub } = admin.storage.from(bucket).getPublicUrl(path);
+
+    // Parse + analyze
+    let text = "";
+    try { text = (await pdfParse(req.file.buffer)).text; } catch { /* docx or scan */ }
+    const analysis = analyzeResumeText(text);
+
+    const { data: row, error } = await admin.from("resumes").insert({
+      user_id: req.user!.id,
+      resume_file: pub.publicUrl,
+      resume_score: analysis.score,
+      analysis,
+    }).select().single();
+    if (error) throw error;
+
+    await admin.from("candidate_profiles").update({ resume_id: row.id }).eq("user_id", req.user!.id);
+    await recalcProfileScore(req.user!.id);
+
+    res.status(201).json({ resume: row });
+  } catch (e) { next(e); }
+});
+
+r.get("/resume", async (req, res, next) => {
+  try {
+    const { data } = await supabaseAdmin().from("resumes").select("*").eq("user_id", req.user!.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    res.json({ resume: data });
+  } catch (e) { next(e); }
+});
+
+r.delete("/resume", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    await admin.from("candidate_profiles").update({ resume_id: null }).eq("user_id", req.user!.id);
+    await admin.from("resumes").delete().eq("user_id", req.user!.id);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+r.get("/recommended-jobs", async (req, res, next) => {
+  try {
+    const results = await recommendedJobsForCandidate(req.user!.id);
+    res.json({ results });
+  } catch (e) { next(e); }
+});
+
+r.get("/applications", async (req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from("applications")
+      .select("*, jobs(id, job_title, location, employers(company_name))")
+      .eq("candidate_id", req.user!.id)
+      .order("applied_date", { ascending: false });
+    if (error) throw error;
+    res.json({ applications: data });
+  } catch (e) { next(e); }
+});
+
+r.post("/apply-job", async (req, res, next) => {
+  try {
+    const { job_id } = z.object({ job_id: z.number().int() }).parse(req.body);
+    const admin = supabaseAdmin();
+    // Prevent dup + require active job
+    const { data: job } = await admin.from("jobs").select("id, status").eq("id", job_id).single();
+    if (!job || job.status !== "active") throw new HttpError(400, "job_not_active");
+    const { data, error } = await admin.from("applications").insert({
+      job_id, candidate_id: req.user!.id, application_status: "applied",
+    }).select().single();
+    if (error) throw new HttpError(400, error.message);
+    res.status(201).json({ application: data });
+  } catch (e) { next(e); }
+});
+
+r.get("/saved-jobs", async (req, res, next) => {
+  try {
+    const { data } = await supabaseAdmin()
+      .from("saved_jobs")
+      .select("job_id, jobs(*, employers(company_name, company_logo))")
+      .eq("user_id", req.user!.id);
+    res.json({ saved: data });
+  } catch (e) { next(e); }
+});
+
+r.post("/save-job", async (req, res, next) => {
+  try {
+    const { job_id } = z.object({ job_id: z.number().int() }).parse(req.body);
+    await supabaseAdmin().from("saved_jobs").upsert({ user_id: req.user!.id, job_id });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+r.delete("/save-job/:job_id", async (req, res, next) => {
+  try {
+    await supabaseAdmin().from("saved_jobs").delete().eq("user_id", req.user!.id).eq("job_id", req.params.job_id);
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+r.get("/profile-views", async (req, res, next) => {
+  try {
+    const { data, count } = await supabaseAdmin()
+      .from("profile_views")
+      .select("*", { count: "exact" })
+      .eq("candidate_id", req.user!.id)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    res.json({ views: data, total: count });
+  } catch (e) { next(e); }
+});
+
+r.post("/generate-resume", async (req, res, next) => {
+  try {
+    const { template } = z.object({ template: z.enum(["corporate", "modern", "simple"]).default("simple") }).parse(req.body);
+    const url = await generateResumePdf(req.user!.id, template);
+    res.json({ url });
+  } catch (e) { next(e); }
+});
+
+r.get("/analyze-resume", async (req, res, next) => {
+  try {
+    const { data } = await supabaseAdmin().from("resumes").select("*").eq("user_id", req.user!.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    res.json({ analysis: data?.analysis ?? null, score: data?.resume_score ?? 0 });
+  } catch (e) { next(e); }
+});
+
+export default r;

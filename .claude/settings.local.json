@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --workspace apps/web run typecheck)"
+    ]
+  }
+}
