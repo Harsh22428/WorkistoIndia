@@ -2,38 +2,117 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { EmptyState, Skeleton } from "@/components/ui/Section";
+import { Icon } from "@/components/ui/Icon";
+import { Button } from "@/components/ui/Button";
+
+const FACTORS: { key: string; label: string; max: number }[] = [
+  { key: "keyword_match", label: "Keywords", max: 30 },
+  { key: "skills_section", label: "Skills section", max: 20 },
+  { key: "experience_clarity", label: "Experience clarity", max: 20 },
+  { key: "formatting", label: "Formatting", max: 15 },
+  { key: "summary_section", label: "Summary", max: 15 },
+];
+
+function scoreTone(pct: number) {
+  if (pct >= 0.8) return { text: "text-success-600", bar: "bg-success-500", label: "Strong" };
+  if (pct >= 0.5) return { text: "text-warning-600", bar: "bg-warning-500", label: "Needs work" };
+  return { text: "text-danger-600", bar: "bg-danger-500", label: "Weak" };
+}
 
 export default function Analyzer() {
-  const { data } = useQuery({ queryKey: ["resume-analysis"], queryFn: () => api("/api/candidate/analyze-resume") });
+  const { data, isLoading } = useQuery({ queryKey: ["resume-analysis"], queryFn: () => api("/api/candidate/analyze-resume") });
   const a = data?.analysis;
+  const score: number = data?.score ?? 0;
+  const overall = scoreTone(score / 100);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (!a) {
+    return (
+      <Card>
+        <CardHeader title="Resume analyzer" description="See how your resume scores against ATS checks." />
+        <EmptyState
+          icon={<Icon.Document />}
+          title="No resume to analyze yet"
+          description="Upload a PDF resume and we'll score keywords, structure, and formatting — then tell you exactly what to fix."
+          action={<Button href="/candidate/resume" size="sm">Upload resume</Button>}
+        />
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Resume Analyzer</h1>
-      {!a ? <div className="card">Upload a resume to get a score.</div> : (
-        <>
-          <div className="card">
-            <div className="text-3xl font-bold">{data.score}<span className="text-gray-400 text-lg">/100</span></div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-sm md:grid-cols-5">
-              <Fact label="Keywords" v={a.factors.keyword_match} max={30} />
-              <Fact label="Skills" v={a.factors.skills_section} max={20} />
-              <Fact label="Experience" v={a.factors.experience_clarity} max={20} />
-              <Fact label="Formatting" v={a.factors.formatting} max={15} />
-              <Fact label="Summary" v={a.factors.summary_section} max={15} />
+      <Card>
+        <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+          <div className="flex flex-col items-center">
+            <div className={`font-display text-5xl font-bold ${overall.text}`}>
+              {score}<span className="text-2xl text-ink-300">/100</span>
             </div>
+            <span className={`mt-1 text-sm font-semibold ${overall.text}`}>{overall.label}</span>
           </div>
-          <div className="card">
-            <div className="font-semibold">Suggestions</div>
-            <ul className="mt-2 list-inside list-disc text-sm">{a.suggestions.map((s: string, i: number) => <li key={i}>{s}</li>)}</ul>
+          <div className="w-full flex-1 space-y-3">
+            {FACTORS.map((f) => {
+              const v = a.factors?.[f.key] ?? 0;
+              const pct = Math.max(0, Math.min(1, v / f.max));
+              const tone = scoreTone(pct);
+              return (
+                <div key={f.key}>
+                  <div className="mb-1 flex justify-between text-xs text-ink-600">
+                    <span>{f.label}</span>
+                    <span className="font-semibold">{v}/{f.max}</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-ink-100">
+                    <div className={`h-full rounded-full ${tone.bar}`} style={{ width: `${pct * 100}%` }} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="card">
-            <div className="font-semibold">Missing keywords</div>
-            <div className="mt-2 flex flex-wrap gap-2">{a.missing_keywords.map((k: string) => <span key={k} className="badge bg-red-100 text-red-700">{k}</span>)}</div>
-          </div>
-        </>
+        </div>
+      </Card>
+
+      {Array.isArray(a.suggestions) && a.suggestions.length > 0 && (
+        <Card>
+          <CardHeader title="Suggestions" description="Quick wins to raise your score." />
+          <ul className="space-y-2 text-sm">
+            {a.suggestions.map((s: string, i: number) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700">
+                  <Icon.ArrowRight size={12} />
+                </span>
+                <span className="text-ink-700">{s}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
+
+      {Array.isArray(a.missing_keywords) && a.missing_keywords.length > 0 && (
+        <Card>
+          <CardHeader title="Missing keywords" description="Recruiters and ATS filters look for these." />
+          <div className="flex flex-wrap gap-2">
+            {a.missing_keywords.map((k: string) => (
+              <span key={k} className="badge-danger">{k}</span>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div className="flex justify-end">
+        <Button href="/candidate/resume" variant="outline" size="sm" leftIcon={<Icon.Upload size={14} />}>
+          Upload a new version
+        </Button>
+      </div>
     </div>
   );
-}
-function Fact({ label, v, max }: { label: string; v: number; max: number }) {
-  return <div className="rounded bg-gray-50 p-2"><div className="text-xs text-gray-500">{label}</div><div className="font-semibold">{v}/{max}</div></div>;
 }

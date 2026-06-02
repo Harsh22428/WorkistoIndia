@@ -7,6 +7,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { Drawer } from "./ui/Drawer";
+import { Logo } from "./ui/Logo";
 
 export function SiteHeader() {
   const t = useTranslations();
@@ -25,9 +26,7 @@ export function SiteHeader() {
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/80 backdrop-blur supports-[backdrop-filter]:bg-white/70">
         <div className="container-app flex h-16 items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-pop">
-              <Icon.Briefcase size={18} />
-            </span>
+            <Logo size={36} priority />
             <span className="text-ink-900">{t("brand")}</span>
           </Link>
 
@@ -98,9 +97,7 @@ export function SiteFooter() {
         <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-4">
             <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-pop">
-                <Icon.Briefcase size={18} />
-              </span>
+              <Logo size={36} />
               {t("brand")}
             </Link>
             <p className="mt-3 max-w-sm text-sm text-ink-600">{t("tagline")}</p>

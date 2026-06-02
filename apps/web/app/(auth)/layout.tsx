@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { Logo } from "@/components/ui/Logo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -11,7 +12,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="absolute inset-0 bg-grid-faint bg-[size:32px_32px] opacity-10" />
         <div className="relative flex h-full flex-col p-10 xl:p-14">
           <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-pop"><Icon.Briefcase size={18} /></span>
+            <Logo size={36} priority />
             Workistoindia
           </Link>
 
@@ -51,7 +52,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <main className="relative flex min-h-screen flex-col">
         <div className="flex items-center justify-between border-b border-ink-100 bg-white p-4 lg:border-0 lg:bg-transparent lg:p-6">
           <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold lg:hidden">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white"><Icon.Briefcase size={16} /></span>
+            <Logo size={32} priority />
             Workistoindia
           </Link>
           <div className="ml-auto"><LanguageSwitcher /></div>

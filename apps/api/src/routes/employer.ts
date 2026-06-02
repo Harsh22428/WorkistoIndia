@@ -139,7 +139,7 @@ r.get("/search-candidates", async (req, res, next) => {
       skills: z.string().optional(), location: z.string().optional(), min_exp: z.coerce.number().optional(),
     }).parse(req.query);
     let q = supabaseAdmin().from("candidate_profiles")
-      .select("*, users!inner(id, name, email)")
+      .select("*, users!inner(id, name)")
       .order("boost_status", { ascending: false })
       .order("profile_score", { ascending: false })
       .limit(50);

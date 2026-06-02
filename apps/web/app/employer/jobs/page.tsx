@@ -1,30 +1,103 @@
 // Screen 19 — Job Management
 "use client";
+import Link from "next/link";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import Link from "next/link";
 import { payWithRazorpay } from "@/lib/razorpay";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { EmptyState, Skeleton } from "@/components/ui/Section";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+
+type Job = {
+  id: number;
+  job_title?: string;
+  status?: string;
+  featured_status?: boolean;
+  application_count?: number;
+  created_at?: string;
+};
+
+function statusTone(s?: string) {
+  if (s === "active") return "success" as const;
+  if (s === "pending_approval") return "warning" as const;
+  if (s === "closed" || s === "rejected") return "danger" as const;
+  return "muted" as const;
+}
 
 export default function EmpJobs() {
-  const { data, refetch } = useQuery({ queryKey: ["emp-jobs"], queryFn: () => api("/api/employer/jobs") });
-  const close = useMutation({ mutationFn: (id: number) => api(`/api/employer/jobs/${id}/close`, { method: "PUT" }), onSuccess: () => refetch() });
+  const { data, isLoading, refetch } = useQuery({ queryKey: ["emp-jobs"], queryFn: () => api("/api/employer/jobs") });
+  // Featured-job plan (homepage) for the "Feature" action — amount comes from the plan, never the client.
+  const plansQ = useQuery({ queryKey: ["emp-plans-featured"], queryFn: () => api("/api/plans?plan_type=employer") });
+  const featuredPlan = (plansQ.data?.plans ?? []).find((p: any) => p.payment_type === "featured_job");
+
+  const close = useMutation({
+    mutationFn: (id: number) => api(`/api/employer/jobs/${id}/close`, { method: "PUT" }),
+    onSuccess: () => refetch(),
+  });
+
+  const jobs: Job[] = data?.jobs ?? [];
+
+  function feature(jobId: number) {
+    if (!featuredPlan) return;
+    payWithRazorpay({ plan_id: featuredPlan.id, payment_type: "featured_job", meta: { job_id: jobId } });
+  }
+
   return (
-    <div className="card overflow-x-auto">
-      <h1 className="mb-3 text-xl font-bold">Your Jobs</h1>
-      <table className="w-full text-sm">
-        <thead><tr className="text-left text-gray-500"><th>Title</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
-        <tbody>{(data?.jobs ?? []).map((j: any) => (
-          <tr key={j.id} className="border-t">
-            <td className="py-2"><Link href={`/employer/applications?job_id=${j.id}`} className="text-brand">{j.job_title}</Link></td>
-            <td><span className="badge bg-gray-100">{j.status}</span></td>
-            <td>{new Date(j.created_at).toLocaleDateString()}</td>
-            <td className="space-x-2">
-              <button className="btn-outline" onClick={() => close.mutate(j.id)}>Close</button>
-              <button className="btn-outline" onClick={() => payWithRazorpay({ payment_type: "featured_job", meta: { job_id: j.id }, plan_id: undefined })}>Feature</button>
-            </td>
-          </tr>))}
-        </tbody>
-      </table>
-    </div>
+    <Card>
+      <CardHeader
+        title="Your jobs"
+        description={isLoading ? "Loading…" : `${jobs.length} job${jobs.length === 1 ? "" : "s"} posted`}
+        action={<Button href="/employer/post-job" size="sm" leftIcon={<Icon.Plus size={14} />}>Post a job</Button>}
+      />
+
+      {isLoading ? (
+        <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}</div>
+      ) : jobs.length === 0 ? (
+        <EmptyState
+          icon={<Icon.Briefcase />}
+          title="No jobs yet"
+          description="Post your first job to start receiving applications. Each post uses 1 credit."
+          action={<Button href="/employer/post-job" size="sm">Post a job</Button>}
+        />
+      ) : (
+        <div className="grid gap-3">
+          {jobs.map((j) => (
+            <div key={j.id} className="card-hover flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <Link href={`/employer/applications?job_id=${j.id}`} className="font-semibold text-ink-900 hover:text-brand-700">
+                  {j.job_title}
+                </Link>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-500">
+                  <Badge tone={statusTone(j.status)}>{j.status ?? "—"}</Badge>
+                  {j.featured_status && <Badge tone="accent" icon={<Icon.Sparkles size={12} />}>Featured</Badge>}
+                  {typeof j.application_count === "number" && <span>{j.application_count} applicant{j.application_count === 1 ? "" : "s"}</span>}
+                  {j.created_at && <span>· Posted {new Date(j.created_at).toLocaleDateString()}</span>}
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <Button href={`/employer/applications?job_id=${j.id}`} size="sm" variant="outline">View applicants</Button>
+                {j.status !== "closed" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={close.isPending && close.variables === j.id}
+                    onClick={() => { if (confirm(`Close "${j.job_title}"? It will stop accepting applications.`)) close.mutate(j.id); }}
+                  >
+                    Close
+                  </Button>
+                )}
+                {!j.featured_status && j.status === "active" && featuredPlan && (
+                  <Button size="sm" onClick={() => feature(j.id)} leftIcon={<Icon.Sparkles size={14} />}>
+                    Feature
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }

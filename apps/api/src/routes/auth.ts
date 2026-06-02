@@ -2,6 +2,7 @@ import { Router } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { RegisterSchema, LoginSchema, SendOtpSchema, VerifyOtpSchema } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
+import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
 
 const r = Router();
 
@@ -43,6 +44,9 @@ async function grantEmployerSignupBonus(admin: ReturnType<typeof supabaseAdmin>,
 r.post("/register", async (req, res, next) => {
   try {
     const input = RegisterSchema.parse(req.body);
+    // Gate: caller must have completed OTP verification within the last 10
+    // minutes for THIS mobile. Throws 401 otherwise.
+    assertSignupToken(input.signup_token, input.mobile);
     const admin = supabaseAdmin();
 
     const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
@@ -60,6 +64,7 @@ r.post("/register", async (req, res, next) => {
         name: input.name,
         email: input.email,
         mobile: input.mobile,
+        mobile_verified: true,    // signup_token is the proof — assert above gates this
         role: input.role,
         locale: input.locale ?? "en",
       })
@@ -91,26 +96,22 @@ r.post("/login", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// OTP via Supabase phone auth (sends SMS through configured provider)
+// Self-hosted OTP: WATI WhatsApp template first, Twilio SMS fallback.
+// Rate-limited to 3 sends per 15 min per number; 5 verify attempts per code;
+// codes expire in 5 min. See services/otp.ts.
 r.post("/send-otp", async (req, res, next) => {
   try {
-    const { mobile } = SendOtpSchema.parse(req.body);
-    const { createClient } = await import("@supabase/supabase-js");
-    const anon = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
-    const { error } = await anon.auth.signInWithOtp({ phone: mobile });
-    if (error) throw new HttpError(400, error.message);
-    res.json({ sent: true });
+    const { mobile, channel } = SendOtpSchema.parse(req.body);
+    const result = await sendOtpService(mobile, channel);
+    res.json(result);
   } catch (e) { next(e); }
 });
 
 r.post("/verify-otp", async (req, res, next) => {
   try {
     const { mobile, otp } = VerifyOtpSchema.parse(req.body);
-    const { createClient } = await import("@supabase/supabase-js");
-    const anon = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
-    const { data, error } = await anon.auth.verifyOtp({ phone: mobile, token: otp, type: "sms" });
-    if (error) throw new HttpError(400, error.message);
-    res.json({ session: data.session, user: data.user });
+    const result = await verifyOtpService(mobile, otp);
+    res.json(result);
   } catch (e) { next(e); }
 });
 

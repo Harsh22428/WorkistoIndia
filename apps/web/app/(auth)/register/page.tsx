@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -20,6 +20,28 @@ function nextPathForRole(role: string) {
   return `/${role}`;
 }
 
+// Map the API's raw error codes (see apps/api middleware/error.ts + services/otp.ts)
+// to messages a user can act on. Unknown codes fall through to the raw text.
+const ERROR_MESSAGES: Record<string, string> = {
+  validation_error: "Please check your details and try again.",
+  otp_rate_limited: "Too many code requests. Please wait a few minutes before trying again.",
+  otp_delivery_failed: "We couldn't deliver the code. Check the number, or try the other channel.",
+  otp_not_found: "No code found for this number. Please request a new one.",
+  otp_expired: "That code has expired. Request a new one.",
+  otp_invalid: "Incorrect code. Please try again.",
+  otp_attempts_exceeded: "Too many incorrect attempts. Request a new code.",
+  signup_token_required: "Phone verification expired. Please verify your phone again.",
+  signup_token_expired: "Phone verification expired. Please verify your phone again.",
+  signup_token_invalid: "Phone verification failed. Please verify your phone again.",
+  signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
+};
+function friendlyError(e: any): string {
+  const code = e?.message ?? "";
+  return ERROR_MESSAGES[code] ?? (code || "Something went wrong");
+}
+
+const RESEND_COOLDOWN = 30; // seconds
+
 export default function Register() {
   const params = useSearchParams();
   const router = useRouter();
@@ -31,12 +53,70 @@ export default function Register() {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  // OTP step state. "details" collects the form; "otp" verifies the mobile and
+  // then registers with the returned signup_token (required by /api/auth/register).
+  const [step, setStep] = useState<"details" | "otp">("details");
+  const [otp, setOtp] = useState("");
+  const [channel, setChannel] = useState<"whatsapp" | "voice" | "sms" | null>(null);
+  // User's preferred channel before sending. Defaults to whatsapp; flipped to
+  // "voice" when the user clicks "Don't have WhatsApp? Verify by call" link.
+  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "voice">("whatsapp");
+  const [resendIn, setResendIn] = useState(0);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  // Step 1 → 2: send the OTP, then reveal the code entry screen.
+  async function sendOtp(e: React.FormEvent, channelOverride?: "whatsapp" | "voice") {
+    e.preventDefault(); setErr(""); setLoading(true);
+    const useChannel = channelOverride ?? preferredChannel;
+    try {
+      const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
+        "/api/auth/send-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: useChannel }) },
+      );
+      setChannel(res.channel);
+      setPreferredChannel(useChannel);
+      setStep("otp");
+      setOtp("");
+      setResendIn(RESEND_COOLDOWN);
+    } catch (e: any) { setErr(friendlyError(e)); }
+    finally { setLoading(false); }
+  }
+
+  async function resendOtp(channelOverride?: "whatsapp" | "voice") {
+    if (resendIn > 0 || loading) return;
+    setErr(""); setLoading(true);
+    const useChannel = channelOverride ?? preferredChannel;
+    try {
+      const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
+        "/api/auth/send-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: useChannel }) },
+      );
+      setChannel(res.channel);
+      setPreferredChannel(useChannel);
+      setResendIn(RESEND_COOLDOWN);
+    } catch (e: any) { setErr(friendlyError(e)); }
+    finally { setLoading(false); }
+  }
+
+  // Step 2: verify the OTP for a signup_token, then create the account.
+  async function verifyAndRegister(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setLoading(true);
     try {
-      await api("/api/auth/register", { method: "POST", body: JSON.stringify(form) });
+      const { signup_token } = await api<{ verified: true; signup_token: string }>(
+        "/api/auth/verify-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, otp }) },
+      );
+      await api("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ ...form, signup_token }),
+      });
       router.push(`/login?next=${nextPathForRole(form.role)}`);
-    } catch (e: any) { setErr(e.message ?? "Something went wrong"); }
+    } catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
   }
 
@@ -54,10 +134,74 @@ export default function Register() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display">Create your account</h1>
-        <p className="mt-1 text-sm text-ink-500">Already have one? <Link className="link font-semibold" href="/login">Sign in</Link></p>
+        <h1 className="font-display">{step === "details" ? "Create your account" : "Verify your phone"}</h1>
+        {step === "details" ? (
+          <p className="mt-1 text-sm text-ink-500">Already have one? <Link className="link font-semibold" href="/login">Sign in</Link></p>
+        ) : (
+          <p className="mt-1 text-sm text-ink-500">
+            {channel === "voice"
+              ? <>You'll receive a <span className="font-semibold">phone call</span> on <span className="font-semibold text-ink-700">{form.mobile}</span> — listen for the 6-digit code.</>
+              : <>We sent a 6-digit code via {channel === "whatsapp" ? "WhatsApp" : "SMS"} to <span className="font-semibold text-ink-700">{form.mobile}</span>.</>}
+          </p>
+        )}
       </div>
 
+      {step === "otp" ? (
+        <div className="card space-y-5">
+          <form onSubmit={verifyAndRegister} className="space-y-4">
+            <div className="field">
+              <label className="label">Verification code</label>
+              <input
+                className="input text-center text-lg tracking-[0.5em]"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="------"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                autoFocus
+                required
+              />
+              <p className="help">
+                Didn't get it?{" "}
+                {resendIn > 0 ? (
+                  <span className="text-ink-400">Resend in {resendIn}s</span>
+                ) : (
+                  <button type="button" onClick={() => resendOtp()} className="link font-semibold" disabled={loading}>
+                    Resend code
+                  </button>
+                )}
+                {preferredChannel === "whatsapp" && resendIn <= 0 && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      onClick={() => resendOtp("voice")}
+                      className="link font-semibold"
+                      disabled={loading}
+                    >
+                      Try a phone call instead
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
+
+            {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+
+            <Button type="submit" className="w-full" loading={loading} disabled={otp.length !== 6}>
+              Verify &amp; create account
+            </Button>
+            <button
+              type="button"
+              onClick={() => { setStep("details"); setErr(""); }}
+              className="w-full text-center text-sm text-ink-500 hover:text-ink-700"
+            >
+              ← Edit my details
+            </button>
+          </form>
+        </div>
+      ) : (
       <div className="card space-y-5">
         <div>
           <div className="label">I want to</div>
@@ -82,7 +226,7 @@ export default function Register() {
           </div>
         </div>
 
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={sendOtp} className="space-y-4">
           <div className="field">
             <label className="label">Full name</label>
             <input className="input" placeholder="Your full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -116,7 +260,20 @@ export default function Register() {
 
           {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
-          <Button type="submit" className="w-full" loading={loading}>Create account</Button>
+          <Button type="submit" className="w-full" loading={loading} rightIcon={<Icon.ArrowRight size={16} />}>
+            Get OTP on WhatsApp
+          </Button>
+          <p className="text-center text-xs text-ink-500">
+            Don't have WhatsApp?{" "}
+            <button
+              type="button"
+              onClick={(e) => sendOtp(e as any, "voice")}
+              className="link font-semibold"
+              disabled={loading || !form.mobile || !form.name || !form.email || !form.password}
+            >
+              Verify by phone call
+            </button>
+          </p>
         </form>
 
         <div className="my-5 flex items-center gap-3">
@@ -137,6 +294,7 @@ export default function Register() {
         </Button>
         <p className="mt-2 text-center text-xs text-ink-500">You'll verify your phone on the next step.</p>
       </div>
+      )}
 
       <p className="text-center text-xs text-ink-500">By signing up you agree to the <Link href="/terms" className="link">Terms</Link> and <Link href="/privacy" className="link">Privacy Policy</Link>.</p>
     </div>

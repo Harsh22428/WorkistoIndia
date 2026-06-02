@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { authJwt, requireRole } from "../middleware/auth";
 import { supabaseAdmin } from "../lib/supabase";
+import { HttpError } from "../middleware/error";
 import {
   PartnerRegisterCandidateSchema,
   PartnerEmployerLeadSchema,
@@ -83,7 +84,27 @@ r.get("/commissions", async (req, res, next) => {
 r.post("/withdraw", async (req, res, next) => {
   try {
     const input = PartnerWithdrawSchema.parse(req.body);
-    const { data } = await supabaseAdmin().from("partner_payouts").insert({
+    const admin = supabaseAdmin();
+
+    // Server-side balance guard: a partner may never request more than
+    // (total commissions earned − payouts already requested/approved/paid).
+    // Without this, the amount is fully client-controlled — a partner could
+    // request an arbitrary payout. The admin approval step is a backstop, not
+    // a substitute for this check.
+    const [commQ, payoutQ] = await Promise.all([
+      admin.from("partner_commissions").select("amount").eq("partner_id", req.user!.id),
+      admin.from("partner_payouts").select("amount, status").eq("partner_id", req.user!.id),
+    ]);
+    const earned = (commQ.data ?? []).reduce((s: number, c: any) => s + Number(c.amount), 0);
+    const drawn = (payoutQ.data ?? [])
+      .filter((p: any) => p.status !== "rejected")
+      .reduce((s: number, p: any) => s + Number(p.amount), 0);
+    const available = earned - drawn;
+
+    if (input.amount <= 0) throw new HttpError(400, "invalid_amount");
+    if (input.amount > available) throw new HttpError(400, "insufficient_balance");
+
+    const { data } = await admin.from("partner_payouts").insert({
       partner_id: req.user!.id, amount: input.amount, bank_details: input.bank_details,
     }).select().single();
     res.status(201).json({ payout: data });

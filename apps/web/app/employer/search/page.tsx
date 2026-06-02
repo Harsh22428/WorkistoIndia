@@ -1,31 +1,92 @@
 // Screen 22 — Candidate Search
 "use client";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { Card, CardHeader } from "@/components/ui/Card";
+import { EmptyState, Skeleton } from "@/components/ui/Section";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+
+type Candidate = {
+  id: number;
+  experience_years?: number;
+  current_location?: string;
+  skills?: string[];
+  boost_status?: boolean;
+  profile_score?: number;
+  users?: { id?: number; name?: string };
+};
 
 export default function EmpSearch() {
-  const [f, setF] = useState({ skills: "", location: "", min_exp: "" });
-  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as any).toString();
-  const { data } = useQuery({ queryKey: ["emp-search", qs], queryFn: () => api(`/api/employer/search-candidates?${qs}`) });
+  const [draft, setDraft] = useState({ skills: "", location: "", min_exp: "" });
+  const [applied, setApplied] = useState({ skills: "", location: "", min_exp: "" });
+  const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v) as [string, string][]).toString();
+  const { data, isLoading, isFetching } = useQuery({ queryKey: ["emp-search", qs], queryFn: () => api(`/api/employer/search-candidates?${qs}`) });
+  const message = useMutation({
+    mutationFn: (candidate_id: number) =>
+      api("/api/employer/message", { method: "POST", body: JSON.stringify({ candidate_id, message: "A recruiter found your profile and is interested. Log in to view the opportunity." }) }),
+  });
+
+  const candidates: Candidate[] = data?.candidates ?? [];
+
   return (
-    <div className="space-y-3">
-      <div className="card grid gap-3 md:grid-cols-3">
-        <input className="input" placeholder="skills (comma-sep)" value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} />
-        <input className="input" placeholder="location" value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} />
-        <input className="input" type="number" placeholder="min experience" value={f.min_exp} onChange={(e) => setF({ ...f, min_exp: e.target.value })} />
-      </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {(data?.candidates ?? []).map((c: any) => (
-          <div key={c.id} className="card">
-            <div className="font-semibold">{c.users?.name}</div>
-            <div className="text-sm text-gray-600">{c.experience_years} yrs • {c.current_location}</div>
-            <div className="mt-1 text-xs">{(c.skills ?? []).join(", ")}</div>
-            {c.boost_status && <span className="badge bg-yellow-100 text-yellow-700">Boosted</span>}
-            <button className="btn-primary mt-2">Contact (1 credit)</button>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader title="Search candidates" description="Filter by skills, location, and experience. Boosted profiles rank first." />
+        <form
+          className="grid gap-3 md:grid-cols-[1fr_1fr_auto_auto]"
+          onSubmit={(e) => { e.preventDefault(); setApplied(draft); }}
+        >
+          <input className="input" placeholder="Skills (comma separated)" value={draft.skills} onChange={(e) => setDraft({ ...draft, skills: e.target.value })} />
+          <input className="input" placeholder="Location" value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} />
+          <input className="input md:w-36" type="number" min={0} placeholder="Min experience" value={draft.min_exp} onChange={(e) => setDraft({ ...draft, min_exp: e.target.value })} />
+          <Button type="submit" leftIcon={<Icon.Search size={14} />}>Search</Button>
+        </form>
+      </Card>
+
+      {isLoading || isFetching ? (
+        <div className="grid gap-3 md:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-2xl" />)}</div>
+      ) : candidates.length === 0 ? (
+        <Card>
+          <EmptyState icon={<Icon.Users />} title="No candidates found" description="Try widening your filters — fewer skills or a broader location." />
+        </Card>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {candidates.map((c) => {
+            const cid = c.users?.id;
+            return (
+              <div key={c.id} className="card flex flex-col gap-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-ink-900">{c.users?.name ?? "Candidate"}</div>
+                    <div className="text-sm text-ink-500">{c.experience_years ?? 0} yrs · {c.current_location ?? "—"}</div>
+                  </div>
+                  {c.boost_status && <Badge tone="warning">Boosted</Badge>}
+                </div>
+                {(c.skills ?? []).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(c.skills ?? []).slice(0, 6).map((s) => <span key={s} className="chip">{s}</span>)}
+                  </div>
+                )}
+                {cid && (
+                  <div className="mt-1">
+                    <Button
+                      size="sm"
+                      onClick={() => message.mutate(cid)}
+                      loading={message.isPending && message.variables === cid}
+                      disabled={message.isSuccess && message.variables === cid}
+                    >
+                      {message.isSuccess && message.variables === cid ? "Interest sent ✓" : "Express interest"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

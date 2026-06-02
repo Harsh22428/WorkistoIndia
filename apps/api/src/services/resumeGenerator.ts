@@ -1,5 +1,6 @@
 import puppeteer from "puppeteer";
 import { supabaseAdmin } from "../lib/supabase";
+import { resolveResumeUrl } from "../lib/storage";
 
 function esc(s: any): string {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] as string));
@@ -142,9 +143,9 @@ export async function generateResumePdf(userId: number, template: ResumeTemplate
     const bucket = process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
     const path = `${userId}/generated_${template}_${Date.now()}.pdf`;
     await admin.storage.from(bucket).upload(path, pdf, { contentType: "application/pdf", upsert: true });
-    const { data: pub } = admin.storage.from(bucket).getPublicUrl(path);
-    await admin.from("resumes").insert({ user_id: userId, resume_file: pub.publicUrl, resume_score: 85 });
-    return pub.publicUrl;
+    // Store the private storage path; serve a short-lived signed URL to the client.
+    await admin.from("resumes").insert({ user_id: userId, resume_file: path, resume_score: 85 });
+    return (await resolveResumeUrl(path)) ?? "";
   } finally {
     await browser.close();
   }

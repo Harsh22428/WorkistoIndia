@@ -28,7 +28,48 @@
     "registerCandidate": "Register Candidate",
     "addEmployer": "Add Employer",
     "commissions": "Commissions",
-    "withdraw": "Withdraw"
+    "withdraw": "Withdraw",
+    "companyProfile": "Company Profile",
+    "candidates": "Candidates",
+    "jobModeration": "Job Moderation",
+    "payments": "Payments"
+  },
+  "shell": {
+    "visitSite": "Visit site",
+    "logout": "Logout",
+    "search": "Search…",
+    "account": "Account",
+    "signedIn": "Signed in",
+    "signedInAs": "Signed in as",
+    "profileSettings": "Profile settings",
+    "groups": {
+      "Main": "Main",
+      "Tools": "Tools",
+      "Jobs": "Jobs",
+      "Premium": "Premium",
+      "Account": "Account",
+      "Hiring": "Hiring",
+      "Talent": "Talent",
+      "Sourcing": "Sourcing",
+      "Earnings": "Earnings",
+      "Overview": "Overview",
+      "People": "People",
+      "Content": "Content",
+      "Revenue": "Revenue",
+      "System": "System"
+    },
+    "titles": {
+      "candidate": "Candidate dashboard",
+      "employer": "Employer dashboard",
+      "partner": "Partner dashboard",
+      "admin": "Admin console"
+    },
+    "subtitles": {
+      "candidate": "Find jobs, manage applications, and grow your profile",
+      "employer": "Post jobs, review applicants, and hire faster",
+      "partner": "Bring in candidates and employers, and earn commissions",
+      "admin": "Moderate, monitor, and operate the platform"
+    }
   },
   "home": {
     "heroTitle": "Find the right job in India",
