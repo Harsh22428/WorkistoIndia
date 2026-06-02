@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { isAuthErrorCode } from "@workisto/shared";
 import { Container, Skeleton } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -21,15 +22,29 @@ export default function JobDetail() {
   const router = useRouter();
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ["job", id], queryFn: () => api(`/api/jobs/${id}`) });
+
+  // api() throws Error(<server error code>). Only a genuine auth failure should
+  // bounce to /login — otherwise a logged-in user (e.g. one who already applied)
+  // would get kicked out instead of seeing why the action didn't go through.
+  const ACTION_ERRORS: Record<string, string> = {
+    already_applied: "You've already applied to this job.",
+    job_not_active: "This job is no longer accepting applications.",
+  };
+  function onActionError(e: any) {
+    const code = e?.message ?? "";
+    if (isAuthErrorCode(code)) { router.push(`/login?next=/jobs/${id}`); return; }
+    setToast({ type: "err", msg: ACTION_ERRORS[code] ?? "Something went wrong. Please try again." });
+  }
+
   const apply = useMutation({
     mutationFn: () => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: Number(id) }) }),
     onSuccess: () => setToast({ type: "ok", msg: "Application sent — track it from your dashboard." }),
-    onError: () => router.push(`/login?next=/jobs/${id}`),
+    onError: onActionError,
   });
   const save = useMutation({
     mutationFn: () => api("/api/candidate/save-job", { method: "POST", body: JSON.stringify({ job_id: Number(id) }) }),
     onSuccess: () => setToast({ type: "ok", msg: "Saved to your jobs list." }),
-    onError: () => router.push(`/login?next=/jobs/${id}`),
+    onError: onActionError,
   });
 
   if (isLoading) {

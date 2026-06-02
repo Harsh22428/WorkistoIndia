@@ -124,7 +124,12 @@ r.post("/apply-job", async (req, res, next) => {
     const { data, error } = await admin.from("applications").insert({
       job_id, candidate_id: req.user!.id, application_status: "applied",
     }).select().single();
-    if (error) throw new HttpError(400, error.message);
+    if (error) {
+      // UNIQUE(job_id, candidate_id) violation → the candidate already applied.
+      // Return a clean, actionable code instead of leaking the raw PG message.
+      if ((error as { code?: string }).code === "23505") throw new HttpError(409, "already_applied");
+      throw new HttpError(400, error.message);
+    }
     res.status(201).json({ application: data });
   } catch (e) { next(e); }
 });
