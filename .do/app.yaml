@@ -1,0 +1,147 @@
+# DigitalOcean App Platform spec — WorkistoIndia
+# ----------------------------------------------------------------------------
+# One app, one domain. Browser calls same-origin `/api/*` which App Platform
+# routes to the `api` component; everything else goes to the `web` component.
+# A PRE_DEPLOY job runs DB migrations BEFORE the new version goes live, so the
+# API never boots against a schema it expects but the DB doesn't have (the exact
+# failure that took signup down once already).
+#
+# First deploy:   doctl apps create --spec .do/app.yaml
+# Update spec:    doctl apps update <APP_ID> --spec .do/app.yaml
+# Then set the SECRET values (marked REPLACE_IN_DASHBOARD) in:
+#   DO console → your app → Settings → <component> → Environment Variables.
+# NEVER commit real secret values to this file.
+# ----------------------------------------------------------------------------
+name: workistoindia
+region: blr            # Bangalore — closest DO region to India
+
+services:
+  # ---------------------------------------------------------------- WEB (Next)
+  - name: web
+    github:
+      repo: Harsh22428/WorkistoIndia
+      branch: main
+      deploy_on_push: true          # push to main → auto build + deploy
+    source_dir: /
+    environment_slug: node-js
+    build_command: npm ci && npm run build:web
+    run_command: npm --workspace apps/web run start
+    http_port: 3000
+    instance_size_slug: basic-xxs   # bump to basic-xs if it OOMs under load
+    instance_count: 1
+    routes:
+      - path: /                     # catch-all → web
+    health_check:
+      http_path: /
+    envs:
+      # NEXT_PUBLIC_* are inlined at BUILD time, so scope must include BUILD.
+      # Empty base URL → client uses relative /api/*, routed to the api service.
+      - key: NEXT_PUBLIC_API_BASE_URL
+        scope: RUN_AND_BUILD_TIME
+        value: ""
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: NEXT_PUBLIC_RAZORPAY_KEY_ID
+        scope: RUN_AND_BUILD_TIME
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+
+  # --------------------------------------------------------------- API (Express)
+  - name: api
+    github:
+      repo: Harsh22428/WorkistoIndia
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: node-js
+    build_command: npm ci
+    run_command: npm --workspace apps/api run start:prod   # tsx (no build step)
+    http_port: 4000
+    instance_size_slug: basic-xxs
+    instance_count: 1                # keep 1 — RUN_CRON below assumes a single worker
+    routes:
+      - path: /api
+        preserve_path_prefix: true   # API mounts routes at /api/* — keep the prefix
+    health_check:
+      http_path: /health
+    envs:
+      - key: NODE_ENV
+        value: production
+      - key: API_PORT
+        value: "4000"
+      - key: API_ORIGIN
+        value: ${APP_URL}
+      - key: WEB_ORIGIN
+        value: ${APP_URL}
+      - key: CORS_ALLOWED_ORIGINS
+        value: ${APP_URL}
+      - key: DEFAULT_LOCALE
+        value: en
+      - key: SUPPORTED_LOCALES
+        value: en,hi
+      - key: RUN_CRON
+        value: "1"                   # exactly ONE worker should run cron
+      - key: SUPABASE_STORAGE_BUCKET_RESUMES
+        value: resumes
+      - key: SUPABASE_STORAGE_BUCKET_LOGOS
+        value: logos
+      # ---- secrets (set real values in the dashboard) ----
+      - key: SUPABASE_URL
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: SUPABASE_ANON_KEY
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: SUPABASE_JWT_SECRET
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: JWT_ISSUER
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD       # https://<project-ref>.supabase.co/auth/v1
+      - key: OTP_PEPPER
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: INTERNAL_WEBHOOK_SECRET
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: RAZORPAY_KEY_ID
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: RAZORPAY_KEY_SECRET
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      - key: RAZORPAY_WEBHOOK_SECRET
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD
+      # ---- optional channels (leave unset to no-op) ----
+      # - key: SMTP_HOST            (+ SMTP_PORT/USER/PASS/FROM)
+      # - key: WHATSAPP_PROVIDER    (+ TWILIO_*/WATI_*/META_WA_*)
+      # - key: FIREBASE_PROJECT_ID  (+ FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY)
+
+jobs:
+  # Runs after build, BEFORE the new deployment receives traffic. Keeps the DB
+  # schema ahead of (or in step with) the code. Idempotent — skips applied files.
+  - name: db-migrate
+    kind: PRE_DEPLOY
+    github:
+      repo: Harsh22428/WorkistoIndia
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: node-js
+    build_command: npm ci
+    run_command: npm run db:migrate
+    instance_size_slug: basic-xxs
+    envs:
+      - key: SUPABASE_DB_URL
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD       # the IPv4 transaction-pooler URL
