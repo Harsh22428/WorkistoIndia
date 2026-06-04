@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 const TIER_ORDER = ["free", "starter", "pro", "premium", "assisted"];
 
 export default function CandidatePricing() {
-  const { data } = useQuery({ queryKey: ["candidate-tiers"], queryFn: () => api("/api/plans?plan_type=candidate") });
+  const { data, isLoading } = useQuery({ queryKey: ["candidate-tiers"], queryFn: () => api("/api/plans?plan_type=candidate") });
   const tiers = (data?.plans ?? [])
     .filter((p: any) => p.payment_type === "plan_subscription")
     .sort((a: any, b: any) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier));
@@ -34,8 +34,17 @@ export default function CandidatePricing() {
       </section>
 
       <Section eyebrow="Pricing" title="Choose your plan">
-        {tiers.length === 0 ? (
-          <div className="card text-center text-sm text-ink-500">Loading plans…</div>
+        {isLoading ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton h-80 rounded-2xl" />
+            ))}
+          </div>
+        ) : tiers.length === 0 ? (
+          <div className="card flex flex-col items-center gap-3 py-10 text-center">
+            <p className="text-sm text-ink-600">Plans are temporarily unavailable.</p>
+            <Button href="/contact?side=candidate" variant="outline">Contact us</Button>
+          </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {tiers.map((p: any) => (

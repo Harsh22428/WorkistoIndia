@@ -9,13 +9,13 @@ import { PriceCard } from "@/components/ui/PriceCard";
 import { Button } from "@/components/ui/Button";
 
 const PERKS = [
-  { icon: <Icon.Sparkles />, title: "ATS Resume Generator", body: "Pick from Simple, Modern or Corporate templates. Download a recruiter-ready PDF." },
+  { icon: <Icon.Document />, title: "ATS Resume Generator", body: "Pick from Simple, Modern or Corporate templates. Download a recruiter-ready PDF." },
   { icon: <Icon.TrendingUp />, title: "Resume Analyzer", body: "Score your resume out of 100 with section-wise feedback." },
   { icon: <Icon.Rocket />, title: "Profile Booster", body: "Get 10× visibility for 7/15/30 days — your profile surfaces above non-boosted candidates." },
 ];
 
 export default function Services() {
-  const { data } = useQuery({ queryKey: ["plans-candidate"], queryFn: () => api("/api/plans?plan_type=candidate") });
+  const { data, isLoading } = useQuery({ queryKey: ["plans-candidate"], queryFn: () => api("/api/plans?plan_type=candidate") });
   // Career-services page lists à-la-carte tools only; subscription tiers live on /pricing.
   const plans = (data?.plans ?? []).filter((p: any) => p.payment_type !== "plan_subscription");
 
@@ -48,27 +48,33 @@ export default function Services() {
         </div>
       </Section>
 
-      <Section className="!pt-0" eyebrow="Pricing" title="Pick a plan">
-        {plans.length === 0 ? (
-          <div className="card text-center text-sm text-ink-500">Loading plans…</div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-3">
-            {plans.map((p: any, i: number) => (
-              <PriceCard
-                key={p.id}
-                name={p.plan_name}
-                price={Number(p.price)}
-                duration={p.duration ? `${p.duration} days` : null}
-                features={p.features ?? []}
-                highlighted={i === 1}
-                badge={i === 1 ? "Best value" : undefined}
-                cta="Buy now"
-                onCta={() => (location.href = "/candidate/booster")}
-              />
-            ))}
-          </div>
-        )}
-      </Section>
+      {(isLoading || plans.length > 0) && (
+        <Section className="!pt-0" eyebrow="Pricing" title="Pick a plan">
+          {isLoading ? (
+            <div className="grid gap-4 md:grid-cols-3">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="skeleton h-72 rounded-2xl" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {plans.map((p: any, i: number) => (
+                <PriceCard
+                  key={p.id}
+                  name={p.plan_name}
+                  price={Number(p.price)}
+                  duration={p.duration ? `${p.duration} days` : null}
+                  features={p.features ?? []}
+                  highlighted={i === 1}
+                  badge={i === 1 ? "Best value" : undefined}
+                  cta="Buy now"
+                  onCta={() => (location.href = "/candidate/booster")}
+                />
+              ))}
+            </div>
+          )}
+        </Section>
+      )}
 
       <Section className="!pt-0">
         <div className="rounded-3xl border border-ink-100 bg-ink-50 p-8 text-center md:p-12">

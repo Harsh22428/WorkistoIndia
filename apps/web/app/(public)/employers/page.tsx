@@ -28,7 +28,7 @@ const LOGOS = ["Acme Pvt Ltd", "Trishul Tech", "Sona Logistics", "Vidya Edu", "N
 const CREDIT_NOTE = "1 job = 9 credits · 1 number unlock = 1 credit · 1 CV = 2 credits";
 
 export default function EmployerLanding() {
-  const { data } = useQuery({ queryKey: ["plans-employer"], queryFn: () => api("/api/plans?plan_type=employer") });
+  const { data, isLoading } = useQuery({ queryKey: ["plans-employer"], queryFn: () => api("/api/plans?plan_type=employer") });
   // Only the v2 plan tiers (not featured-job add-ons) make up the pricing lineup.
   const plans = (data?.plans ?? []).filter((p: any) => p.payment_type === "plan_subscription");
 
@@ -128,8 +128,17 @@ export default function EmployerLanding() {
 
       {/* PRICING */}
       <Section id="pricing" className="!pt-0" eyebrow="Pricing" title="Plans for every hiring need" description="No validity, no expiry. GST invoice every time.">
-        {plans.length === 0 ? (
-          <div className="card text-center text-sm text-ink-500">Loading plans…</div>
+        {isLoading ? (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton h-80 rounded-2xl" />
+            ))}
+          </div>
+        ) : plans.length === 0 ? (
+          <div className="card flex flex-col items-center gap-3 py-10 text-center">
+            <p className="text-sm text-ink-600">Plans are temporarily unavailable.</p>
+            <Button href="/contact?side=employer" variant="outline">Talk to sales</Button>
+          </div>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {plans.map((p: any) => (
