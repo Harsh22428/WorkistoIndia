@@ -27,7 +27,7 @@ export default function Services() {
           <div className="max-w-3xl">
             <Badge tone="brand">Career Services</Badge>
             <h1 className="mt-4 font-display text-4xl font-bold md:text-5xl text-balance">
-              Tools that help you <span className="bg-brand-gradient bg-clip-text text-transparent">get hired faster</span>
+              Tools that help you <span className="text-gradient-brand">get hired faster</span>
             </h1>
             <p className="mt-4 text-base text-ink-600 md:text-lg">
               Unlock recruiter-ready resume tools, analytics on your profile, and visibility boosts. All in INR. No subscriptions — pay only for what you need.

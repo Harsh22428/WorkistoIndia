@@ -52,7 +52,7 @@ export default function HomePage() {
             <div className="animate-fade-in-up">
               <Badge tone="brand" icon={<Icon.Sparkles size={12} />}>AI-powered hiring for India</Badge>
               <h1 className="mt-4 font-display text-4xl font-bold leading-[1.1] text-ink-900 md:text-6xl text-balance">
-                Find <span className="bg-brand-gradient bg-clip-text text-transparent">the right job</span>, faster.
+                Find <span className="text-gradient-brand">the right job</span>, faster.
               </h1>
               <p className="mt-5 max-w-xl text-base text-ink-600 md:text-lg text-pretty">
                 Workistoindia matches your resume to thousands of jobs across India — with smart alerts on Email, WhatsApp and Push. Free for candidates, always.

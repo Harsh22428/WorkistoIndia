@@ -130,6 +130,12 @@
   .text-balance { text-wrap: balance; }
   .text-pretty { text-wrap: pretty; }
   .mask-fade-b { mask-image: linear-gradient(to bottom, black 60%, transparent 100%); }
+  /* Accent text for headline keywords — stays in the saturated blue family
+     (the old bg-brand-gradient faded to orange/grey at the tail = muddy + low contrast). */
+  .text-gradient-brand {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(100deg, #1933c5 0%, #1f43f0 45%, #3a63ff 100%);
+  }
   .scrollbar-hide::-webkit-scrollbar { display: none; }
   .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 }

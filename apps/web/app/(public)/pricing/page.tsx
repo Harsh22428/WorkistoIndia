@@ -24,7 +24,7 @@ export default function CandidatePricing() {
           <div className="max-w-3xl">
             <Badge tone="brand">For candidates</Badge>
             <h1 className="mt-4 font-display text-4xl font-bold md:text-5xl text-balance">
-              Get noticed and <span className="bg-brand-gradient bg-clip-text text-transparent">hired faster</span>
+              Get noticed and <span className="text-gradient-brand">hired faster</span>
             </h1>
             <p className="mt-4 text-base text-ink-600 md:text-lg">
               Start free. Upgrade to highlight your profile, get verified, and reach recruiters first. Pay once — no hidden charges.

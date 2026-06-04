@@ -58,7 +58,7 @@ export default function PartnerProgramPage() {
             <div>
               <Badge tone="success">Partner Program</Badge>
               <h1 className="mt-4 font-display text-4xl font-bold leading-tight md:text-6xl text-balance">
-                Earn with <span className="bg-brand-gradient bg-clip-text text-transparent">Workistoindia</span>
+                Earn with <span className="text-gradient-brand">Workistoindia</span>
               </h1>
               <p className="mt-4 max-w-xl text-white/70 md:text-lg">
                 Run a cyber café or sell to local businesses? Bring users to Workistoindia and earn commissions on every qualifying event.

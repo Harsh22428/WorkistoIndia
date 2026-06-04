@@ -43,7 +43,7 @@ export default function EmployerLanding() {
             <div>
               <Badge tone="accent">For employers</Badge>
               <h1 className="mt-4 font-display text-4xl font-bold leading-tight md:text-6xl text-balance">
-                Hire 3× faster with <span className="bg-brand-gradient bg-clip-text text-transparent">AI matching</span>
+                Hire 3× faster with <span className="text-gradient-brand">AI matching</span>
               </h1>
               <p className="mt-4 max-w-xl text-white/70 md:text-lg">
                 Post a role, get ranked candidates, and close in days — not weeks. Verified profiles, three-channel alerts, and analytics built in.
