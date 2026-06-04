@@ -50,8 +50,23 @@ export default {
         danger: { 50: "#fef2f2", 100: "#fee2e2", 500: "#ef4444", 600: "#dc2626", 700: "#b91c1c" },
       },
       fontFamily: {
-        sans: ["Calibri", "Carlito", "Segoe UI", "ui-sans-serif", "system-ui", "Roboto", "sans-serif"],
-        display: ["Calibri", "Carlito", "Segoe UI", "ui-sans-serif", "system-ui"],
+        sans: [
+          "var(--font-sans)",
+          "var(--font-deva)",
+          "ui-sans-serif",
+          "system-ui",
+          "Segoe UI",
+          "Roboto",
+          "sans-serif",
+        ],
+        display: [
+          "var(--font-display)",
+          "var(--font-sans)",
+          "var(--font-deva)",
+          "ui-sans-serif",
+          "system-ui",
+          "sans-serif",
+        ],
       },
       fontSize: {
         "2xs": ["0.6875rem", { lineHeight: "1rem" }],
