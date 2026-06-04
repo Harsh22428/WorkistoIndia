@@ -25,9 +25,12 @@ const STEPS = [
 
 const LOGOS = ["Acme Pvt Ltd", "Trishul Tech", "Sona Logistics", "Vidya Edu", "NextGen Retail", "Bharat Health"];
 
+const CREDIT_NOTE = "1 job = 9 credits · 1 number unlock = 1 credit · 1 CV = 2 credits";
+
 export default function EmployerLanding() {
   const { data } = useQuery({ queryKey: ["plans-employer"], queryFn: () => api("/api/plans?plan_type=employer") });
-  const plans = data?.plans ?? [];
+  // Only the v2 plan tiers (not featured-job add-ons) make up the pricing lineup.
+  const plans = (data?.plans ?? []).filter((p: any) => p.payment_type === "plan_subscription");
 
   return (
     <>
@@ -124,25 +127,24 @@ export default function EmployerLanding() {
       </Section>
 
       {/* PRICING */}
-      <Section id="pricing" className="!pt-0" eyebrow="Pricing" title="Simple, credit-based pricing" description="No hidden fees. GST invoice every time.">
+      <Section id="pricing" className="!pt-0" eyebrow="Pricing" title="Plans for every hiring need" description="No validity, no expiry. GST invoice every time.">
         {plans.length === 0 ? (
           <div className="card text-center text-sm text-ink-500">Loading plans…</div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-3">
-            {plans.map((p: any, i: number) => (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {plans.map((p: any) => (
               <PriceCard
                 key={p.id}
                 name={p.plan_name}
                 price={Number(p.price)}
-                duration={p.duration ?? null}
-                features={[
-                  ...(p.credits ? [`${p.credits} job posts`] : []),
-                  ...(p.features ?? []),
-                ]}
-                highlighted={i === 1}
-                badge={i === 1 ? "Most popular" : undefined}
-                cta="Get started"
-                onCta={() => (location.href = "/register?role=employer")}
+                listPrice={p.list_price ? Number(p.list_price) : null}
+                contactSales={!!p.is_contact_sales}
+                creditNote={p.is_credit_based ? CREDIT_NOTE : undefined}
+                features={p.features ?? []}
+                highlighted={p.tier === "most_popular"}
+                badge={p.tier === "most_popular" ? "Most popular" : undefined}
+                cta={p.is_contact_sales ? "Talk to sales" : "Get started"}
+                onCta={() => (location.href = p.is_contact_sales ? "/contact?side=employer" : "/register?role=employer")}
               />
             ))}
           </div>

@@ -24,6 +24,16 @@ export default function EmpApps() {
   const [tab, setTab] = useState("all");
   const { data, refetch } = useQuery({ enabled: !!selected, queryKey: ["emp-apps", selected], queryFn: () => api(`/api/employer/applications/${selected}`) });
   const act = useMutation({ mutationFn: ({ p, id }: any) => api(`/api/employer/${p}`, { method: "POST", body: JSON.stringify({ application_id: id }) }), onSuccess: () => refetch() });
+  // Unlock a candidate's phone/email (charges quota or 1 credit, server-side).
+  const unlock = useMutation({
+    mutationFn: (candidate_id: number) => api("/api/employer/unlock-contact", { method: "POST", body: JSON.stringify({ candidate_id }) }),
+    onSuccess: () => refetch(),
+  });
+  // Download CV (requires unlock first; charges CV quota or 2 credits).
+  const downloadCv = useMutation({
+    mutationFn: (candidate_id: number) => api("/api/employer/download-cv", { method: "POST", body: JSON.stringify({ candidate_id }) }),
+    onSuccess: (res: any) => { if (res?.url) window.open(res.url, "_blank"); },
+  });
 
   const apps = data?.applications ?? [];
   const filtered = useMemo(() => tab === "all" ? apps : apps.filter((a: any) => a.application_status === tab), [apps, tab]);
@@ -63,20 +73,46 @@ export default function EmpApps() {
           ) : (
             <div className="grid gap-3">
               {filtered.map((a: any) => (
-                <div key={a.id} className="flex flex-col gap-3 rounded-2xl border border-ink-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 font-bold text-brand-700">{(a.users?.name ?? "?")[0].toUpperCase()}</div>
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-ink-900">{a.users?.name ?? "Candidate"}</div>
-                      <div className="truncate text-xs text-ink-500">{a.users?.email}</div>
+                <div key={a.id} className="flex flex-col gap-3 rounded-2xl border border-ink-100 p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 font-bold text-brand-700">{(a.users?.name ?? "?")[0].toUpperCase()}</div>
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-ink-900">{a.users?.name ?? "Candidate"}</div>
+                        <div className="flex items-center gap-2 text-xs text-ink-500">
+                          <span className="truncate">{a.users?.email ?? "—"}</span>
+                          {a.unlocked && a.users?.mobile && <span className="truncate">· {a.users.mobile}</span>}
+                          {!a.unlocked && <Badge tone="muted">Locked</Badge>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={TONE[a.application_status] ?? "muted"}>{a.application_status}</Badge>
+                      <Button size="sm" variant="outline" onClick={() => act.mutate({ p: "shortlist", id: a.id })} leftIcon={<Icon.Check size={12}/>}>Shortlist</Button>
+                      <Button size="sm" variant="ghost" onClick={() => act.mutate({ p: "reject", id: a.id })} leftIcon={<Icon.X size={12}/>}>Reject</Button>
+                      <Button size="sm" onClick={() => act.mutate({ p: "hire", id: a.id })} leftIcon={<Icon.Sparkles size={12}/>}>Hire</Button>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={TONE[a.application_status] ?? "muted"}>{a.application_status}</Badge>
-                    <Button size="sm" variant="outline" onClick={() => act.mutate({ p: "shortlist", id: a.id })} leftIcon={<Icon.Check size={12}/>}>Shortlist</Button>
-                    <Button size="sm" variant="ghost" onClick={() => act.mutate({ p: "reject", id: a.id })} leftIcon={<Icon.X size={12}/>}>Reject</Button>
-                    <Button size="sm" onClick={() => act.mutate({ p: "hire", id: a.id })} leftIcon={<Icon.Sparkles size={12}/>}>Hire</Button>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
+                    {!a.unlocked ? (
+                      <Button size="sm" variant="outline" leftIcon={<Icon.Phone size={12}/>}
+                        loading={unlock.isPending && unlock.variables === a.users?.id}
+                        onClick={() => a.users?.id && unlock.mutate(a.users.id)}>
+                        Unlock contact (1 credit)
+                      </Button>
+                    ) : (
+                      <Badge tone="success">Contact unlocked</Badge>
+                    )}
+                    <Button size="sm" variant="ghost" leftIcon={<Icon.Download size={12}/>}
+                      disabled={!a.unlocked || !a.has_resume}
+                      loading={downloadCv.isPending && downloadCv.variables === a.users?.id}
+                      onClick={() => a.users?.id && downloadCv.mutate(a.users.id)}>
+                      {a.has_resume ? "Download CV (2 credits)" : "No CV uploaded"}
+                    </Button>
                   </div>
+                  {(unlock.isError && unlock.variables === a.users?.id) && (
+                    <p className="text-xs text-danger-700">Couldn&apos;t unlock — out of unlocks and credits. <a href="/employer/credits" className="link">Top up</a>.</p>
+                  )}
                 </div>
               ))}
             </div>

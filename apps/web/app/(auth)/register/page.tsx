@@ -8,10 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
 const ROLE_OPTIONS = [
-  { value: "candidate", label: "I'm a Candidate", desc: "Find jobs across India", icon: <Icon.Users /> },
+  { value: "candidate", label: "I'm an Employee", desc: "Find jobs across India", icon: <Icon.Users /> },
   { value: "employer", label: "I'm an Employer", desc: "Hire 3× faster with AI", icon: <Icon.Building /> },
-  { value: "registration_partner", label: "Registration Partner", desc: "Earn per registration", icon: <Icon.ShieldCheck /> },
-  { value: "bd_partner", label: "BD Partner", desc: "Earn from employer leads", icon: <Icon.Briefcase /> },
 ];
 
 function nextPathForRole(role: string) {

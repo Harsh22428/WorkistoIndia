@@ -16,7 +16,8 @@ const PERKS = [
 
 export default function Services() {
   const { data } = useQuery({ queryKey: ["plans-candidate"], queryFn: () => api("/api/plans?plan_type=candidate") });
-  const plans = data?.plans ?? [];
+  // Career-services page lists à-la-carte tools only; subscription tiers live on /pricing.
+  const plans = (data?.plans ?? []).filter((p: any) => p.payment_type !== "plan_subscription");
 
   return (
     <>

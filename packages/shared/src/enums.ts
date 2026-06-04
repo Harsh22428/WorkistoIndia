@@ -42,8 +42,32 @@ export const PAYMENT_TYPES = [
   "resume_analyzer",
   "interview_prep",
   "career_boost_pack",
+  // Pricing v2: a candidate or employer buying a plan tier (see docs/PRD-pricing-plans.md).
+  "plan_subscription",
 ] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
+
+// Pricing v2 — employer credit cost table. Credit-based tiers (Smart Choice,
+// Corporate Choice) and "use credits to unlock" on Most Popular deduct these.
+export const EMPLOYER_CREDIT_COST = {
+  job_post: 9,
+  number_unlock: 1,
+  cv_download: 2,
+} as const;
+
+// Pricing v2 — referral rewards (kept separate per side; no shared wallet).
+export const REFERRAL_CREDITS = {
+  candidate: 5,
+  employer: 9,
+} as const;
+
+// Pricing v2 — plan tier keys. Candidate and employer tiers are intentionally
+// disjoint; nothing reads across the two families.
+export const CANDIDATE_TIERS = ["free", "starter", "pro", "premium", "assisted"] as const;
+export type CandidateTier = (typeof CANDIDATE_TIERS)[number];
+
+export const EMPLOYER_TIERS = ["free", "basic", "standard", "most_popular", "smart", "corporate", "assisted"] as const;
+export type EmployerTier = (typeof EMPLOYER_TIERS)[number];
 
 export const PAYMENT_STATUSES = ["pending", "success", "failed"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];

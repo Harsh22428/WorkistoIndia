@@ -54,6 +54,11 @@ async function runActivationSideEffects(pay: any) {
   if (!plan) return;
 
   switch (payment_type) {
+    // Pricing v2 — a candidate or employer buying a plan tier.
+    case "plan_subscription": {
+      await activatePlanSubscription(admin, plan, user_id);
+      break;
+    }
     case "profile_boost": {
       const days = plan.duration ?? 7;
       const start = new Date();
@@ -125,4 +130,75 @@ async function runActivationSideEffects(pay: any) {
       break;
     }
   }
+}
+
+// Pricing v2 — apply a tier purchase. Candidate and employer paths are wholly
+// separate; nothing is shared between the two families.
+async function activatePlanSubscription(admin: any, plan: any, userId: number) {
+  if (plan.plan_type === "employer") {
+    await grantEmployerPlan(admin, plan, userId);
+  } else if (plan.plan_type === "candidate") {
+    await grantCandidatePlan(admin, plan, userId);
+  }
+}
+
+export async function grantEmployerPlan(admin: any, plan: any, userId: number) {
+  const { data: emp } = await admin.from("employers").select("*").eq("user_id", userId).single();
+  if (!emp) return;
+
+  const update: Record<string, any> = { current_plan_id: plan.id };
+  if (plan.is_credit_based) {
+    // Credit tiers (Smart/Corporate): grant a credit balance to spend per the
+    // cost table. No job-post/unlock quotas, applications uncapped.
+    update.credits = Number(emp.credits ?? 0) + Number(plan.credits ?? 0);
+    update.applications_cap = null;
+  } else {
+    // Quota tiers (Basic/Standard/Most Popular): top up the counters. Free tier
+    // and Assisted Hiring grant nothing. NO expiry is written (requirement).
+    update.job_posts_remaining = Number(emp.job_posts_remaining ?? 0) + Number(plan.job_post_quota ?? 0);
+    update.unlocks_remaining = Number(emp.unlocks_remaining ?? 0) + Number(plan.unlock_quota ?? 0);
+    update.cv_downloads_remaining = Number(emp.cv_downloads_remaining ?? 0) + Number(plan.cv_download_quota ?? 0);
+    // application cap = best (highest) the employer currently holds; NULL = unlimited.
+    if (plan.application_quota != null) {
+      update.applications_cap = emp.applications_cap == null
+        ? plan.application_quota
+        : Math.max(emp.applications_cap, plan.application_quota);
+    }
+  }
+  await admin.from("employers").update(update).eq("id", emp.id);
+
+  if (plan.is_credit_based && plan.credits) {
+    await admin.from("employer_credit_ledger").insert({
+      employer_id: emp.id, delta: Number(plan.credits), reason: "plan_purchase",
+    });
+  }
+}
+
+export async function grantCandidatePlan(admin: any, plan: any, userId: number) {
+  const { data: profile } = await admin.from("candidate_profiles").select("*").eq("user_id", userId).single();
+  if (!profile) return;
+
+  const update: Record<string, any> = { current_plan_id: plan.id };
+  // Profile highlight duration (15/30/45 days) reuses boost_status/boost_expiry.
+  if (plan.highlight_days) {
+    const end = new Date(Date.now() + Number(plan.highlight_days) * 86400 * 1000);
+    update.boost_status = true;
+    update.boost_expiry = end.toISOString();
+    await admin.from("profile_boosts").insert({
+      candidate_id: userId,
+      boost_start: new Date().toISOString(),
+      boost_end: end.toISOString(),
+      boost_level: plan.tier === "premium" ? "premium" : "basic",
+    });
+  }
+  await admin.from("candidate_profiles").update(update).eq("user_id", userId);
+
+  await admin.from("notifications").insert({
+    user_id: userId,
+    title: `${plan.plan_name} plan activated`,
+    message: plan.highlight_days
+      ? `Your profile is now highlighted for ${plan.highlight_days} days, plus all ${plan.plan_name} features.`
+      : `Your ${plan.plan_name} plan is now active.`,
+    notification_type: "system",
+  });
 }

@@ -109,6 +109,21 @@ export const ScheduleInterviewSchema = z.object({
   link: z.string().url().optional(),
 });
 
+// -------- Entitlements (Pricing v2) --------
+export const UnlockContactSchema = z.object({ candidate_id: z.number().int() });
+export const DownloadCvSchema = z.object({ candidate_id: z.number().int() });
+
+// -------- Assisted Hiring leads (Contact Us) --------
+export const AssistedHiringLeadSchema = z.object({
+  side: z.enum(["employer", "candidate"]),
+  name: z.string().min(2),
+  company: z.string().optional(),
+  mobile: z.string().min(7).max(15),
+  email: z.string().email().optional(),
+  message: z.string().max(2000).optional(),
+});
+export type AssistedHiringLeadInput = z.infer<typeof AssistedHiringLeadSchema>;
+
 // -------- Payment --------
 export const CreateOrderSchema = z.object({
   plan_id: z.number().int().optional(),

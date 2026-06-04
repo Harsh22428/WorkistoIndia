@@ -17,6 +17,7 @@ export function SiteHeader() {
   const links = [
     { href: "/jobs", label: t("nav.jobs") },
     { href: "/employers", label: t("nav.employers") },
+    { href: "/pricing", label: t("nav.pricing") },
     { href: "/services", label: t("nav.services") },
     { href: "/partner-program", label: t("nav.partnerProgram") },
   ];
@@ -49,6 +50,8 @@ export function SiteHeader() {
             <div className="hidden md:block"><LanguageSwitcher /></div>
             <Button href="/login" variant="ghost" size="sm" className="hidden sm:inline-flex">{t("nav.login")}</Button>
             <Button href="/register" variant="primary" size="sm" className="hidden sm:inline-flex">{t("nav.register")}</Button>
+            {/* Mobile-only register CTA so candidates/employers can reach signup without opening the menu */}
+            <Button href="/register" variant="primary" size="sm" className="sm:hidden">{t("nav.register")}</Button>
             <button
               type="button"
               onClick={() => setOpen(true)}

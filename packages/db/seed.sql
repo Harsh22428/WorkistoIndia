@@ -3,26 +3,97 @@
 -- commission rules, default admin user.
 -- ============================================================
 
--- Candidate plans (Section 9.1)
+-- ============================================================
+-- Pricing v2 (see docs/PRD-pricing-plans.md)
+-- Candidate and employer families are fully separate. Employer tiers carry
+-- NO validity (duration = NULL). Basic ₹249 is "free during promo" via
+-- price = 0 + list_price = 249 (strike-through in UI).
+-- ============================================================
+
+-- ---------- Candidate à-la-carte services (unchanged, standalone) ----------
 INSERT INTO public.plans (plan_key, plan_name, price, duration, features, plan_type, payment_type) VALUES
   ('ats_resume_generator', 'ATS Resume Generator',            149, NULL, ARRAY['Corporate/Modern/Simple templates','PDF download','Unlimited regeneration'], 'candidate', 'resume_generator'),
   ('resume_analyzer',      'Resume Analyzer',                  99, NULL, ARRAY['Keyword match score','Section-wise scoring','Actionable suggestions'], 'candidate', 'resume_analyzer'),
-  ('profile_boost_3',      'Profile Booster — 3 days',         99, 3,    ARRAY['Top of recruiter searches','Priority ranking'], 'candidate', 'profile_boost'),
-  ('profile_boost_7',      'Profile Booster — 7 days',        199, 7,    ARRAY['Top of recruiter searches','Priority ranking'], 'candidate', 'profile_boost'),
-  ('profile_boost_30',     'Profile Booster — 30 days',       499, 30,   ARRAY['Top of recruiter searches','Priority ranking','Highlighted badge'], 'candidate', 'profile_boost'),
   ('resume_rewrite',       'Professional Resume Rewrite',     499, NULL, ARRAY['Expert-written resume','ATS-optimized','2 revisions'], 'candidate', 'resume_service'),
   ('interview_prep',       'Interview Preparation',           299, NULL, ARRAY['Mock interview','Role-specific Q&A','Feedback report'], 'candidate', 'interview_prep'),
   ('career_boost_pack',    'Career Boost Pack (Bundle)',      699, 7,    ARRAY['Resume Generator','Resume Analyzer','7-day Boost','Interview Prep'], 'candidate', 'career_boost_pack')
 ON CONFLICT (plan_key) DO UPDATE SET price = EXCLUDED.price, features = EXCLUDED.features;
 
--- Employer plans (Section 9.2)
+-- ---------- Candidate plan tiers (v2) ----------
+INSERT INTO public.plans
+  (plan_key, plan_name, price, list_price, duration, highlight_days, tier, plan_type, payment_type, is_credit_based, is_contact_sales, feature_flags, features)
+VALUES
+  ('cand_free',        'Free',     0,    NULL, NULL, NULL, 'free',     'candidate', 'plan_subscription', FALSE, FALSE,
+     '{}'::jsonb,
+     ARRAY['Unlimited job apply','Upload CV','Employer visibility','Job search']),
+  ('cand_starter_99',  'Starter',  99,   NULL, 15,   15,   'starter',  'candidate', 'plan_subscription', FALSE, FALSE,
+     '{"active_tag":true,"profile_score":true,"score_tips":true,"resume_maker":true,"job_alert":true}'::jsonb,
+     ARRAY['Unlimited job apply','Active Profile tag','15-day Profile Highlight','Profile Strength Score','Score improvement tips','Resume Maker (uses credits)','Job Alert — Notify me']),
+  ('cand_pro_249',     'Pro',      249,  NULL, 30,   30,   'pro',      'candidate', 'plan_subscription', FALSE, FALSE,
+     '{"active_tag":true,"profile_score":true,"score_tips":true,"resume_maker":true,"job_alert":true,"verified_filter":true,"whatsapp_alert":true,"verified_badge":true,"hr_cv":true}'::jsonb,
+     ARRAY['Everything in Starter','30-day Profile Highlight','Verified Job Search Filter','WhatsApp Job Alert','Verified Candidate Badge (Phone + Email)','HR-format CV']),
+  ('cand_premium_599', 'Premium',  599,  NULL, 45,   45,   'premium',  'candidate', 'plan_subscription', FALSE, FALSE,
+     '{"active_tag":true,"profile_score":true,"score_tips":true,"resume_maker":true,"job_alert":true,"verified_filter":true,"whatsapp_alert":true,"verified_badge":true,"hr_cv":true,"visibility_booster":true,"direct_shortlist":true,"ats_cv":true,"priority_interview":true,"profile_booster":true,"credit_price":125}'::jsonb,
+     ARRAY['Everything in Pro','45-day Profile Highlight','Visibility Booster','Direct Shortlist Queue','HR-format ATS-optimised CV','Priority Interview Slot','Profile Booster','Or redeem with 125 credits']),
+  ('cand_assisted_999','Assisted', 999,  NULL, NULL, NULL, 'assisted', 'candidate', 'plan_subscription', FALSE, FALSE,
+     '{"assisted_support":true,"fast_interview":true}'::jsonb,
+     ARRAY['Assisted support by our team','Fastest interview scheduling'])
+ON CONFLICT (plan_key) DO UPDATE SET
+  price = EXCLUDED.price, list_price = EXCLUDED.list_price, duration = EXCLUDED.duration,
+  highlight_days = EXCLUDED.highlight_days, tier = EXCLUDED.tier, payment_type = EXCLUDED.payment_type,
+  is_credit_based = EXCLUDED.is_credit_based, is_contact_sales = EXCLUDED.is_contact_sales,
+  feature_flags = EXCLUDED.feature_flags, features = EXCLUDED.features, active = TRUE;
+
+-- ---------- Employer plan tiers (v2) — NO validity (duration = NULL) ----------
+INSERT INTO public.plans
+  (plan_key, plan_name, price, list_price, duration, credits, job_post_quota, application_quota, unlock_quota, cv_download_quota,
+   tier, plan_type, payment_type, is_credit_based, is_contact_sales, feature_flags, features)
+VALUES
+  ('emp_free',         'Free',              0,    NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+     'free',         'employer', 'plan_subscription', FALSE, FALSE,
+     '{}'::jsonb,
+     ARRAY['Create your company profile','Get verified']),
+  ('emp_basic_249',    'Basic',             0,    249,  NULL, NULL, 1,    51,   5,    NULL,
+     'basic',        'employer', 'plan_subscription', FALSE, FALSE,
+     '{"promo_free":true}'::jsonb,
+     ARRAY['1 Job Post','51 Applications per job','5 Number Unlocks']),
+  ('emp_standard_599', 'Standard',          599,  NULL, NULL, NULL, 1,    140,  15,   15,
+     'standard',     'employer', 'plan_subscription', FALSE, FALSE,
+     '{"active_filter":true}'::jsonb,
+     ARRAY['1 Job Post','140 Applications per job','15 Number Unlocks + CV','Active Profile Filter']),
+  ('emp_popular_1149', 'Most Popular',      1149, NULL, NULL, NULL, 2,    300,  50,   50,
+     'most_popular', 'employer', 'plan_subscription', FALSE, FALSE,
+     '{"active_filter":true,"verified_filter":true,"pmsc":true,"credit_unlock_extra":true}'::jsonb,
+     ARRAY['2 Job Posts','300 Applications per job','50 Number Unlocks + CV','Active + Verified Profile Filter','Profile Matching Score (PMSC)','Use credits to unlock more']),
+  ('emp_smart_1749',   'Smart Choice',      1749, NULL, NULL, 129,  NULL, NULL, NULL, NULL,
+     'smart',        'employer', 'plan_subscription', TRUE,  FALSE,
+     '{"pmsc":true,"change_job_anytime":true}'::jsonb,
+     ARRAY['129 credits','Multiple Job Posts (1 job = 9 credits)','Unlimited Applications','Number Unlock (1 credit) + CV Download (2 credits)','Change job post anytime','Profile Matching Score (PMSC)']),
+  ('emp_corporate_2499','Corporate Choice', 2499, NULL, NULL, 199,  NULL, NULL, NULL, NULL,
+     'corporate',    'employer', 'plan_subscription', TRUE,  FALSE,
+     '{"pmsc":true,"direct_shortlist":true,"bulk_hiring":true,"top_placement":true}'::jsonb,
+     ARRAY['199 credits','Bulk / multiple Job Posts','Direct Shortlist Queue (Name + Profile match)','Skill + Location + Experience match','Top placement']),
+  ('emp_assisted',     'Assisted Hiring',   0,    NULL, NULL, NULL, NULL, NULL, NULL, NULL,
+     'assisted',     'employer', 'plan_subscription', FALSE, TRUE,
+     '{"hustle_free":true,"candidate_calling":true,"interview_scheduling":true}'::jsonb,
+     ARRAY['We send 3–5 selected candidates per post','Candidate calling','Interview scheduling','Blue-collar + White-collar + Office jobs'])
+ON CONFLICT (plan_key) DO UPDATE SET
+  price = EXCLUDED.price, list_price = EXCLUDED.list_price, duration = EXCLUDED.duration, credits = EXCLUDED.credits,
+  job_post_quota = EXCLUDED.job_post_quota, application_quota = EXCLUDED.application_quota,
+  unlock_quota = EXCLUDED.unlock_quota, cv_download_quota = EXCLUDED.cv_download_quota,
+  tier = EXCLUDED.tier, payment_type = EXCLUDED.payment_type, is_credit_based = EXCLUDED.is_credit_based,
+  is_contact_sales = EXCLUDED.is_contact_sales, feature_flags = EXCLUDED.feature_flags,
+  features = EXCLUDED.features, active = TRUE;
+
+-- Featured-job add-ons (kept; standalone from tiers).
 INSERT INTO public.plans (plan_key, plan_name, price, duration, credits, features, plan_type, payment_type) VALUES
-  ('emp_basic',    'Basic — 10 Job Posts',              1000, NULL, 10, ARRAY['10 job posts','Email support'], 'employer', 'employer_credits'),
-  ('emp_standard', 'Standard — 25 Job Posts',           2500, NULL, 25, ARRAY['25 job posts','Priority support','Verified badge'], 'employer', 'employer_credits'),
-  ('emp_premium',  'Premium — 50 Job Posts',            5000, NULL, 50, ARRAY['50 job posts','Dedicated support','Featured company'], 'employer', 'employer_credits'),
   ('feat_homepage', 'Featured Job (Homepage) — 7 days',  500, 7,    NULL, ARRAY['Homepage carousel placement'], 'employer', 'featured_job'),
   ('feat_topsearch','Top Search Placement — 7 days',     300, 7,    NULL, ARRAY['Top of search results'], 'employer', 'featured_job')
 ON CONFLICT (plan_key) DO UPDATE SET price = EXCLUDED.price, features = EXCLUDED.features;
+
+-- Retire legacy v1 tier/boost packs so they no longer surface on pricing pages.
+UPDATE public.plans SET active = FALSE
+  WHERE plan_key IN ('emp_basic','emp_standard','emp_premium','profile_boost_3','profile_boost_7','profile_boost_30');
 
 -- Notification templates (EN/HI)
 INSERT INTO public.notification_templates (key, title_en, body_en, title_hi, body_hi, type) VALUES
