@@ -78,6 +78,17 @@ r.post("/register", async (req, res, next) => {
       await grantCandidateSignupBonus(admin, userRow.id);
     } else if (input.role === "employer") {
       await grantEmployerSignupBonus(admin, userRow.id, input.name);
+    } else if (input.role === "registration_partner" && input.arc_kyc) {
+      const { error: arcErr } = await admin.from("arc_profiles").insert({
+        user_id: userRow.id,
+        center_name: input.arc_kyc.center_name,
+        address: input.arc_kyc.address,
+        aadhar_number: input.arc_kyc.aadhar_number,
+        center_reg_number: input.arc_kyc.center_reg_number ?? null,
+        gst_number: input.arc_kyc.gst_number || null,
+        center_photo: input.arc_kyc.center_photo ?? null,
+      });
+      if (arcErr) throw new HttpError(400, arcErr.message);
     }
     res.status(201).json({ user: userRow });
   } catch (e) { next(e); }
