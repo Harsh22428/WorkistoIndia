@@ -90,7 +90,9 @@ export default {
         "grid-faint":
           "linear-gradient(to right, rgba(15,23,42,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.04) 1px, transparent 1px)",
         "hero-glow":
-          "radial-gradient(60% 60% at 50% 0%, rgba(31,67,240,0.18) 0%, rgba(31,67,240,0) 70%)",
+          "radial-gradient(70% 55% at 50% 0%, rgba(31,67,240,0.13) 0%, rgba(31,67,240,0) 75%)",
+        "hero-base":
+          "linear-gradient(180deg, #eef4ff 0%, #f8fafc 55%, #ffffff 100%)",
         "brand-gradient": "linear-gradient(135deg, #1f43f0 0%, #5e87ff 60%, #f97316 130%)",
       },
       keyframes: {

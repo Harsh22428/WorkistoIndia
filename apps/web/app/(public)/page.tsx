@@ -40,7 +40,7 @@ export default function HomePage() {
     <>
       <HomeSplash />
       {/* HERO */}
-      <section className="relative overflow-hidden bg-white">
+      <section className="relative overflow-hidden bg-hero-base">
         <div className="absolute inset-0 bg-hero-glow" />
         <div className="absolute inset-x-0 -bottom-24 h-48 bg-grid-faint bg-[size:32px_32px] opacity-50" />
         <Container className="relative pt-12 pb-16 md:pt-20 md:pb-24">
