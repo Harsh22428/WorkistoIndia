@@ -5,9 +5,9 @@ import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 
 const STEPS = [
-  { icon: <Icon.Users />, title: "Sign up as a partner", body: "Pick Registration or BD. Submit basic KYC." },
-  { icon: <Icon.Sparkles />, title: "Get your dashboard", body: "Get a referral link and a partner ID card." },
-  { icon: <Icon.Wallet />, title: "Earn & withdraw", body: "Track commissions and request payouts to your bank." },
+  { title: "Sign up as a partner", body: "Pick Registration or BD. Submit basic KYC." },
+  { title: "Get your dashboard", body: "Get a referral link and a partner ID card." },
+  { title: "Earn & withdraw", body: "Track commissions and request payouts to your bank." },
 ];
 
 export default function PartnerProgramPage() {
@@ -76,8 +76,7 @@ export default function PartnerProgramPage() {
           {STEPS.map((s, i) => (
             <div key={s.title} className="card relative h-full">
               <div className="absolute -top-3 -left-2 grid h-8 w-8 place-items-center rounded-xl bg-brand text-white shadow-pop font-display text-sm font-bold">{i + 1}</div>
-              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">{s.icon}</div>
-              <h3 className="mt-4">{s.title}</h3>
+              <h3 className="mt-2">{s.title}</h3>
               <p className="mt-2 text-sm text-ink-600">{s.body}</p>
             </div>
           ))}

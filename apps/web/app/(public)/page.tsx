@@ -22,9 +22,9 @@ const CATEGORIES = [
 ];
 
 const STEPS = [
-  { icon: <Icon.Users />, title: "Create your profile", body: "Add your skills, experience and a phone number — that's all to get started." },
-  { icon: <Icon.Sparkles />, title: "Get AI-matched jobs", body: "Our engine ranks jobs by your skills, experience, salary and location." },
-  { icon: <Icon.Rocket />, title: "Apply in one tap", body: "Track every application — Applied, Viewed, Shortlisted, Hired — in one place." },
+  { title: "Create your profile", body: "Add your skills, experience and a phone number — that's all to get started." },
+  { title: "Get AI-matched jobs", body: "Our engine ranks jobs by your skills, experience, salary and location." },
+  { title: "Apply in one tap", body: "Track every application — Applied, Viewed, Shortlisted, Hired — in one place." },
 ];
 
 const TESTIMONIALS = [
@@ -152,8 +152,7 @@ export default function HomePage() {
           {STEPS.map((s, i) => (
             <div key={s.title} className="card relative h-full">
               <div className="absolute -top-3 -left-2 grid h-8 w-8 place-items-center rounded-xl bg-brand text-white shadow-pop font-display text-sm font-bold">{i + 1}</div>
-              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">{s.icon}</div>
-              <h3 className="mt-4">{s.title}</h3>
+              <h3 className="mt-2">{s.title}</h3>
               <p className="mt-2 text-sm text-ink-600">{s.body}</p>
             </div>
           ))}
