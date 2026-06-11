@@ -96,8 +96,8 @@ export default function EmployerLanding() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (
             <div key={f.title} className="card-hover">
-              <div className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700">{f.icon}</div>
-              <h3 className="mt-4 text-base font-semibold">{f.title}</h3>
+              <div className="text-brand-600">{f.icon}</div>
+              <h3 className="mt-3 text-base font-semibold">{f.title}</h3>
               <p className="mt-2 text-sm text-ink-600">{f.body}</p>
             </div>
           ))}

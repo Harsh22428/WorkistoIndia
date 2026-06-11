@@ -44,9 +44,8 @@ export default function ArcLayout({ children }: { children: React.ReactNode }) {
               <span className="text-xs font-semibold uppercase tracking-widest text-success-400">ARC Partner Portal</span>
             </div>
 
-            <h2 className="font-display text-[2.1rem] font-bold leading-[1.18] text-white text-balance">
-              Turn your centre into
-              <br />
+            <h2 className="font-display text-3xl font-bold leading-[1.18] text-white text-balance">
+              Turn your centre into{" "}
               <span className="bg-gradient-to-r from-success-400 to-success-300 bg-clip-text text-transparent">
                 a placement hub.
               </span>
