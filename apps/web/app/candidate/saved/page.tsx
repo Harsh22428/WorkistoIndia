@@ -1,6 +1,7 @@
 // Screen 12 — Saved Jobs
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -21,6 +22,7 @@ type Saved = {
 };
 
 export default function Saved() {
+  const router = useRouter();
   const { data, isLoading, refetch } = useQuery({ queryKey: ["saved"], queryFn: () => api("/api/candidate/saved-jobs") });
   const remove = useMutation({
     mutationFn: (id: number) => api(`/api/candidate/save-job/${id}`, { method: "DELETE" }),
@@ -28,6 +30,8 @@ export default function Saved() {
   });
   const apply = useMutation({
     mutationFn: (id: number) => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: id }) }),
+    // Free apply → show plan comparison (prices revealed there).
+    onSuccess: () => router.push("/candidate/booster?applied=1"),
   });
 
   const saved: Saved[] = data?.saved ?? [];

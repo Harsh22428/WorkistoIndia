@@ -7,6 +7,7 @@ const NAV: NavItem[] = [
   { href: "/partner/add-employer", label: "Add Employer Lead", labelKey: "addEmployer", icon: <Icon.Building size={16} />, group: "Sourcing" },
   { href: "/partner/commissions", label: "Commissions", labelKey: "commissions", icon: <Icon.Coins size={16} />, group: "Earnings" },
   { href: "/partner/withdraw", label: "Withdraw", labelKey: "withdraw", icon: <Icon.Wallet size={16} />, group: "Earnings" },
+  { href: "/partner/profile", label: "Profile", labelKey: "profile", icon: <Icon.Users size={16} />, group: "Account" },
 ];
 
 export default function PL({ children }: { children: React.ReactNode }) {

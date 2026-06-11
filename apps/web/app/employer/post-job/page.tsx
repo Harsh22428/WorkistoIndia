@@ -28,7 +28,7 @@ export default function PostJob() {
       ...f, salary_min: Number(f.salary_min), salary_max: Number(f.salary_max), experience_required: Number(f.experience_required),
       skills_required: f.skills_required.split(",").map((s: string) => s.trim()).filter(Boolean),
     }) }),
-    onSuccess: () => router.push("/employer/jobs"),
+    onSuccess: () => router.push("/employer/jobs?posted=1"),
     onError: (e: any) => setErr(e.message),
   });
 

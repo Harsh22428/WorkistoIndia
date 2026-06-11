@@ -1,6 +1,7 @@
 // Screen 19 — Job Management
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpay";
@@ -27,6 +28,7 @@ function statusTone(s?: string) {
 }
 
 export default function EmpJobs() {
+  const justPosted = useSearchParams().get("posted") === "1";
   const { data, isLoading, refetch } = useQuery({ queryKey: ["emp-jobs"], queryFn: () => api("/api/employer/jobs") });
   // Featured-job plan (homepage) for the "Feature" action — amount comes from the plan, never the client.
   const plansQ = useQuery({ queryKey: ["emp-plans-featured"], queryFn: () => api("/api/plans?plan_type=employer") });
@@ -45,6 +47,16 @@ export default function EmpJobs() {
   }
 
   return (
+    <div className="space-y-4">
+      {justPosted && (
+        <div className="flex items-start gap-3 rounded-2xl border border-success-200 bg-success-50 p-4">
+          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success-100 text-success-700"><Icon.Check size={16} /></span>
+          <div>
+            <div className="font-semibold text-ink-900">Job submitted for review</div>
+            <div className="text-sm text-ink-600">It goes live once our team approves it — usually within an hour. You&apos;ll start receiving applicants right after.</div>
+          </div>
+        </div>
+      )}
     <Card>
       <CardHeader
         title="Your jobs"
@@ -58,7 +70,7 @@ export default function EmpJobs() {
         <EmptyState
           icon={<Icon.Briefcase />}
           title="No jobs yet"
-          description="Post your first job to start receiving applications. Each post uses 1 credit."
+          description="Post your first job to start receiving applications. Pick a plan when you post."
           action={<Button href="/employer/post-job" size="sm">Post a job</Button>}
         />
       ) : (
@@ -99,5 +111,6 @@ export default function EmpJobs() {
         </div>
       )}
     </Card>
+    </div>
   );
 }

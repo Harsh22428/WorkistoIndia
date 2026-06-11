@@ -1,12 +1,9 @@
 // Screen 4 — Employer Landing
 "use client";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { Container, Section } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
-import { PriceCard } from "@/components/ui/PriceCard";
 
 const FEATURES = [
   { icon: <Icon.Sparkles />, title: "AI candidate matching", body: "Get a ranked shortlist with a Match Score per candidate. No endless inboxes." },
@@ -25,13 +22,7 @@ const STEPS = [
 
 const LOGOS = ["Acme Pvt Ltd", "Trishul Tech", "Sona Logistics", "Vidya Edu", "NextGen Retail", "Bharat Health"];
 
-const CREDIT_NOTE = "1 job = 9 credits · 1 number unlock = 1 credit · 1 CV = 2 credits";
-
 export default function EmployerLanding() {
-  const { data, isLoading } = useQuery({ queryKey: ["plans-employer"], queryFn: () => api("/api/plans?plan_type=employer") });
-  // Only the v2 plan tiers (not featured-job add-ons) make up the pricing lineup.
-  const plans = (data?.plans ?? []).filter((p: any) => p.payment_type === "plan_subscription");
-
   return (
     <>
       {/* HERO */}
@@ -49,8 +40,8 @@ export default function EmployerLanding() {
                 Post a role, get ranked candidates, and close in days — not weeks. Verified profiles, three-channel alerts, and analytics built in.
               </p>
               <div className="mt-7 flex flex-wrap gap-2">
-                <Button href="/register?role=employer" size="lg" variant="accent" rightIcon={<Icon.ArrowRight size={16} />}>Post a Job — free first credit</Button>
-                <Button href="#pricing" size="lg" variant="outline" className="!border-white/20 !bg-white/10 !text-white hover:!bg-white/20">View pricing</Button>
+                <Button href="/register?role=employer" size="lg" variant="accent" rightIcon={<Icon.ArrowRight size={16} />}>Post a Job</Button>
+                <Button href="/contact?side=employer" size="lg" variant="outline" className="!border-white/20 !bg-white/10 !text-white hover:!bg-white/20">Talk to sales</Button>
               </div>
               <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-white/70">
                 <div className="flex items-center gap-2"><Icon.Check className="text-success-500" /> No credit card to start</div>
@@ -126,38 +117,24 @@ export default function EmployerLanding() {
         </div>
       </Section>
 
-      {/* PRICING */}
-      <Section id="pricing" className="!pt-0" eyebrow="Pricing" title="Plans for every hiring need" description="No validity, no expiry. GST invoice every time.">
-        {isLoading ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="skeleton h-80 rounded-2xl" />
-            ))}
-          </div>
-        ) : plans.length === 0 ? (
-          <div className="card flex flex-col items-center gap-3 py-10 text-center">
-            <p className="text-sm text-ink-600">Plans are temporarily unavailable.</p>
-            <Button href="/contact?side=employer" variant="outline">Talk to sales</Button>
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {plans.map((p: any) => (
-              <PriceCard
-                key={p.id}
-                name={p.plan_name}
-                price={Number(p.price)}
-                listPrice={p.list_price ? Number(p.list_price) : null}
-                contactSales={!!p.is_contact_sales}
-                creditNote={p.is_credit_based ? CREDIT_NOTE : undefined}
-                features={p.features ?? []}
-                highlighted={p.tier === "most_popular"}
-                badge={p.tier === "most_popular" ? "Most popular" : undefined}
-                cta={p.is_contact_sales ? "Talk to sales" : "Get started"}
-                onCta={() => (location.href = p.is_contact_sales ? "/contact?side=employer" : "/register?role=employer")}
-              />
-            ))}
-          </div>
-        )}
+      {/* PLANS (no prices shown publicly — chosen at posting time) */}
+      <Section id="pricing" className="!pt-0" eyebrow="Plans" title="Flexible plans — no validity, no expiry" description="Create your account, then pick the plan that fits when you post your first job. GST invoice every time.">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {[
+            { t: "Quota plans", d: "Fixed job posts, applications and number unlocks. Simple and predictable." },
+            { t: "Credit plans", d: "Buy credits and spend as you go — 9 per job post, 1 per number unlock, 2 per CV." },
+            { t: "Assisted Hiring", d: "We send you 3–5 hand-picked candidates per role and handle scheduling." },
+          ].map((p) => (
+            <div key={p.t} className="card">
+              <div className="font-display text-lg font-semibold text-ink-900">{p.t}</div>
+              <p className="mt-2 text-sm text-ink-600">{p.d}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button href="/register?role=employer" variant="primary">Create account to see plans</Button>
+          <Button href="/contact?side=employer" variant="outline">Talk to sales</Button>
+        </div>
       </Section>
 
       {/* FINAL CTA */}

@@ -69,7 +69,11 @@ export default {
         ],
       },
       fontSize: {
-        "2xs": ["0.6875rem", { lineHeight: "1rem" }],
+        // Bumped up the small sizes a notch for a more legible, professional
+        // read (captions, helper text, chips, table cells). Headings unchanged.
+        "2xs": ["0.75rem", { lineHeight: "1.05rem" }],   // was 0.6875rem
+        "xs": ["0.8125rem", { lineHeight: "1.15rem" }],  // was 0.75rem
+        "sm": ["0.9375rem", { lineHeight: "1.4rem" }],   // was 0.875rem
       },
       borderRadius: {
         xl: "0.875rem",

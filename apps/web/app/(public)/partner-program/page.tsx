@@ -4,49 +4,11 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 
-const REG_TIERS = [
-  { label: "Basic registration", value: "₹10 – ₹20", note: "Per candidate signup with verified mobile" },
-  { label: "Verified profile", value: "₹30 – ₹40", note: "Profile completed with resume uploaded" },
-  { label: "Placement bonus", value: "₹200 – ₹500", note: "Per hire, varies by salary band" },
-];
-const BD_TIERS = [
-  { label: "Starter packages", value: "20%", note: "Plans up to ₹3,000" },
-  { label: "Growth packages", value: "25%", note: "Plans ₹3,001 – ₹7,000" },
-  { label: "Enterprise packages", value: "30%", note: "Plans above ₹7,000" },
-];
 const STEPS = [
   { icon: <Icon.Users />, title: "Sign up as a partner", body: "Pick Registration or BD. Submit basic KYC." },
   { icon: <Icon.Sparkles />, title: "Get your dashboard", body: "Get a referral link and a partner ID card." },
   { icon: <Icon.Wallet />, title: "Earn & withdraw", body: "Track commissions and request payouts to your bank." },
 ];
-
-function TierCard({ title, lead, tone, tiers, ctaHref, ctaLabel, icon }: any) {
-  return (
-    <div className={`relative overflow-hidden rounded-3xl border p-6 md:p-8 ${tone === "green" ? "bg-success-50 border-success-100" : "bg-brand-50 border-brand-100"}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <Badge tone={tone === "green" ? "success" : "brand"}>{title}</Badge>
-          <h3 className="mt-3 font-display text-xl font-bold text-ink-900 md:text-2xl">{lead}</h3>
-        </div>
-        <div className={`grid h-12 w-12 place-items-center rounded-2xl ${tone === "green" ? "bg-success-500 text-white" : "bg-brand text-white"} shadow-pop`}>
-          {icon}
-        </div>
-      </div>
-      <ul className="mt-5 space-y-3">
-        {tiers.map((t: any) => (
-          <li key={t.label} className="flex items-start justify-between gap-4 rounded-2xl bg-white p-4">
-            <div>
-              <div className="text-sm font-semibold text-ink-900">{t.label}</div>
-              <div className="text-xs text-ink-500">{t.note}</div>
-            </div>
-            <div className={`font-display text-lg font-bold ${tone === "green" ? "text-success-700" : "text-brand-700"}`}>{t.value}</div>
-          </li>
-        ))}
-      </ul>
-      <Button href={ctaHref} variant={tone === "green" ? "primary" : "primary"} className="mt-5 w-full">{ctaLabel}</Button>
-    </div>
-  );
-}
 
 export default function PartnerProgramPage() {
   return (
@@ -64,7 +26,7 @@ export default function PartnerProgramPage() {
                 Run a cyber café or sell to local businesses? Bring users to Workistoindia and earn commissions on every qualifying event.
               </p>
               <div className="mt-7 flex flex-wrap gap-2">
-                <Button href="/register?role=registration_partner" size="lg" variant="primary" rightIcon={<Icon.ArrowRight size={16} />}>Become a Reg Partner</Button>
+                <Button href="/arc/register" size="lg" variant="primary" rightIcon={<Icon.ArrowRight size={16} />}>Become an ARC (Authorized Registration Center)</Button>
                 <Button href="/register?role=bd_partner" size="lg" variant="outline" className="!border-white/20 !bg-white/10 !text-white hover:!bg-white/20">Become a BD Partner</Button>
               </div>
             </div>
@@ -85,29 +47,29 @@ export default function PartnerProgramPage() {
           </div>
         </Container>
       </section>
-
-      <Section eyebrow="Two ways to earn" title="Pick your partner role">
-        <div className="grid gap-4 md:grid-cols-2">
-          <TierCard
-            title="Registration Partner"
-            lead="For cyber cafés & Jan Seva Kendras"
-            tone="green"
-            icon={<Icon.Users />}
-            tiers={REG_TIERS}
-            ctaHref="/register?role=registration_partner"
-            ctaLabel="Become a Reg Partner"
-          />
-          <TierCard
-            title="BD Partner"
-            lead="For field sales bringing employers"
-            tone="brand"
-            icon={<Icon.Briefcase />}
-            tiers={BD_TIERS}
-            ctaHref="/register?role=bd_partner"
-            ctaLabel="Become a BD Partner"
-          />
-        </div>
-      </Section>
+  {/* 
+        <Section eyebrow="Two ways to earn" title="Pick your partner role">
+          <div className="grid gap-4 md:grid-cols-2">
+            <TierCard
+              title="ARC (Authorized Registration Center)"
+              lead="For cyber cafés & Jan Seva Kendras"
+              tone="green"
+              icon={<Icon.Users />}
+              tiers={REG_TIERS}
+              ctaHref="/register?role=registration_partner"
+              ctaLabel="Become an ARC (Authorized Registration Center)"
+            />
+            <TierCard
+              title="BD Partner"
+              lead="For field sales bringing employers"
+              tone="brand"
+              icon={<Icon.Briefcase />}
+              tiers={BD_TIERS}
+              ctaHref="/register?role=bd_partner"
+              ctaLabel="Become a BD Partner"
+            />
+          </div>
+        </Section> */}
 
       <Section className="!pt-0" eyebrow="How it works" title="Onboard in minutes, earn forever">
         <div className="grid gap-4 md:grid-cols-3">

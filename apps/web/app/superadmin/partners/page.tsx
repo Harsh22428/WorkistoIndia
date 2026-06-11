@@ -9,7 +9,7 @@ export default function SuperadminPartners() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Partners (ARC)</h1>
+      <h1 className="text-xl font-bold">Partners — ARC (Authorized Registration Center)</h1>
       <Card className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead><tr className="text-left text-ink-500">
@@ -18,7 +18,7 @@ export default function SuperadminPartners() {
           <tbody>{partners.map((p: any) => (
             <tr key={p.id} className={`border-t ${p.anomaly?.flags?.length ? "bg-danger-50/40" : ""}`}>
               <td className="py-2">{p.name ?? "—"} <span className="text-ink-400">#{p.id}</span><div className="text-xs text-ink-500">{p.email}</div></td>
-              <td>{p.role === "bd_partner" ? "BD" : "Reg"}</td>
+              <td>{p.role === "bd_partner" ? "BD Partner" : "ARC (Authorized Registration Center)"}</td>
               <td>{p.sourced_candidates}/{p.sourced_employers}</td>
               <td>₹{Number(p.commission_earned ?? 0).toLocaleString("en-IN")}</td>
               <td>₹{Number(p.pending_payout ?? 0).toLocaleString("en-IN")}</td>

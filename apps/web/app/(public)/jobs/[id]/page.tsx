@@ -38,7 +38,9 @@ export default function JobDetail() {
 
   const apply = useMutation({
     mutationFn: () => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: Number(id) }) }),
-    onSuccess: () => setToast({ type: "ok", msg: "Application sent — track it from your dashboard." }),
+    // Applying is always FREE. Right after, send the candidate to the plan
+    // comparison so they can choose how to get hired faster (prices shown there).
+    onSuccess: () => router.push("/candidate/booster?applied=1"),
     onError: onActionError,
   });
   const save = useMutation({

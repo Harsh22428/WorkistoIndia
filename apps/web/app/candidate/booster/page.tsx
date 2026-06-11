@@ -1,5 +1,6 @@
 // Screen 13 — Plan & Profile Highlight (Pricing v2)
 "use client";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpay";
@@ -19,6 +20,7 @@ const TIER_ORDER = ["free", "starter", "pro", "premium", "assisted"];
 const PREMIUM_CREDIT_PRICE = 125;
 
 export default function Booster() {
+  const justApplied = useSearchParams().get("applied") === "1";
   const entQ = useQuery({ queryKey: ["cand-entitlements"], queryFn: () => api("/api/candidate/entitlements") });
   const plansQ = useQuery({ queryKey: ["cand-tiers"], queryFn: () => api("/api/plans?plan_type=candidate") });
   const redeem = useMutation({
@@ -35,6 +37,16 @@ export default function Booster() {
 
   return (
     <div className="space-y-5">
+      {justApplied && (
+        <div className="flex items-start gap-3 rounded-2xl border border-success-200 bg-success-50 p-4">
+          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success-100 text-success-700"><Icon.Check size={16} /></span>
+          <div>
+            <div className="font-semibold text-ink-900">Application submitted — it&apos;s free!</div>
+            <div className="text-sm text-ink-600">Want to get hired faster? Compare the plans below to boost your visibility with recruiters.</div>
+          </div>
+        </div>
+      )}
+
       <div>
         <h1 className="text-xl font-bold text-ink-900">Your plan</h1>
         <p className="mt-1 text-ink-600">Highlight your profile, get verified, and reach recruiters first.</p>

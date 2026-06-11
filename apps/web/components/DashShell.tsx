@@ -74,7 +74,7 @@ export function DashShell({
       <div className="flex h-16 items-center justify-between px-5 lg:px-6">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold">
           <Logo size={36} priority />
-          <span>Workistoindia</span>
+          <span className="text-brand-700">Workistoindia Staffing</span>
         </Link>
         <button onClick={() => setDrawer(false)} className="btn-icon btn-ghost lg:hidden" aria-label="Close menu"><Icon.X /></button>
       </div>
@@ -103,17 +103,6 @@ export function DashShell({
           </div>
         ))}
       </nav>
-
-      <div className="border-t border-ink-100 p-4">
-        <Link href="/" className="nav-item">
-          <span className="grid h-7 w-7 place-items-center rounded-lg text-ink-400"><Icon.Globe size={16} /></span>
-          <span>{tShell("visitSite")}</span>
-        </Link>
-        <button onClick={logout} className="nav-item w-full text-left text-danger-600 hover:bg-danger-50">
-          <span className="grid h-7 w-7 place-items-center rounded-lg text-danger-500"><Icon.LogOut size={16} /></span>
-          <span>{tShell("logout")}</span>
-        </button>
-      </div>
     </div>
   );
 

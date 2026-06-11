@@ -2,8 +2,6 @@
 "use client";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { api } from "@/lib/api";
 import { Container, Section, Skeleton } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
@@ -36,8 +34,6 @@ const TESTIMONIALS = [
 ];
 
 export default function HomePage() {
-  const router = useRouter();
-  const [q, setQ] = useState(""); const [loc, setLoc] = useState("");
   const { data, isLoading } = useQuery({ queryKey: ["home-jobs"], queryFn: () => api("/api/jobs?limit=6") });
 
   return (
@@ -48,80 +44,43 @@ export default function HomePage() {
         <div className="absolute inset-0 bg-hero-glow" />
         <div className="absolute inset-x-0 -bottom-24 h-48 bg-grid-faint bg-[size:32px_32px] opacity-50" />
         <Container className="relative pt-12 pb-16 md:pt-20 md:pb-24">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
-            <div className="animate-fade-in-up">
-              <Badge tone="brand" icon={<Icon.Sparkles size={12} />}>AI-powered hiring for India</Badge>
-              <h1 className="mt-4 font-display text-4xl font-bold leading-[1.1] text-ink-900 md:text-6xl text-balance">
-                Find <span className="text-gradient-brand">the right job</span>, faster.
-              </h1>
-              <p className="mt-5 max-w-xl text-base text-ink-600 md:text-lg text-pretty">
-                Workistoindia matches your resume to thousands of jobs across India — with smart alerts on Email, WhatsApp and Push. Free for candidates, always.
-              </p>
+          <div className="mx-auto max-w-3xl text-center animate-fade-in-up">
+            <Badge tone="brand" icon={<Icon.Sparkles size={12} />}>AI-powered hiring for India</Badge>
+            <h1 className="mt-4 font-display text-4xl font-bold leading-[1.1] text-ink-900 md:text-6xl text-balance">
+              Find <span className="text-gradient-brand">the right job</span>, faster.
+            </h1>
 
-              <form
-                onSubmit={(e) => { e.preventDefault(); const p = new URLSearchParams(); if (q) p.set("q", q); if (loc) p.set("location", loc); router.push(`/jobs?${p.toString()}`); }}
-                className="mt-7 grid gap-2 rounded-2xl border border-ink-100 bg-white p-2 shadow-card sm:grid-cols-[1.4fr_1fr_auto]"
-              >
-                <label className="flex items-center gap-2 rounded-xl px-3 focus-within:bg-ink-50">
-                  <Icon.Search className="text-ink-400" />
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job title, skill or company" className="w-full bg-transparent py-3 text-sm focus:outline-none" />
-                </label>
-                <label className="flex items-center gap-2 rounded-xl px-3 focus-within:bg-ink-50 sm:border-l sm:border-ink-100">
-                  <Icon.MapPin className="text-ink-400" />
-                  <input value={loc} onChange={(e) => setLoc(e.target.value)} placeholder="Location (eg. Pune)" className="w-full bg-transparent py-3 text-sm focus:outline-none" />
-                </label>
-                <Button type="submit" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Search</Button>
-              </form>
-
-              <div className="mt-5 flex flex-wrap items-center gap-2 text-sm text-ink-500">
-                <span>Popular:</span>
-                {["Sales", "Telecaller", "Delivery", "Front Office", "Data Entry"].map((s) => (
-                  <Link key={s} href={`/jobs?q=${encodeURIComponent(s)}`} className="chip">{s}</Link>
-                ))}
+            <div className="mt-10 grid gap-4 text-left sm:grid-cols-2">
+              <div className="card-hover flex h-full flex-col">
+                <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+                  <Icon.Search />
+                </div>
+                <h3 className="mt-4 font-display text-xl font-bold text-ink-900">Search for Job</h3>
+                <p className="mt-2 flex-1 text-sm text-ink-600">Register Now and Find your Dream Job</p>
+                <Button href="/register?role=candidate" className="mt-5 w-full" rightIcon={<Icon.ArrowRight size={16} />}>Register Now</Button>
               </div>
 
-              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-ink-600">
-                <div className="flex items-center gap-2"><Icon.ShieldCheck className="text-success-600" /> Verified employers</div>
-                <div className="flex items-center gap-2"><Icon.Globe className="text-brand-700" /> EN + हिं</div>
-                <div className="flex items-center gap-2"><Icon.Phone className="text-accent" /> WhatsApp alerts</div>
+              <div className="card-hover flex h-full flex-col">
+                <div className="grid h-12 w-12 place-items-center rounded-2xl bg-accent/10 text-accent">
+                  <Icon.Users />
+                </div>
+                <h3 className="mt-4 font-display text-xl font-bold text-ink-900">Search for Candidate</h3>
+                <p className="mt-2 flex-1 text-sm text-ink-600">Register Now and Find your Employee</p>
+                <Button href="/register?role=employer" variant="accent" className="mt-5 w-full" rightIcon={<Icon.ArrowRight size={16} />}>Register Now</Button>
               </div>
             </div>
 
-            <div className="relative">
-              <div className="absolute inset-0 -z-10 rounded-3xl bg-brand-gradient opacity-20 blur-3xl" />
-              <div className="rounded-3xl border border-ink-100 bg-white p-5 shadow-card md:p-7">
-                <div className="flex items-center justify-between">
-                  <div className="strip-title">Today's matches</div>
-                  <Badge tone="success">Live</Badge>
-                </div>
-                <div className="mt-4 space-y-3">
-                  {(isLoading ? Array.from({ length: 3 }) : (data?.jobs ?? []).slice(0, 3)).map((j: any, i: number) => (
-                    j ? (
-                      <Link href={`/jobs/${j.id}`} key={j.id} className="flex items-start justify-between gap-3 rounded-2xl border border-ink-100 bg-white p-4 transition hover:border-brand-200 hover:shadow-soft">
-                        <div className="flex items-start gap-3">
-                          <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon.Briefcase size={18} /></div>
-                          <div>
-                            <div className="font-semibold text-ink-900">{j.job_title}</div>
-                            <div className="text-xs text-ink-500">{j.location ?? "Remote"} · {(j.job_type ?? "full_time").replace("_", " ")}</div>
-                          </div>
-                        </div>
-                        <Badge tone="brand">{75 + ((j.id ?? 0) % 20)}% match</Badge>
-                      </Link>
-                    ) : (
-                      <div key={i} className="flex items-center gap-3 rounded-2xl border border-ink-100 p-4">
-                        <Skeleton className="h-10 w-10 rounded-xl" />
-                        <div className="flex-1 space-y-2">
-                          <Skeleton className="h-3 w-2/3" />
-                          <Skeleton className="h-3 w-1/3" />
-                        </div>
-                      </div>
-                    )
-                  ))}
-                </div>
-                <Link href="/jobs" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 transition-all hover:gap-2">
-                  Browse all jobs <Icon.ArrowRight size={14} />
-                </Link>
-              </div>
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-500">
+              <span>Popular:</span>
+              {["Sales", "Telecaller", "Delivery", "Front Office", "Data Entry"].map((s) => (
+                <Link key={s} href={`/jobs?q=${encodeURIComponent(s)}`} className="chip">{s}</Link>
+              ))}
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-ink-600">
+              <div className="flex items-center gap-2"><Icon.ShieldCheck className="text-success-600" /> Verified employers</div>
+              <div className="flex items-center gap-2"><Icon.Globe className="text-brand-700" /> EN + हिं</div>
+              <div className="flex items-center gap-2"><Icon.Phone className="text-accent" /> WhatsApp alerts</div>
             </div>
           </div>
         </Container>
@@ -211,7 +170,7 @@ export default function HomePage() {
             <p className="mt-2 text-white/80">Build a profile, generate an ATS resume, and start applying in minutes.</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Button href="/register" variant="accent">Create profile</Button>
-              <Button href="/services" variant="outline" className="!border-white/30 !bg-white/10 !text-white hover:!bg-white/20">See premium tools</Button>
+              {/* <Button href="/services" variant="outline" className="!border-white/30 !bg-white/10 !text-white hover:!bg-white/20">See premium tools</Button> */}
             </div>
           </div>
 
@@ -221,7 +180,7 @@ export default function HomePage() {
             <p className="mt-2 text-ink-600">Post a job in under 60 seconds. Get ranked candidates with a Match Score, not endless lists.</p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Button href="/employers" variant="primary">Post a job</Button>
-              <Button href="/employers#pricing" variant="outline">See pricing</Button>
+              {/* <Button href="/employers#pricing" variant="outline">See pricing</Button> */}
             </div>
           </div>
         </div>
