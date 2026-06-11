@@ -22,14 +22,14 @@ export function LanguageSwitcher() {
       <button
         onClick={() => change("en")}
         disabled={pending}
-        className={`rounded px-2 py-1 ${active === "en" ? "bg-brand text-white" : "text-gray-600 hover:bg-gray-100"}`}
+        className={`min-h-[44px] min-w-[44px] rounded px-2 text-sm font-medium ${active === "en" ? "bg-brand text-white" : "text-ink-600 hover:bg-ink-100"}`}
       >
         EN
       </button>
       <button
         onClick={() => change("hi")}
         disabled={pending}
-        className={`rounded px-2 py-1 ${active === "hi" ? "bg-brand text-white" : "text-gray-600 hover:bg-gray-100"}`}
+        className={`min-h-[44px] min-w-[44px] rounded px-2 text-sm font-medium ${active === "hi" ? "bg-brand text-white" : "text-ink-600 hover:bg-ink-100"}`}
       >
         हि
       </button>
