@@ -214,7 +214,7 @@ export default function Register() {
       ) : (
       <div className="card space-y-5">
         <div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2">
             {ROLE_OPTIONS.map((r) => {
               const active = form.role === r.value;
               return (
@@ -222,13 +222,14 @@ export default function Register() {
                   key={r.value}
                   type="button"
                   onClick={() => setForm({ ...form, role: r.value })}
-                  className={`flex items-start gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 bg-white hover:border-ink-200"}`}
+                  className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 bg-white hover:border-ink-200"}`}
                 >
-                  <span className={`grid h-9 w-9 place-items-center rounded-xl ${active ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{r.icon}</span>
-                  <span>
+                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${active ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{r.icon}</span>
+                  <span className="flex-1 min-w-0">
                     <span className="block text-sm font-semibold text-ink-900">{r.label}</span>
                     <span className="block text-xs text-ink-500">{r.desc}</span>
                   </span>
+                  {active && <Icon.Check size={16} className="shrink-0 text-brand" />}
                 </button>
               );
             })}
