@@ -76,40 +76,25 @@ export default function HomePage() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.22 }}
-              className="mt-10 grid grid-cols-2 gap-3 text-left sm:gap-4"
+              className="mt-10 grid gap-4 text-left sm:grid-cols-2"
             >
-              {/* Mobile: horizontal compact row. sm+: vertical card with button */}
-              <Link
-                href="/register?role=candidate"
-                className="card-hover group flex flex-col items-start gap-3 h-full"
-              >
-                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
-                  <Icon.Search size={20} />
+              <div className="card-hover flex h-full flex-col">
+                <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+                  <Icon.Search />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-display text-sm font-bold text-ink-900 sm:text-base">Search for a job</div>
-                  <p className="mt-0.5 text-xs text-ink-500 sm:text-sm">Find jobs across India</p>
-                </div>
-                <div className="btn btn-primary w-full text-xs sm:text-sm">
-                  Register Now
-                </div>
-              </Link>
+                <h3 className="mt-4 font-display text-xl font-bold text-ink-900">Search for Job</h3>
+                <p className="mt-2 flex-1 text-sm text-ink-600">Register Now and Find your Dream Job</p>
+                <Button href="/register?role=candidate" className="mt-5 w-full" rightIcon={<Icon.ArrowRight size={16} />}>Register Now</Button>
+              </div>
 
-              <Link
-                href="/register?role=employer"
-                className="card-hover group flex flex-col items-start gap-3 h-full"
-              >
-                <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent">
-                  <Icon.Users size={20} />
+              <div className="card-hover flex h-full flex-col">
+                <div className="grid h-12 w-12 place-items-center rounded-2xl bg-accent/10 text-accent">
+                  <Icon.Users />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-display text-sm font-bold text-ink-900 sm:text-base">Search for candidates</div>
-                  <p className="mt-0.5 text-xs text-ink-500 sm:text-sm">Hire 3× faster with AI</p>
-                </div>
-                <div className="btn btn-accent w-full text-xs sm:text-sm">
-                  Register Now
-                </div>
-              </Link>
+                <h3 className="mt-4 font-display text-xl font-bold text-ink-900">Search for Candidate</h3>
+                <p className="mt-2 flex-1 text-sm text-ink-600">Register Now and Find your Employee</p>
+                <Button href="/register?role=employer" variant="accent" className="mt-5 w-full" rightIcon={<Icon.ArrowRight size={16} />}>Register Now</Button>
+              </div>
             </motion.div>
 
             <motion.div
