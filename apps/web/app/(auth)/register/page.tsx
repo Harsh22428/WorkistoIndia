@@ -214,7 +214,7 @@ export default function Register() {
       ) : (
       <div className="card space-y-5">
         <div>
-          <div className="grid grid-cols-1 gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {ROLE_OPTIONS.map((r) => {
               const active = form.role === r.value;
               return (
