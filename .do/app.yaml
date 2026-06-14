@@ -1,41 +1,43 @@
 # DigitalOcean App Platform spec — WorkistoIndia
 # ----------------------------------------------------------------------------
-# One app, one domain. Browser calls same-origin `/api/*` which App Platform
-# routes to the `api` component; everything else goes to the `web` component.
-# A PRE_DEPLOY job runs DB migrations BEFORE the new version goes live, so the
-# API never boots against a schema it expects but the DB doesn't have (the exact
-# failure that took signup down once already).
+# Deploy:
+#   First time:  doctl apps create --spec .do/app.yaml
+#   Updates:     doctl apps update <APP_ID> --spec .do/app.yaml
 #
-# First deploy:   doctl apps create --spec .do/app.yaml
-# Update spec:    doctl apps update <APP_ID> --spec .do/app.yaml
-# Then set the SECRET values (marked REPLACE_IN_DASHBOARD) in:
-#   DO console → your app → Settings → <component> → Environment Variables.
+# After first deploy, set every value marked REPLACE_IN_DASHBOARD in:
+#   DO console → your app → Settings → <component> → Environment Variables
+#
+# Architecture:
+#   Browser → /api/* → api service (Express, :4000)
+#              /*    → web service (Next.js, :3000)
+#   PRE_DEPLOY job runs DB migrations before new code goes live.
+#
 # NEVER commit real secret values to this file.
 # ----------------------------------------------------------------------------
 name: workistoindia
 region: blr            # Bangalore — closest DO region to India
 
 services:
-  # ---------------------------------------------------------------- WEB (Next)
+  # ---------------------------------------------------------------- WEB (Next.js)
   - name: web
     github:
       repo: Harsh22428/WorkistoIndia
       branch: main
-      deploy_on_push: true          # push to main → auto build + deploy
+      deploy_on_push: true
     source_dir: /
     environment_slug: node-js
     build_command: npm ci && npm run build:web
     run_command: npm --workspace apps/web run start
     http_port: 3000
-    instance_size_slug: basic-xxs   # bump to basic-xs if it OOMs under load
+    instance_size_slug: basic-xxs
     instance_count: 1
     routes:
-      - path: /                     # catch-all → web
+      - path: /
     health_check:
       http_path: /
     envs:
-      # NEXT_PUBLIC_* are inlined at BUILD time, so scope must include BUILD.
-      # Empty base URL → client uses relative /api/*, routed to the api service.
+      # NEXT_PUBLIC_* are inlined at BUILD time — scope must include BUILD.
+      # Empty API base URL → browser uses relative /api/* (routed to api service).
       - key: NEXT_PUBLIC_API_BASE_URL
         scope: RUN_AND_BUILD_TIME
         value: ""
@@ -61,16 +63,17 @@ services:
     source_dir: /
     environment_slug: node-js
     build_command: npm ci
-    run_command: npm --workspace apps/api run start:prod   # tsx (no build step)
+    run_command: npm --workspace apps/api run start:prod
     http_port: 4000
     instance_size_slug: basic-xxs
-    instance_count: 1                # keep 1 — RUN_CRON below assumes a single worker
+    instance_count: 1      # keep 1 — RUN_CRON below assumes a single worker
     routes:
       - path: /api
-        preserve_path_prefix: true   # API mounts routes at /api/* — keep the prefix
+        preserve_path_prefix: true
     health_check:
       http_path: /health
     envs:
+      # ---- non-secret config ----
       - key: NODE_ENV
         value: production
       - key: API_PORT
@@ -85,13 +88,16 @@ services:
         value: en
       - key: SUPPORTED_LOCALES
         value: en,hi
+      - key: LOG_LEVEL
+        value: info
       - key: RUN_CRON
-        value: "1"                   # exactly ONE worker should run cron
+        value: "1"
       - key: SUPABASE_STORAGE_BUCKET_RESUMES
         value: resumes
       - key: SUPABASE_STORAGE_BUCKET_LOGOS
         value: logos
-      # ---- secrets (set real values in the dashboard) ----
+
+      # ---- required secrets ----
       - key: SUPABASE_URL
         type: SECRET
         value: REPLACE_IN_DASHBOARD
@@ -106,7 +112,7 @@ services:
         value: REPLACE_IN_DASHBOARD
       - key: JWT_ISSUER
         type: SECRET
-        value: REPLACE_IN_DASHBOARD       # https://<project-ref>.supabase.co/auth/v1
+        value: REPLACE_IN_DASHBOARD    # https://<project-ref>.supabase.co/auth/v1
       - key: OTP_PEPPER
         type: SECRET
         value: REPLACE_IN_DASHBOARD
@@ -122,14 +128,51 @@ services:
       - key: RAZORPAY_WEBHOOK_SECRET
         type: SECRET
         value: REPLACE_IN_DASHBOARD
-      # ---- optional channels (leave unset to no-op) ----
-      # - key: SMTP_HOST            (+ SMTP_PORT/USER/PASS/FROM)
-      # - key: WHATSAPP_PROVIDER    (+ TWILIO_*/WATI_*/META_WA_*)
-      # - key: FIREBASE_PROJECT_ID  (+ FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY)
+      - key: REDIS_URL
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD    # required for BullMQ job queues
+
+      # ---- email (SMTP) — leave blank to disable ----
+      - key: SMTP_HOST
+        value: ""
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        value: ""
+      - key: SMTP_PASS
+        type: SECRET
+        value: ""
+      - key: SMTP_FROM
+        value: ""
+
+      # ---- WhatsApp — set WHATSAPP_PROVIDER to "twilio" or "wati" to enable ----
+      - key: WHATSAPP_PROVIDER
+        value: ""
+      - key: TWILIO_ACCOUNT_SID
+        value: ""
+      - key: TWILIO_AUTH_TOKEN
+        type: SECRET
+        value: ""
+      - key: TWILIO_WHATSAPP_FROM
+        value: ""
+      - key: WATI_API_URL
+        value: ""
+      - key: WATI_API_TOKEN
+        type: SECRET
+        value: ""
+
+      # ---- Firebase push notifications — leave blank to disable ----
+      - key: FIREBASE_PROJECT_ID
+        value: ""
+      - key: FIREBASE_CLIENT_EMAIL
+        value: ""
+      - key: FIREBASE_PRIVATE_KEY
+        type: SECRET
+        value: ""
 
 jobs:
-  # Runs after build, BEFORE the new deployment receives traffic. Keeps the DB
-  # schema ahead of (or in step with) the code. Idempotent — skips applied files.
+  # Runs after build, BEFORE new deployment receives traffic.
+  # Idempotent — only applies unapplied migration files.
   - name: db-migrate
     kind: PRE_DEPLOY
     github:
@@ -144,4 +187,4 @@ jobs:
     envs:
       - key: SUPABASE_DB_URL
         type: SECRET
-        value: REPLACE_IN_DASHBOARD       # the IPv4 transaction-pooler URL
+        value: REPLACE_IN_DASHBOARD    # IPv4 transaction-pooler URL from Supabase dashboard
