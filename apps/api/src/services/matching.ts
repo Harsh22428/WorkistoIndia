@@ -35,7 +35,7 @@ export async function recommendedCandidatesForJob(jobId: number, limit = 10) {
 
   const { data: candidates } = await admin
     .from("candidate_profiles")
-    .select("user_id, skills, experience_years, current_location, preferred_location, expected_salary, profile_score, boost_status, users(name, email)")
+    .select("user_id, skills, experience_years, current_location, preferred_location, expected_salary, profile_score, boost_status, users(id, name)")
     .order("boost_status", { ascending: false })
     .order("profile_score", { ascending: false })
     .limit(500);

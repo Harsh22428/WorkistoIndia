@@ -146,6 +146,122 @@ r.get("/activity-log", async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---------------- Superadmin Activity Logs console ----------------
+// Read-only views over the append-only activity_log table. Super-admin only —
+// the forensic trail is sensitive (IPs, routes, meta) and must not leak to
+// moderator/support tiers. We never UPDATE/DELETE on activity_log here, so
+// the table's append-only triggers remain undisturbed.
+
+const LogQuerySchema = z.object({
+  role: z.enum(["candidate", "employer", "registration_partner", "bd_partner", "admin"]).optional(),
+  action: z.string().max(128).optional(),
+  from: z.string().optional(),       // ISO date (YYYY-MM-DD) or full timestamp
+  to: z.string().optional(),
+  actor_id: z.coerce.number().int().optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
+function applyLogFilters(q: any, f: z.infer<typeof LogQuerySchema>) {
+  if (f.role) q = q.eq("actor_role", f.role);
+  if (f.action) q = q.eq("action", f.action);
+  if (f.actor_id != null) q = q.eq("actor_id", f.actor_id);
+  if (f.from) q = q.gte("created_at", f.from);
+  if (f.to) {
+    // If `to` is a bare date, extend to end-of-day (exclusive next day at 00:00).
+    const isBareDate = /^\d{4}-\d{2}-\d{2}$/.test(f.to);
+    q = q.lt("created_at", isBareDate ? `${f.to}T23:59:59.999Z` : f.to);
+  }
+  return q;
+}
+
+// Hydrate actor names/emails in one round-trip (activity_log has no FK to users).
+async function hydrateActors(rows: any[]) {
+  const ids = Array.from(new Set(rows.map((r) => r.actor_id).filter((v) => v != null)));
+  if (!ids.length) return rows.map((r) => ({ ...r, actor_name: null, actor_email: null }));
+  const { data: users } = await supabaseAdmin().from("users").select("id, name, email").in("id", ids);
+  const map = new Map<number, { name?: string; email?: string }>();
+  (users ?? []).forEach((u: any) => map.set(u.id, { name: u.name, email: u.email }));
+  return rows.map((r) => {
+    const u = r.actor_id != null ? map.get(r.actor_id) : undefined;
+    return { ...r, actor_name: u?.name ?? null, actor_email: u?.email ?? null };
+  });
+}
+
+r.get("/activity-logs", requireAdmin("super_admin"), async (req, res, next) => {
+  try {
+    const f = LogQuerySchema.parse(req.query);
+    const limit = f.limit ?? 100;
+    const offset = f.offset ?? 0;
+    let q = supabaseAdmin()
+      .from("activity_log")
+      .select("*", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+    q = applyLogFilters(q, f);
+    const { data, count, error } = await q;
+    if (error) throw error;
+    const rows = await hydrateActors(data ?? []);
+    res.json({ rows, count: count ?? rows.length, limit, offset });
+  } catch (e) { next(e); }
+});
+
+// Distinct action vocabulary for the filter dropdown. Cached briefly to avoid
+// scanning the table on every page load.
+let actionsCache: { at: number; values: string[] } | null = null;
+r.get("/activity-logs/actions", requireAdmin("super_admin"), async (_req, res, next) => {
+  try {
+    const now = Date.now();
+    if (actionsCache && now - actionsCache.at < 60_000) {
+      return res.json({ actions: actionsCache.values });
+    }
+    // Pull a recent window and uniq client-side; PostgREST has no DISTINCT.
+    const { data, error } = await supabaseAdmin()
+      .from("activity_log")
+      .select("action")
+      .order("created_at", { ascending: false })
+      .limit(5000);
+    if (error) throw error;
+    const values = Array.from(new Set((data ?? []).map((r: any) => r.action).filter(Boolean))).sort();
+    actionsCache = { at: now, values };
+    res.json({ actions: values });
+  } catch (e) { next(e); }
+});
+
+function csvCell(v: any): string {
+  if (v == null) return "";
+  const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+r.get("/activity-logs/export.csv", requireAdmin("super_admin"), async (req, res, next) => {
+  try {
+    const f = LogQuerySchema.parse(req.query);
+    const MAX_ROWS = 50_000;
+    let q = supabaseAdmin()
+      .from("activity_log")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(MAX_ROWS);
+    q = applyLogFilters(q, f);
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = await hydrateActors(data ?? []);
+    const headers = [
+      "id","created_at","actor_id","actor_name","actor_email","actor_role",
+      "action","target_type","target_id","method","route","status_code",
+      "ip","latency_ms","meta",
+    ];
+    const fname = `activity-logs-${f.from ?? "all"}-${f.to ?? "now"}.csv`;
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${fname}"`);
+    res.write(headers.join(",") + "\n");
+    for (const r0 of rows) res.write(headers.map((h) => csvCell((r0 as any)[h])).join(",") + "\n");
+    if (rows.length === MAX_ROWS) res.write(`# truncated at ${MAX_ROWS} rows — narrow the filters\n`);
+    res.end();
+  } catch (e) { next(e); }
+});
+
 // Trigger cron manually (dev/admin)
 r.post("/jobs/run/:key", async (req, res, next) => {
   try {

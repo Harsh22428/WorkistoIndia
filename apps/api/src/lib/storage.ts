@@ -1,0 +1,20 @@
+import { supabaseAdmin } from "./supabase";
+
+export function resumesBucket(): string {
+  return process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
+}
+
+/**
+ * Resolve a stored resume reference into a viewable URL.
+ *
+ * Resumes are PII (phone, email, address) and must live in a PRIVATE bucket.
+ * We store the storage *path* (not a public URL) and mint a short-lived signed
+ * URL on read. Legacy rows that stored a full http(s) public URL are passed
+ * through unchanged so old data keeps working.
+ */
+export async function resolveResumeUrl(path: string | null | undefined, expiresSec = 600): Promise<string | null> {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path; // legacy public URL
+  const { data } = await supabaseAdmin().storage.from(resumesBucket()).createSignedUrl(path, expiresSec);
+  return data?.signedUrl ?? null;
+}

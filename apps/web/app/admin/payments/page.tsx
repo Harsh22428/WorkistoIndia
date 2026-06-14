@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { toCsv, downloadCsv } from "@/lib/csv";
 
 const STATUSES = ["", "success", "pending", "failed"] as const;
 
@@ -31,29 +32,20 @@ export default function AdminPayments() {
     .reduce((s: number, p: any) => s + Number(p.amount), 0);
 
   function exportCsv() {
-    const header = ["id", "user_email", "payment_type", "amount", "currency", "status", "gateway_id", "created_at"];
-    const lines = [
-      header.join(","),
-      ...filtered.map((p: any) =>
-        [
-          p.id,
-          csv(p.users?.email ?? ""),
-          p.payment_type,
-          p.amount,
-          p.currency ?? "INR",
-          p.payment_status,
-          csv(p.payment_gateway_id ?? ""),
-          p.created_at,
-        ].join(","),
-      ),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `payments_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const csvText = toCsv(
+      ["id", "user_email", "payment_type", "amount", "currency", "status", "gateway_id", "created_at"],
+      filtered.map((p: any) => [
+        p.id,
+        p.users?.email ?? "",
+        p.payment_type,
+        p.amount,
+        p.currency ?? "INR",
+        p.payment_status,
+        p.payment_gateway_id ?? "",
+        p.created_at,
+      ]),
+    );
+    downloadCsv(`payments_${new Date().toISOString().slice(0, 10)}.csv`, csvText);
   }
 
   return (
@@ -121,10 +113,6 @@ export default function AdminPayments() {
   );
 }
 
-function csv(s: string) {
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
 function statusClass(s: string) {
   if (s === "success") return "bg-green-100 text-green-800";
   if (s === "failed") return "bg-red-100 text-red-800";

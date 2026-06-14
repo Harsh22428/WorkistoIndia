@@ -9,10 +9,18 @@ import { analyzeResumeText } from "@workisto/shared";
 import { recalcProfileScore } from "../services/profileScore";
 import { recommendedJobsForCandidate } from "../services/matching";
 import { generateResumePdf } from "../services/resumeGenerator";
+import { resolveResumeUrl } from "../lib/storage";
 import { HttpError } from "../middleware/error";
 
 const r = Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  // Only accept PDFs. The analyzer is PDF-based and this is the first line of
+  // defense against arbitrary file uploads; pdf-parse later rejects spoofed
+  // content. Rejected files arrive as no file -> handler returns pdf_required.
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype === "application/pdf"),
+});
 
 r.use(authJwt, requireRole("candidate"));
 
@@ -41,7 +49,7 @@ r.put("/profile", async (req, res, next) => {
 
 r.post("/resume-upload", upload.single("file"), async (req, res, next) => {
   try {
-    if (!req.file) throw new HttpError(400, "file_required");
+    if (!req.file) throw new HttpError(400, "pdf_required");
     const admin = supabaseAdmin();
     const bucket = process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
     const path = `${req.user!.id}/${Date.now()}_${req.file.originalname.replace(/[^\w.\-]/g, "_")}`;
@@ -49,16 +57,16 @@ r.post("/resume-upload", upload.single("file"), async (req, res, next) => {
       contentType: req.file.mimetype, upsert: true,
     });
     if (upErr) throw new HttpError(400, upErr.message);
-    const { data: pub } = admin.storage.from(bucket).getPublicUrl(path);
 
     // Parse + analyze
     let text = "";
-    try { text = (await pdfParse(req.file.buffer)).text; } catch { /* docx or scan */ }
+    try { text = (await pdfParse(req.file.buffer)).text; } catch { /* scan / unreadable */ }
     const analysis = analyzeResumeText(text);
 
+    // Store the storage PATH (private bucket); never a public URL.
     const { data: row, error } = await admin.from("resumes").insert({
       user_id: req.user!.id,
-      resume_file: pub.publicUrl,
+      resume_file: path,
       resume_score: analysis.score,
       analysis,
     }).select().single();
@@ -67,14 +75,14 @@ r.post("/resume-upload", upload.single("file"), async (req, res, next) => {
     await admin.from("candidate_profiles").update({ resume_id: row.id }).eq("user_id", req.user!.id);
     await recalcProfileScore(req.user!.id);
 
-    res.status(201).json({ resume: row });
+    res.status(201).json({ resume: { ...row, resume_file: await resolveResumeUrl(row.resume_file) } });
   } catch (e) { next(e); }
 });
 
 r.get("/resume", async (req, res, next) => {
   try {
     const { data } = await supabaseAdmin().from("resumes").select("*").eq("user_id", req.user!.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    res.json({ resume: data });
+    res.json({ resume: data ? { ...data, resume_file: await resolveResumeUrl(data.resume_file) } : null });
   } catch (e) { next(e); }
 });
 
@@ -116,7 +124,12 @@ r.post("/apply-job", async (req, res, next) => {
     const { data, error } = await admin.from("applications").insert({
       job_id, candidate_id: req.user!.id, application_status: "applied",
     }).select().single();
-    if (error) throw new HttpError(400, error.message);
+    if (error) {
+      // UNIQUE(job_id, candidate_id) violation → the candidate already applied.
+      // Return a clean, actionable code instead of leaking the raw PG message.
+      if ((error as { code?: string }).code === "23505") throw new HttpError(409, "already_applied");
+      throw new HttpError(400, error.message);
+    }
     res.status(201).json({ application: data });
   } catch (e) { next(e); }
 });

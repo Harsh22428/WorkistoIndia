@@ -28,9 +28,9 @@ ON CONFLICT (plan_key) DO UPDATE SET price = EXCLUDED.price, features = EXCLUDED
 INSERT INTO public.notification_templates (key, title_en, body_en, title_hi, body_hi, type) VALUES
   ('job_match',         'New job match', 'New job matching your profile: {{job_title}} at {{company}} — Apply Now', 'नई जॉब आपके लिए', 'आपकी प्रोफाइल से मैच करती नई जॉब: {{job_title}} — {{company}}', 'job_alert'),
   ('app_viewed',        'Application viewed', 'A recruiter viewed your application for {{job_title}}', 'आवेदन देखा गया', '{{job_title}} के लिए आपका आवेदन देखा गया', 'application_update'),
-  ('app_shortlisted',   'You are shortlisted!', "You've been shortlisted for {{job_title}} at {{company}}!", 'आप शॉर्टलिस्ट हुए!', '{{company}} में {{job_title}} के लिए आप शॉर्टलिस्ट हुए!', 'application_update'),
+  ('app_shortlisted',   'You are shortlisted!', 'You''ve been shortlisted for {{job_title}} at {{company}}!', 'आप शॉर्टलिस्ट हुए!', '{{company}} में {{job_title}} के लिए आप शॉर्टलिस्ट हुए!', 'application_update'),
   ('app_interview',     'Interview scheduled', 'Interview scheduled for {{date}} — {{details}}', 'इंटरव्यू तय हुआ', 'इंटरव्यू {{date}} को — {{details}}', 'interview'),
-  ('app_hired',         'Congratulations!',    "Congratulations! You've been hired at {{company}}!", 'बधाई हो!', 'बधाई हो! आप {{company}} में हायर हो गए!', 'application_update'),
+  ('app_hired',         'Congratulations!',    'Congratulations! You''ve been hired at {{company}}!', 'बधाई हो!', 'बधाई हो! आप {{company}} में हायर हो गए!', 'application_update'),
   ('app_rejected',      'Application update',  'Your application for {{job_title}} was not selected.', 'आवेदन अपडेट', '{{job_title}} के लिए आपका आवेदन चयनित नहीं हुआ।', 'application_update'),
   ('boost_upsell',      'Boost your profile',  'Your profile appeared in {{n}} searches today. Boost to reach more recruiters.', 'प्रोफाइल बूस्ट करें', 'आज आपकी प्रोफाइल {{n}} बार दिखी। अधिक रिक्रूटर तक पहुँचने के लिए बूस्ट करें।', 'profile_view'),
   ('employer_inactive', 'Candidates waiting',  'You have {{n}} matching candidates waiting. Log in to connect.', 'उम्मीदवार प्रतीक्षारत', '{{n}} मैचिंग उम्मीदवार आपकी प्रतीक्षा में हैं।', 'system'),

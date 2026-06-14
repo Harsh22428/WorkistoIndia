@@ -22,6 +22,9 @@ export const RegisterSchema = z.object({
   password: z.string().min(6).optional(),
   role: z.enum(ROLES).default("candidate"),
   locale: z.enum(LOCALES).optional(),
+  // Short-lived JWT returned by POST /auth/verify-otp. /register rejects the
+  // request if absent, expired, tampered, or signed for a different mobile.
+  signup_token: z.string().min(10),
 });
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 
@@ -31,7 +34,12 @@ export const LoginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof LoginSchema>;
 
-export const SendOtpSchema = z.object({ mobile: z.string().min(7).max(15) });
+export const SendOtpSchema = z.object({
+  mobile: z.string().min(7).max(15),
+  // User-selected delivery channel. "whatsapp" is the default; "voice" is the
+  // fallback shown behind the "Don't have WhatsApp?" link on /register.
+  channel: z.enum(["whatsapp", "voice"]).optional(),
+});
 export const VerifyOtpSchema = z.object({
   mobile: z.string().min(7).max(15),
   otp: z.string().length(6),

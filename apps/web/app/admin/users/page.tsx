@@ -2,27 +2,91 @@
 "use client";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import { Badge } from "@/components/ui/Badge";
+
+type Row = {
+  id: number;
+  name?: string;
+  email?: string;
+  mobile?: string;
+  status?: string;
+  candidate_profiles?: { profile_score?: number }[];
+};
+
+function statusTone(s?: string) {
+  if (s === "suspended") return "danger" as const;
+  if (s === "active") return "success" as const;
+  return "muted" as const;
+}
 
 export default function AdminUsers() {
   const { data, refetch } = useQuery({ queryKey: ["admin-users"], queryFn: () => api("/api/admin/users") });
-  const ban = useMutation({ mutationFn: (id: number) => api("/api/admin/ban-user", { method: "POST", body: JSON.stringify({ user_id: id }) }), onSuccess: () => refetch() });
-  const del = useMutation({ mutationFn: (id: number) => api("/api/admin/delete-user", { method: "POST", body: JSON.stringify({ user_id: id }) }), onSuccess: () => refetch() });
+  const ban = useMutation({
+    mutationFn: (id: number) => api("/api/admin/ban-user", { method: "POST", body: JSON.stringify({ user_id: id }) }),
+    onSuccess: () => refetch(),
+  });
+  const del = useMutation({
+    mutationFn: (id: number) => api("/api/admin/delete-user", { method: "POST", body: JSON.stringify({ user_id: id }) }),
+    onSuccess: () => refetch(),
+  });
+
+  const rows: Row[] = data?.users ?? [];
+  const score = (r: Row) => r.candidate_profiles?.[0]?.profile_score ?? 0;
+
+  const columns: Column<Row>[] = [
+    { key: "id", header: "ID", sortable: true, align: "right" },
+    { key: "name", header: "Name", sortable: true, render: (r) => r.name || "—" },
+    { key: "email", header: "Email", sortable: true, render: (r) => r.email || "—" },
+    { key: "mobile", header: "Mobile", render: (r) => r.mobile || "—" },
+    { key: "profile", header: "Profile", sortable: true, align: "right", sortValue: score, noSearch: true, render: (r) => `${score(r)}%` },
+    {
+      key: "status",
+      header: "Status",
+      sortable: true,
+      render: (r) => <Badge tone={statusTone(r.status)}>{r.status ?? "active"}</Badge>,
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      noSearch: true,
+      render: (r) => (
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn-outline btn-sm"
+            disabled={r.status === "suspended" || ban.isPending}
+            onClick={() => ban.mutate(r.id)}
+          >
+            {r.status === "suspended" ? "Suspended" : "Suspend"}
+          </button>
+          <button
+            className="btn-outline btn-sm text-red-600"
+            disabled={del.isPending}
+            onClick={() => {
+              if (confirm(`Permanently delete ${r.name || r.email || `user #${r.id}`}? This cannot be undone.`)) del.mutate(r.id);
+            }}
+          >
+            Delete
+          </button>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className="card overflow-x-auto">
-      <h1 className="mb-3 text-xl font-bold">Candidates</h1>
-      <table className="w-full text-sm">
-        <thead><tr className="text-left text-gray-500"><th>ID</th><th>Name</th><th>Email</th><th>Mobile</th><th>Profile</th><th>Status</th><th>Actions</th></tr></thead>
-        <tbody>{(data?.users ?? []).map((u: any) => (
-          <tr key={u.id} className="border-t">
-            <td className="py-2">{u.id}</td><td>{u.name}</td><td>{u.email}</td><td>{u.mobile}</td>
-            <td>{u.candidate_profiles?.[0]?.profile_score ?? 0}%</td><td>{u.status}</td>
-            <td className="space-x-2">
-              <button className="btn-outline" onClick={() => ban.mutate(u.id)}>Suspend</button>
-              <button className="btn-outline text-red-600" onClick={() => del.mutate(u.id)}>Delete</button>
-            </td>
-          </tr>))}
-        </tbody>
-      </table>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">Candidates</h1>
+        <span className="text-sm text-gray-500">{rows.length} total</span>
+      </div>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        getRowKey={(r) => r.id}
+        initialSort={{ key: "id", dir: "desc" }}
+        searchPlaceholder="Search name, email, mobile…"
+        emptyMessage="No candidates found."
+      />
     </div>
   );
 }
