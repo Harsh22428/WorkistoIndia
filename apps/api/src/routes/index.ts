@@ -11,11 +11,13 @@ import analytics from "./analytics";
 import notifications from "./notifications";
 import partner from "./partner";
 import plans from "./plans";
+import leads from "./leads";
 import internal from "./internal";
 
 const r = Router();
 r.use("/auth", auth);
 r.use("/plans", plans);
+r.use("/leads", leads);
 r.use("/candidate", candidate);
 r.use("/jobs", jobs);
 r.use("/employer", employer);

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Section";
+import { BasicProfileForm } from "@/components/BasicProfileForm";
 
 type Form = {
   company_name: string;
@@ -40,7 +41,9 @@ export default function EmpProfile() {
   if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
 
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+    <div className="space-y-6">
+      <BasicProfileForm />
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
       <Card>
         <CardHeader
           title="Company profile"
@@ -79,6 +82,7 @@ export default function EmpProfile() {
         </div>
       </Card>
     </form>
+    </div>
   );
 }
 

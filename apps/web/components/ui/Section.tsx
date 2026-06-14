@@ -1,4 +1,6 @@
+"use client";
 import * as React from "react";
+import { FadeUp } from "@/components/motion";
 
 export function Container({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return <div className={`container-app ${className}`}>{children}</div>;
@@ -15,18 +17,19 @@ export function Section({
   id?: string;
   className?: string;
 }) {
+  const hasHeader = eyebrow || title || description || action;
   return (
     <section id={id} className={`section ${className}`}>
       <Container>
-        {(eyebrow || title || description || action) && (
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-12">
+        {hasHeader && (
+          <FadeUp className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-12">
             <div className="max-w-2xl">
               {eyebrow && <div className="strip-title mb-2">{eyebrow}</div>}
               {title && <h2 className="text-balance">{title}</h2>}
               {description && <p className="mt-3 text-base text-ink-600 md:text-lg">{description}</p>}
             </div>
             {action}
-          </div>
+          </FadeUp>
         )}
         {children}
       </Container>

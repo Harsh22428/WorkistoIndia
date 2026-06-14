@@ -32,6 +32,10 @@ export default function CandidateHome() {
             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70">Welcome back</div>
             <h2 className="mt-1 font-display text-2xl font-bold md:text-3xl">{profile?.user?.name ?? "Candidate"}</h2>
             <p className="mt-2 max-w-md text-white/80">Your profile is {score}% complete. Top up to unlock more high-quality matches.</p>
+            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-sm font-medium backdrop-blur">
+              <Icon.Eye size={15} />
+              <span>{views?.total ?? 0} {(views?.total ?? 0) === 1 ? "person has" : "people have"} viewed your profile</span>
+            </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button href="/candidate/profile" variant="accent">Complete profile</Button>
               <Button href="/candidate/recommended" variant="outline" className="!border-white/30 !bg-white/10 !text-white hover:!bg-white/20">See recommendations</Button>

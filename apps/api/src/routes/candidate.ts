@@ -11,6 +11,8 @@ import { recommendedJobsForCandidate } from "../services/matching";
 import { generateResumePdf } from "../services/resumeGenerator";
 import { resolveResumeUrl } from "../lib/storage";
 import { HttpError } from "../middleware/error";
+import { grantCandidatePlan } from "../services/paymentActivation";
+import { resolveCandidatePlan } from "../services/entitlements";
 
 const r = Router();
 const upload = multer({
@@ -119,8 +121,21 @@ r.post("/apply-job", async (req, res, next) => {
     const { job_id } = z.object({ job_id: z.number().int() }).parse(req.body);
     const admin = supabaseAdmin();
     // Prevent dup + require active job
-    const { data: job } = await admin.from("jobs").select("id, status").eq("id", job_id).single();
+    const { data: job } = await admin.from("jobs").select("id, status, employer_id").eq("id", job_id).single();
     if (!job || job.status !== "active") throw new HttpError(400, "job_not_active");
+
+    // Pricing v2 — enforce the employer plan's PER-JOB application cap. The cap
+    // lives entirely on the employer's entitlements; we never read or expose any
+    // candidate-side plan state here (the two families stay separate).
+    const { data: emp } = await admin.from("employers").select("applications_cap").eq("id", job.employer_id).maybeSingle();
+    if (emp?.applications_cap != null) {
+      const { count } = await admin
+        .from("applications")
+        .select("*", { count: "exact", head: true })
+        .eq("job_id", job_id);
+      if ((count ?? 0) >= emp.applications_cap) throw new HttpError(409, "applications_full");
+    }
+
     const { data, error } = await admin.from("applications").insert({
       job_id, candidate_id: req.user!.id, application_status: "applied",
     }).select().single();
@@ -176,6 +191,48 @@ r.post("/generate-resume", async (req, res, next) => {
     const { template } = z.object({ template: z.enum(["corporate", "modern", "simple"]).default("simple") }).parse(req.body);
     const url = await generateResumePdf(req.user!.id, template);
     res.json({ url });
+  } catch (e) { next(e); }
+});
+
+// Pricing v2 — current candidate plan, highlight status, credits, and features.
+r.get("/entitlements", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data: profile } = await admin
+      .from("candidate_profiles")
+      .select("current_plan_id, credits, boost_status, boost_expiry")
+      .eq("user_id", req.user!.id).single();
+    const plan = profile ? await resolveCandidatePlan(admin, profile) : null;
+    res.json({
+      plan: plan ? { id: plan.id, name: (plan as any).plan_name, tier: plan.tier } : null,
+      credits: profile?.credits ?? 0,
+      highlighted: !!profile?.boost_status,
+      highlight_expiry: profile?.boost_expiry ?? null,
+      features: plan?.feature_flags ?? {},
+    });
+  } catch (e) { next(e); }
+});
+
+// Pricing v2 — redeem 125 candidate credits for the Premium tier (no cash).
+// Server-enforced: checks balance, deducts atomically, then grants the plan.
+const PREMIUM_CREDIT_PRICE = 125;
+r.post("/redeem-premium", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data: profile } = await admin
+      .from("candidate_profiles").select("id, credits").eq("user_id", req.user!.id).single();
+    if (!profile) throw new HttpError(404, "profile_not_found");
+    if (Number(profile.credits ?? 0) < PREMIUM_CREDIT_PRICE) throw new HttpError(402, "insufficient_credits");
+
+    const { data: plan } = await admin.from("plans").select("*").eq("plan_key", "cand_premium_599").eq("active", true).maybeSingle();
+    if (!plan) throw new HttpError(404, "plan_not_found");
+
+    await admin.from("candidate_profiles").update({ credits: Number(profile.credits) - PREMIUM_CREDIT_PRICE }).eq("id", profile.id);
+    await admin.from("candidate_credit_ledger").insert({
+      candidate_id: profile.id, delta: -PREMIUM_CREDIT_PRICE, reason: "redeem_premium",
+    });
+    await grantCandidatePlan(admin, plan, req.user!.id);
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

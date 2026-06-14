@@ -27,7 +27,7 @@ export function SiteHeader() {
         <div className="container-app flex h-16 items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
             <Logo size={36} priority />
-            <span className="text-ink-900">{t("brand")}</span>
+            <span className="text-brand-700">{t("brand")}</span>
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex">
@@ -47,8 +47,7 @@ export function SiteHeader() {
 
           <div className="flex items-center gap-2">
             <div className="hidden md:block"><LanguageSwitcher /></div>
-            <Button href="/login" variant="ghost" size="sm" className="hidden sm:inline-flex">{t("nav.login")}</Button>
-            <Button href="/register" variant="primary" size="sm" className="hidden sm:inline-flex">{t("nav.register")}</Button>
+            <Button href="/login" variant="primary" size="sm">{t("nav.login")}</Button>
             <button
               type="button"
               onClick={() => setOpen(true)}

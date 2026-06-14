@@ -1,13 +1,38 @@
 import "./globals.css";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Inter, Sora, Noto_Sans_Devanagari } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { Providers } from "@/components/Providers";
 import { RouteProgress } from "@/components/RouteProgress";
 import { getLocale, loadMessages } from "@/lib/locale";
 
+// Body / UI face — high legibility workhorse.
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+// Display face — confident geometric grotesque for headings.
+const sora = Sora({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+// Devanagari coverage so the Hindi locale renders consistently across devices.
+const notoDeva = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-deva",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "Workistoindia — Jobs for India",
+  title: "Workistoindia Staffing — Jobs for India",
   description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
   icons: {
     icon: "/logo.png",
@@ -15,14 +40,14 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Workistoindia — Jobs for India",
+    title: "Workistoindia Staffing — Jobs for India",
     description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
     images: [{ url: "/logo.png" }],
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: "Workistoindia — Jobs for India",
+    title: "Workistoindia Staffing — Jobs for India",
     description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
     images: ["/logo.png"],
   },
@@ -32,7 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const locale = getLocale();
   const messages = await loadMessages(locale);
   return (
-    <html lang={locale}>
+    <html lang={locale} className={`${inter.variable} ${sora.variable} ${notoDeva.variable}`}>
       <body>
         <Suspense fallback={null}>
           <RouteProgress />

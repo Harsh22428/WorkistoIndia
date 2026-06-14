@@ -8,15 +8,14 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
 const ROLE_OPTIONS = [
-  { value: "candidate", label: "I'm a Candidate", desc: "Find jobs across India", icon: <Icon.Users /> },
-  { value: "employer", label: "I'm an Employer", desc: "Hire 3× faster with AI", icon: <Icon.Building /> },
-  { value: "registration_partner", label: "Registration Partner", desc: "Earn per registration", icon: <Icon.ShieldCheck /> },
-  { value: "bd_partner", label: "BD Partner", desc: "Earn from employer leads", icon: <Icon.Briefcase /> },
+  { value: "candidate", label: "Search for a job", desc: "Find jobs across India", icon: <Icon.Search /> },
+  { value: "employer", label: "Search for candidates", desc: "Hire 3× faster with AI", icon: <Icon.Users /> },
 ];
 
 function nextPathForRole(role: string) {
   if (role === "employer") return "/employer";
   if (role === "candidate") return "/candidate";
+  if (role === "registration_partner" || role === "bd_partner") return "/partner";
   return `/${role}`;
 }
 
@@ -45,13 +44,17 @@ const RESEND_COOLDOWN = 30; // seconds
 export default function Register() {
   const params = useSearchParams();
   const router = useRouter();
+  const rawRole = params.get("role");
+
   const [form, setForm] = useState({
     name: "", email: "", mobile: "", password: "",
-    role: params.get("role") ?? "candidate",
+    role: rawRole === "registration_partner" ? "candidate" : (rawRole ?? "candidate"),
   });
   const [showPwd, setShowPwd] = useState(false);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+  // Must accept Terms & Privacy before registering (single checkbox).
+  const [agreed, setAgreed] = useState(false);
 
   // OTP step state. "details" collects the form; "otp" verifies the mobile and
   // then registers with the returned signup_token (required by /api/auth/register).
@@ -63,6 +66,11 @@ export default function Register() {
   const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "voice">("whatsapp");
   const [resendIn, setResendIn] = useState(0);
 
+  // ARC partners have their own portal.
+  useEffect(() => {
+    if (rawRole === "registration_partner") router.replace("/arc/register");
+  }, [rawRole, router]);
+
   useEffect(() => {
     if (resendIn <= 0) return;
     const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
@@ -71,7 +79,9 @@ export default function Register() {
 
   // Step 1 → 2: send the OTP, then reveal the code entry screen.
   async function sendOtp(e: React.FormEvent, channelOverride?: "whatsapp" | "voice") {
-    e.preventDefault(); setErr(""); setLoading(true);
+    e.preventDefault();
+    if (!agreed) { setErr("Please accept the Terms & Privacy Policy to continue."); return; }
+    setErr(""); setLoading(true);
     const useChannel = channelOverride ?? preferredChannel;
     try {
       const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
@@ -204,8 +214,7 @@ export default function Register() {
       ) : (
       <div className="card space-y-5">
         <div>
-          <div className="label">I want to</div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2">
             {ROLE_OPTIONS.map((r) => {
               const active = form.role === r.value;
               return (
@@ -213,13 +222,14 @@ export default function Register() {
                   key={r.value}
                   type="button"
                   onClick={() => setForm({ ...form, role: r.value })}
-                  className={`flex items-start gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 bg-white hover:border-ink-200"}`}
+                  className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 bg-white hover:border-ink-200"}`}
                 >
-                  <span className={`grid h-9 w-9 place-items-center rounded-xl ${active ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{r.icon}</span>
-                  <span>
+                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${active ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{r.icon}</span>
+                  <span className="flex-1 min-w-0">
                     <span className="block text-sm font-semibold text-ink-900">{r.label}</span>
                     <span className="block text-xs text-ink-500">{r.desc}</span>
                   </span>
+                  {active && <Icon.Check size={16} className="shrink-0 text-brand" />}
                 </button>
               );
             })}
@@ -258,9 +268,21 @@ export default function Register() {
             <p className="help">We'll never share your details.</p>
           </div>
 
+          <label className="flex items-start gap-2.5 text-sm text-ink-600">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
+            <span>
+              I agree to the <Link href="/terms" className="link font-semibold">Terms &amp; Privacy Policy</Link>.
+            </span>
+          </label>
+
           {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
-          <Button type="submit" className="w-full" loading={loading} rightIcon={<Icon.ArrowRight size={16} />}>
+          <Button type="submit" className="w-full" loading={loading} disabled={!agreed} rightIcon={<Icon.ArrowRight size={16} />}>
             Get OTP on WhatsApp
           </Button>
           <p className="text-center text-xs text-ink-500">
@@ -269,7 +291,7 @@ export default function Register() {
               type="button"
               onClick={(e) => sendOtp(e as any, "voice")}
               className="link font-semibold"
-              disabled={loading || !form.mobile || !form.name || !form.email || !form.password}
+              disabled={!agreed || loading || !form.mobile || !form.name || !form.email || !form.password}
             >
               Verify by phone call
             </button>
@@ -296,7 +318,6 @@ export default function Register() {
       </div>
       )}
 
-      <p className="text-center text-xs text-ink-500">By signing up you agree to the <Link href="/terms" className="link">Terms</Link> and <Link href="/privacy" className="link">Privacy Policy</Link>.</p>
     </div>
   );
 }

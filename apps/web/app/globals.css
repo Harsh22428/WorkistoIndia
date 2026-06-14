@@ -16,11 +16,10 @@
 @layer base {
   html, body { height: 100%; }
   body {
-    @apply bg-ink-50 text-ink-900 antialiased;
-    font-family: Calibri, Carlito, "Segoe UI", ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
+    @apply bg-ink-50 text-ink-900 antialiased font-sans;
   }
-  h1, h2, h3, h4 { font-family: Calibri, Carlito, "Segoe UI", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.01em; }
-  h1 { @apply text-3xl font-bold md:text-4xl; }
+  h1, h2, h3, h4 { @apply font-display; letter-spacing: -0.02em; }
+  h1 { @apply text-3xl font-bold md:text-[2.625rem] md:leading-[1.1]; }
   h2 { @apply text-2xl font-bold md:text-3xl; }
   h3 { @apply text-lg font-semibold md:text-xl; }
   a { @apply transition-colors; }
@@ -52,9 +51,9 @@
   .btn-ghost { @apply btn bg-transparent text-ink-700 hover:bg-ink-100; }
   .btn-soft { @apply btn bg-brand-50 text-brand-700 hover:bg-brand-100; }
   .btn-danger { @apply btn bg-danger-500 text-white hover:bg-danger-600; }
-  .btn-sm { @apply rounded-lg px-3 py-1.5 text-xs; }
+  .btn-sm { @apply rounded-lg px-3 py-1.5 text-xs min-h-[44px]; }
   .btn-lg { @apply rounded-2xl px-6 py-3.5 text-base; }
-  .btn-icon { @apply !p-2 rounded-xl; }
+  .btn-icon { @apply !p-2 rounded-xl min-h-[44px] min-w-[44px]; }
 
   /* Cards & surfaces ------------------------------------------- */
   .card {
@@ -131,6 +130,12 @@
   .text-balance { text-wrap: balance; }
   .text-pretty { text-wrap: pretty; }
   .mask-fade-b { mask-image: linear-gradient(to bottom, black 60%, transparent 100%); }
+  /* Accent text for headline keywords — stays in the saturated blue family
+     (the old bg-brand-gradient faded to orange/grey at the tail = muddy + low contrast). */
+  .text-gradient-brand {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(100deg, #1933c5 0%, #1f43f0 45%, #3a63ff 100%);
+  }
   .scrollbar-hide::-webkit-scrollbar { display: none; }
   .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 }

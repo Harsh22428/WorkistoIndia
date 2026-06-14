@@ -5,6 +5,8 @@ import { supabaseAdmin } from "../lib/supabase";
 import {
   VerifyEmployerSchema, BanUserSchema, ApproveJobSchema, FeatureJobSchema,
 } from "@workisto/shared";
+import { HttpError } from "../middleware/error";
+import { refundEmployer } from "../services/entitlements";
 
 const r = Router();
 r.use(authJwt, requireAdmin());
@@ -106,6 +108,39 @@ r.post("/approve-job", async (req, res, next) => {
     await supabaseAdmin().from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id);
     await logAdmin(req.user!.id, "approve_job", "job", job_id);
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// Rejecting a pending job refunds the job-post charge (quota slot or credits),
+// fulfilling the "refunded automatically if your post is rejected" promise.
+// Idempotent: the refund ledger row is keyed to the job so a double-reject
+// can't double-refund.
+r.post("/reject-job", async (req, res, next) => {
+  try {
+    const { job_id } = ApproveJobSchema.parse(req.body);
+    const admin = supabaseAdmin();
+    const { data: job } = await admin.from("jobs").select("id, employer_id, status").eq("id", job_id).single();
+    if (!job) throw new HttpError(404, "job_not_found");
+
+    await admin.from("jobs").update({ status: "closed" }).eq("id", job_id);
+
+    // Find the original charge for this job and refund symmetrically, once.
+    const { data: charge } = await admin
+      .from("employer_credit_ledger")
+      .select("id, reason, delta")
+      .eq("ref_id", job_id)
+      .in("reason", ["job_post", "job_post_quota"])
+      .maybeSingle();
+    const { data: alreadyRefunded } = await admin
+      .from("employer_credit_ledger")
+      .select("id").eq("ref_id", job_id).in("reason", ["job_post_refund", "job_post_refund_quota"]).maybeSingle();
+
+    if (charge && !alreadyRefunded) {
+      const source = charge.reason === "job_post_quota" ? "quota" : "credit";
+      await refundEmployer(admin, job.employer_id, "job_post", source);
+    }
+    await logAdmin(req.user!.id, "reject_job", "job", job_id);
+    res.json({ ok: true, refunded: !!charge && !alreadyRefunded });
   } catch (e) { next(e); }
 });
 

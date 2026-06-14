@@ -1,10 +1,11 @@
 {
-  "brand": "Workistoindia",
+  "brand": "Workistoindia Staffing",
   "tagline": "Jobs, resumes, hiring — powered for India.",
   "nav": {
     "jobs": "Jobs",
     "employers": "For Employers",
     "services": "Career Services",
+    "pricing": "Pricing",
     "partnerProgram": "Partner Program",
     "login": "Login",
     "register": "Register",

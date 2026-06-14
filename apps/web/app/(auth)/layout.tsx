@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="relative flex h-full flex-col p-10 xl:p-14">
           <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold">
             <Logo size={36} priority />
-            Workistoindia
+            Workistoindia Staffing
           </Link>
 
           <div className="my-auto max-w-md">
@@ -44,7 +44,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             </div>
           </div>
 
-          <div className="text-xs text-white/50">© {new Date().getFullYear()} Workistoindia</div>
+          <div className="text-xs text-white/50">© {new Date().getFullYear()} Workistoindia Staffing</div>
         </div>
       </aside>
 
@@ -53,7 +53,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="flex items-center justify-between border-b border-ink-100 bg-white p-4 lg:border-0 lg:bg-transparent lg:p-6">
           <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold lg:hidden">
             <Logo size={32} priority />
-            Workistoindia
+            Workistoindia Staffing
           </Link>
           <div className="ml-auto"><LanguageSwitcher /></div>
         </div>

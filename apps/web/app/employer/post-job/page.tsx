@@ -2,7 +2,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +17,10 @@ const JOB_TYPES = [
 
 export default function PostJob() {
   const router = useRouter();
+  const ent = useQuery({ queryKey: ["emp-entitlements"], queryFn: () => api("/api/employer/entitlements") });
+  const jobsLeft = ent.data?.job_posts_remaining ?? 0;
+  const credits = ent.data?.credits ?? 0;
+  const canPost = jobsLeft > 0 || credits >= 9;
   const [f, setF] = useState<any>({ job_title: "", job_description: "", salary_min: 0, salary_max: 0, experience_required: 0, skills_required: "", location: "", job_type: "full_time" });
   const [err, setErr] = useState("");
   const post = useMutation({
@@ -24,14 +28,14 @@ export default function PostJob() {
       ...f, salary_min: Number(f.salary_min), salary_max: Number(f.salary_max), experience_required: Number(f.experience_required),
       skills_required: f.skills_required.split(",").map((s: string) => s.trim()).filter(Boolean),
     }) }),
-    onSuccess: () => router.push("/employer/jobs"),
+    onSuccess: () => router.push("/employer/jobs?posted=1"),
     onError: (e: any) => setErr(e.message),
   });
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <Card>
-        <CardHeader title="Post a job" description="Uses 1 credit. Goes live after admin approval — usually within an hour." />
+        <CardHeader title="Post a job" description={jobsLeft > 0 ? "Uses 1 job post from your plan. Goes live after admin approval — usually within an hour." : "Costs 9 credits. Goes live after admin approval — usually within an hour."} />
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); post.mutate(); }}>
           <div className="field">
             <label className="label">Job title</label>
@@ -80,12 +84,15 @@ export default function PostJob() {
             </div>
           </div>
 
-          {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+          {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err === "insufficient_credits" ? "You're out of job posts and credits. Buy a plan to continue." : err}</div>}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={post.isPending} rightIcon={<Icon.ArrowRight size={14} />}>Publish job</Button>
+            <Button type="submit" loading={post.isPending} disabled={!canPost} rightIcon={<Icon.ArrowRight size={14} />}>Publish job</Button>
             <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
           </div>
+          {!canPost && !ent.isLoading && (
+            <p className="text-sm text-ink-600">No job posts or credits left. <a href="/employer/credits" className="link font-semibold">View plans →</a></p>
+          )}
         </form>
       </Card>
 
@@ -107,8 +114,8 @@ export default function PostJob() {
           <div className="flex items-start gap-3">
             <Icon.Wallet className="mt-0.5 text-brand" />
             <div className="text-sm">
-              <div className="font-semibold">1 credit will be used</div>
-              <p className="mt-1 text-ink-600">Refunded automatically if your post is rejected.</p>
+              <div className="font-semibold">{jobsLeft > 0 ? `${jobsLeft} job post${jobsLeft === 1 ? "" : "s"} left in your plan` : `${credits} credits available`}</div>
+              <p className="mt-1 text-ink-600">{jobsLeft > 0 ? "Refunded automatically if your post is rejected." : "Posting costs 9 credits — refunded if rejected."}</p>
             </div>
           </div>
         </Card>

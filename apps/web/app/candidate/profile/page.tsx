@@ -7,6 +7,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
+import { BasicProfileForm } from "@/components/BasicProfileForm";
 
 export default function ProfileEdit() {
   const { data, refetch } = useQuery({ queryKey: ["candidate-profile"], queryFn: () => api("/api/candidate/profile") });
@@ -38,7 +39,9 @@ export default function ProfileEdit() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="space-y-6">
+      <BasicProfileForm />
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Card>
           <CardHeader title="About you" description="The more accurate, the better your matches." />
@@ -150,6 +153,7 @@ export default function ProfileEdit() {
           </ul>
         </Card>
       </aside>
+      </div>
     </div>
   );
 }

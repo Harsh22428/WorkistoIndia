@@ -1,7 +1,9 @@
 import { Router } from "express";
+import { z } from "zod";
 import { supabaseAdmin } from "../lib/supabase";
 import { RegisterSchema, LoginSchema, SendOtpSchema, VerifyOtpSchema } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
+import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
 
 const r = Router();
@@ -76,6 +78,17 @@ r.post("/register", async (req, res, next) => {
       await grantCandidateSignupBonus(admin, userRow.id);
     } else if (input.role === "employer") {
       await grantEmployerSignupBonus(admin, userRow.id, input.name);
+    } else if (input.role === "registration_partner" && input.arc_kyc) {
+      const { error: arcErr } = await admin.from("arc_profiles").insert({
+        user_id: userRow.id,
+        center_name: input.arc_kyc.center_name,
+        address: input.arc_kyc.address,
+        aadhar_number: input.arc_kyc.aadhar_number,
+        center_reg_number: input.arc_kyc.center_reg_number ?? null,
+        gst_number: input.arc_kyc.gst_number || null,
+        center_photo: input.arc_kyc.center_photo ?? null,
+      });
+      if (arcErr) throw new HttpError(400, arcErr.message);
     }
     res.status(201).json({ user: userRow });
   } catch (e) { next(e); }
@@ -192,6 +205,43 @@ r.post("/mark-mobile-verified", async (req, res, next) => {
       .single();
     if (uErr) throw new HttpError(400, uErr.message);
     res.json({ user: updated });
+  } catch (e) { next(e); }
+});
+
+// Fetch + edit the current user's basic details (name, locale).
+// Email and mobile changes are out of scope here — they need their own OTP/confirm
+// flows (mobile uses /verify-phone, email change is deferred).
+r.get("/me", authJwt, async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data, error } = await admin
+      .from("users")
+      .select("id, name, email, mobile, mobile_verified, role, locale")
+      .eq("id", req.user!.id)
+      .single();
+    if (error || !data) throw new HttpError(404, "user_not_found");
+    res.json({ user: data });
+  } catch (e) { next(e); }
+});
+
+const UpdateMeSchema = z.object({
+  name: z.string().min(2).max(255).optional(),
+  locale: z.enum(["en", "hi"]).optional(),
+});
+
+r.patch("/me", authJwt, async (req, res, next) => {
+  try {
+    const input = UpdateMeSchema.parse(req.body);
+    if (Object.keys(input).length === 0) throw new HttpError(400, "no_fields");
+    const admin = supabaseAdmin();
+    const { data, error } = await admin
+      .from("users")
+      .update(input)
+      .eq("id", req.user!.id)
+      .select("id, name, email, mobile, mobile_verified, role, locale")
+      .single();
+    if (error) throw new HttpError(400, error.message);
+    res.json({ user: data });
   } catch (e) { next(e); }
 });
 

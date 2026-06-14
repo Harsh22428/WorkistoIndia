@@ -19,7 +19,7 @@ export async function payWithRazorpay(input: { plan_id?: number; payment_type: s
   const { order, payment_id, key_id } = await api("/api/payment/create-order", { method: "POST", body: JSON.stringify(input) });
   const rzp = new window.Razorpay({
     key: key_id, order_id: order.id, amount: order.amount, currency: "INR",
-    name: "Workistoindia",
+    name: "Workistoindia Staffing",
     handler: async (resp: any) => {
       await api("/api/payment/verify", { method: "POST", body: JSON.stringify({ ...resp, payment_id }) });
       window.location.reload();

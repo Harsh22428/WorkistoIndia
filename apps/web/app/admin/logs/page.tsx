@@ -30,7 +30,7 @@ const ROLE_OPTIONS = [
   { value: "", label: "All roles" },
   { value: "candidate", label: "Candidate" },
   { value: "employer", label: "Employer" },
-  { value: "registration_partner", label: "ARC — Registration Partner" },
+  { value: "registration_partner", label: "ARC (Authorized Registration Center)" },
   { value: "bd_partner", label: "ARC — BD Partner" },
   { value: "admin", label: "Admin" },
 ];

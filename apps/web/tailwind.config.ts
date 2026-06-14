@@ -50,11 +50,30 @@ export default {
         danger: { 50: "#fef2f2", 100: "#fee2e2", 500: "#ef4444", 600: "#dc2626", 700: "#b91c1c" },
       },
       fontFamily: {
-        sans: ["Calibri", "Carlito", "Segoe UI", "ui-sans-serif", "system-ui", "Roboto", "sans-serif"],
-        display: ["Calibri", "Carlito", "Segoe UI", "ui-sans-serif", "system-ui"],
+        sans: [
+          "var(--font-sans)",
+          "var(--font-deva)",
+          "ui-sans-serif",
+          "system-ui",
+          "Segoe UI",
+          "Roboto",
+          "sans-serif",
+        ],
+        display: [
+          "var(--font-display)",
+          "var(--font-sans)",
+          "var(--font-deva)",
+          "ui-sans-serif",
+          "system-ui",
+          "sans-serif",
+        ],
       },
       fontSize: {
-        "2xs": ["0.6875rem", { lineHeight: "1rem" }],
+        // Bumped up the small sizes a notch for a more legible, professional
+        // read (captions, helper text, chips, table cells). Headings unchanged.
+        "2xs": ["0.75rem", { lineHeight: "1.05rem" }],   // was 0.6875rem
+        "xs": ["0.8125rem", { lineHeight: "1.15rem" }],  // was 0.75rem
+        "sm": ["0.9375rem", { lineHeight: "1.4rem" }],   // was 0.875rem
       },
       borderRadius: {
         xl: "0.875rem",
@@ -71,7 +90,9 @@ export default {
         "grid-faint":
           "linear-gradient(to right, rgba(15,23,42,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.04) 1px, transparent 1px)",
         "hero-glow":
-          "radial-gradient(60% 60% at 50% 0%, rgba(31,67,240,0.18) 0%, rgba(31,67,240,0) 70%)",
+          "radial-gradient(70% 55% at 50% 0%, rgba(31,67,240,0.13) 0%, rgba(31,67,240,0) 75%)",
+        "hero-base":
+          "linear-gradient(180deg, #eef4ff 0%, #f8fafc 55%, #ffffff 100%)",
         "brand-gradient": "linear-gradient(135deg, #1f43f0 0%, #5e87ff 60%, #f97316 130%)",
       },
       keyframes: {
