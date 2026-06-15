@@ -1,0 +1,37 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: workisto-api
+    env_file:
+      - path: ./.env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+    ports:
+      - "4000:4000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        API_PROXY_TARGET: ${API_PROXY_TARGET:-http://api:4000}
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+    container_name: workisto-web
+    env_file:
+      - path: ./apps/web/.env.local
+        required: false
+    environment:
+      NODE_ENV: production
+      API_PROXY_TARGET: ${API_PROXY_TARGET:-http://api:4000}
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+    restart: unless-stopped

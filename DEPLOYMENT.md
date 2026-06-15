@@ -313,3 +313,27 @@ pm2 logs                            # watch for errors
 - **Cron jobs firing twice** → `RUN_CRON=1` must be set on only one instance.
 - **CORS errors** → `CORS_ALLOWED_ORIGINS` must exactly match the web origin
   (scheme + host), comma-separated for multiple.
+
+---
+
+## Docker Compose deployment (DigitalOcean Droplet)
+
+If you prefer running this stack with Docker on a Droplet, this repo now includes
+`docker-compose.yml`, `Dockerfile.web`, and `Dockerfile.api`.
+
+1. Create env files:
+   - Root API env: `/home/deploy/app/.env.local`
+   - Web env: `/home/deploy/app/apps/web/.env.local`
+2. Ensure these are set for the web container:
+   - `API_PROXY_TARGET=http://api:4000`
+   - `NEXT_PUBLIC_API_BASE_URL=` (empty for same-origin `/api/...` calls)
+3. Start:
+   ```bash
+   cd /home/deploy/app
+   docker compose up -d --build
+   ```
+4. Verify:
+   ```bash
+   docker compose ps
+   curl http://localhost:4000/health
+   ```
