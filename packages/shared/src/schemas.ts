@@ -7,7 +7,6 @@ import {
   VERIFICATION_STATUSES,
   PAYMENT_TYPES,
   NOTIFICATION_TYPES,
-  BOOST_LEVELS,
   FEATURE_TYPES,
   COMMISSION_EVENTS,
   PLAN_TYPES,
@@ -96,6 +95,21 @@ export const JobSchema = z.object({
   skills_required: z.array(z.string()).min(1),
   location: z.string().min(2),
   job_type: z.enum(JOB_TYPES),
+  sector_id: z.number().int().positive().optional().nullable(),
+  category_id: z.number().int().positive().optional().nullable(),
+  // Walk-in specific fields (only required when job_type === 'walk_in')
+  walkin_start_date:    z.string().optional().nullable(),  // YYYY-MM-DD
+  walkin_end_date:      z.string().optional().nullable(),
+  walkin_start_time:    z.string().optional().nullable(),  // HH:MM
+  walkin_end_time:      z.string().optional().nullable(),
+  walkin_venue:         z.string().max(500).optional().nullable(),
+  walkin_contact_name:  z.string().max(100).optional().nullable(),
+  walkin_contact_phone: z.string().max(20).optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (data.job_type === "walk_in") {
+    if (!data.walkin_start_date) ctx.addIssue({ code: "custom", path: ["walkin_start_date"], message: "Walk-in start date is required" });
+    if (!data.walkin_venue) ctx.addIssue({ code: "custom", path: ["walkin_venue"], message: "Walk-in venue is required" });
+  }
 });
 export type JobInput = z.infer<typeof JobSchema>;
 
@@ -106,6 +120,13 @@ export const JobSearchSchema = z.object({
   salary_max: z.coerce.number().optional(),
   experience: z.coerce.number().optional(),
   job_type: z.enum(JOB_TYPES).optional(),
+  sector: z.string().optional(),    // sector slug
+  category: z.string().optional(),  // category slug
+  // Near Me
+  lat: z.coerce.number().optional(),
+  lng: z.coerce.number().optional(),
+  radius_km: z.coerce.number().min(1).max(200).default(25),
+  sort: z.enum(["recent", "salary_desc", "salary_asc", "nearest"]).default("recent"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
@@ -114,11 +135,6 @@ export const JobSearchSchema = z.object({
 export const ApplicationActionSchema = z.object({
   application_id: z.number().int(),
 });
-export const ApplicationStatusUpdate = z.object({
-  application_id: z.number().int(),
-  status: z.enum(APPLICATION_STATUSES),
-});
-
 export const ScheduleInterviewSchema = z.object({
   candidate_id: z.number().int(),
   application_id: z.number().int(),
@@ -194,9 +210,3 @@ export const PartnerWithdrawSchema = z.object({
   }),
 });
 
-// -------- Common --------
-export const IdParam = z.object({ id: z.coerce.number().int() });
-export const Pagination = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-});

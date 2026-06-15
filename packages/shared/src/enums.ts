@@ -24,6 +24,7 @@ export const JOB_TYPES = [
   "part_time",
   "contract",
   "internship",
+  "walk_in",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -55,12 +56,6 @@ export const EMPLOYER_CREDIT_COST = {
   cv_download: 2,
 } as const;
 
-// Pricing v2 — referral rewards (kept separate per side; no shared wallet).
-export const REFERRAL_CREDITS = {
-  candidate: 5,
-  employer: 9,
-} as const;
-
 // Pricing v2 — plan tier keys. Candidate and employer tiers are intentionally
 // disjoint; nothing reads across the two families.
 export const CANDIDATE_TIERS = ["free", "starter", "pro", "premium", "assisted"] as const;
@@ -81,11 +76,9 @@ export const NOTIFICATION_TYPES = [
   "profile_view",
   "interview",
   "system",
+  "walkin_alert",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
-
-export const BOOST_LEVELS = ["basic", "premium"] as const;
-export type BoostLevel = (typeof BOOST_LEVELS)[number];
 
 export const FEATURE_TYPES = ["homepage", "top_search", "urgent"] as const;
 export type FeatureType = (typeof FEATURE_TYPES)[number];
@@ -101,9 +94,6 @@ export type CommissionEvent = (typeof COMMISSION_EVENTS)[number];
 
 export const COMMISSION_STATUSES = ["pending", "paid"] as const;
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
-
-export const ADMIN_ROLES = ["super_admin", "moderator", "support"] as const;
-export type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export const LOCALES = ["en", "hi"] as const;
 export type Locale = (typeof LOCALES)[number];

@@ -8,6 +8,7 @@ import {
 } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
 import { recommendedCandidatesForJob } from "../services/matching";
+import { geocodeLocation } from "../services/geocode";
 import { notifyApplicationStatus } from "../services/notifications";
 import {
   chargeEmployer, refundEmployer, resolveEmployerPlan, planHasFeature, maskContact,
@@ -54,6 +55,10 @@ r.post("/post-job", async (req, res, next) => {
       await admin.from("jobs").delete().eq("id", job.id);
       throw chargeErr;
     }
+    // Geocode asynchronously — don't block the response
+    geocodeLocation(input.location).then((coords) => {
+      if (coords) admin.from("jobs").update({ lat: coords.lat, lng: coords.lng }).eq("id", job.id);
+    }).catch(() => {});
     res.status(201).json({ job });
   } catch (e) { next(e); }
 });
@@ -159,7 +164,13 @@ r.put("/jobs/:id", async (req, res, next) => {
   try {
     const input = JobSchema.partial().parse(req.body);
     const emp = await myEmployer(req.user!.id);
-    const { data } = await supabaseAdmin().from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
+    const admin = supabaseAdmin();
+    const { data } = await admin.from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
+    if (input.location && data) {
+      geocodeLocation(input.location).then((coords) => {
+        if (coords) admin.from("jobs").update({ lat: coords.lat, lng: coords.lng }).eq("id", data.id);
+      }).catch(() => {});
+    }
     res.json({ job: data });
   } catch (e) { next(e); }
 });

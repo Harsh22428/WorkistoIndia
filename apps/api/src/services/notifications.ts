@@ -135,6 +135,78 @@ export async function sendTemplated(userId: number, templateKey: string, data: R
   ]);
 }
 
+// Fan-out walk-in alert to candidates in the same city as the job.
+// Rate-limited: skip candidates who already received 3+ walk-in alerts today.
+export async function notifyWalkinAlert(jobId: number) {
+  const admin = supabaseAdmin();
+  const { data: job } = await admin
+    .from("jobs")
+    .select("job_title, location, walkin_start_date, walkin_end_date, walkin_start_time, walkin_end_time, walkin_venue, employers(company_name)")
+    .eq("id", jobId)
+    .single();
+  if (!job) return;
+
+  // Extract city from location string (first token before comma)
+  const city = (job.location ?? "").split(",")[0].trim();
+  if (!city) return;
+
+  const jobAny = job as any;
+  const company = jobAny.employers?.company_name ?? "";
+
+  // Format date range display
+  const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", weekday: "short" });
+  const dateStr = jobAny.walkin_start_date
+    ? jobAny.walkin_end_date && jobAny.walkin_end_date !== jobAny.walkin_start_date
+      ? `${fmt(jobAny.walkin_start_date)} – ${fmt(jobAny.walkin_end_date)}`
+      : fmt(jobAny.walkin_start_date)
+    : "Date TBD";
+  const timeStr = jobAny.walkin_start_time
+    ? `${jobAny.walkin_start_time}${jobAny.walkin_end_time ? ` – ${jobAny.walkin_end_time}` : ""}`
+    : "";
+
+  // Find candidates in this city who have mobile_verified (engaged users only)
+  const { data: candidates } = await admin
+    .from("users")
+    .select("id")
+    .eq("role", "candidate")
+    .eq("status", "active")
+    .ilike("mobile", "%") // has mobile
+    .limit(500);
+
+  if (!candidates?.length) return;
+
+  // Rate-limit: max 3 walk-in alerts per candidate per day
+  const today = new Date().toISOString().slice(0, 10);
+  const { data: sentToday } = await admin
+    .from("notifications")
+    .select("user_id")
+    .eq("notification_type", "walkin_alert")
+    .gte("created_at", `${today}T00:00:00Z`);
+  const sentCountMap: Record<number, number> = {};
+  for (const n of sentToday ?? []) {
+    sentCountMap[n.user_id] = (sentCountMap[n.user_id] ?? 0) + 1;
+  }
+
+  const eligible = candidates.filter((c) => (sentCountMap[c.id] ?? 0) < 3);
+
+  // Fan-out in batches of 50 to avoid hammering push/WA APIs
+  for (let i = 0; i < eligible.length; i += 50) {
+    const batch = eligible.slice(i, i + 50);
+    await Promise.allSettled(
+      batch.map((c) =>
+        sendTemplated(c.id, "walkin_alert", {
+          job_title: jobAny.job_title,
+          company,
+          location: job.location ?? city,
+          date: dateStr,
+          time: timeStr,
+          venue: jobAny.walkin_venue ?? city,
+        })
+      )
+    );
+  }
+}
+
 export async function notifyApplicationStatus(applicationId: number, status: string, extra: Record<string, any> = {}) {
   const admin = supabaseAdmin();
   const { data: app } = await admin

@@ -67,6 +67,21 @@ export default function JobDetail() {
 
   const skills: string[] = Array.isArray(j.skills_required) ? j.skills_required : (j.skills_required ?? "").split(/[,;]/).map((s: string) => s.trim()).filter(Boolean);
   const verified = j.employers?.verification_status === "verified";
+  const isWalkin = j.job_type === "walk_in";
+
+  function fmtWalkinDate(start?: string, end?: string) {
+    if (!start) return null;
+    const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    if (end && end !== start) return `${fmt(start)} – ${fmt(end)}`;
+    return fmt(start);
+  }
+  const walkinDate = fmtWalkinDate(j.walkin_start_date, j.walkin_end_date);
+  const walkinTime = j.walkin_start_time
+    ? `${j.walkin_start_time}${j.walkin_end_time ? ` – ${j.walkin_end_time}` : ""}`
+    : null;
+  const mapsUrl = j.walkin_venue
+    ? `https://maps.google.com/maps?q=${encodeURIComponent(j.walkin_venue)}`
+    : null;
 
   return (
     <>
@@ -91,6 +106,9 @@ export default function JobDetail() {
                 <span className="inline-flex items-center gap-1"><Icon.Briefcase size={14} /> {(j.job_type ?? "").replace("_", " ")}</span>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
+                {isWalkin && (
+                  <Badge tone="brand" icon={<span>🚶</span>}>Walk-in Drive</Badge>
+                )}
                 <Badge tone="brand" icon={<Icon.Coins size={12} />}>{fmtSalary(j.salary_min, j.salary_max)}</Badge>
                 {typeof j.experience_required === "number" && <Badge tone="muted">{j.experience_required}+ yrs experience</Badge>}
                 {j.is_featured && <Badge tone="accent" icon={<Icon.Sparkles size={12} />}>Featured</Badge>}
@@ -103,6 +121,52 @@ export default function JobDetail() {
       <Container className="py-8 md:py-10">
         <div className="grid gap-6 md:grid-cols-[1fr_320px]">
           <article className="space-y-6">
+            {/* Walk-in info card */}
+            {isWalkin && (
+              <div className="card border-2 border-violet-200 bg-violet-50/60">
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">🚶</span>
+                  <h2 className="text-xl font-bold text-violet-900">Walk-in Drive Details</h2>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {walkinDate && (
+                    <div className="flex items-start gap-3">
+                      <Icon.Calendar className="mt-0.5 shrink-0 text-violet-600" size={18} />
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-violet-500">Date</div>
+                        <div className="font-semibold text-violet-900">{walkinDate}</div>
+                        {walkinTime && <div className="text-sm text-violet-700">{walkinTime}</div>}
+                      </div>
+                    </div>
+                  )}
+                  {j.walkin_venue && (
+                    <div className="flex items-start gap-3">
+                      <Icon.MapPin className="mt-0.5 shrink-0 text-violet-600" size={18} />
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-violet-500">Venue</div>
+                        <div className="font-semibold text-violet-900">{j.walkin_venue}</div>
+                      </div>
+                    </div>
+                  )}
+                  {j.walkin_contact_name && (
+                    <div className="flex items-start gap-3">
+                      <Icon.Users className="mt-0.5 shrink-0 text-violet-600" size={18} />
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-violet-500">Contact Person</div>
+                        <div className="font-semibold text-violet-900">{j.walkin_contact_name}</div>
+                        {j.walkin_contact_phone && (
+                          <a href={`tel:${j.walkin_contact_phone}`} className="text-sm text-violet-700 hover:underline">{j.walkin_contact_phone}</a>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="mt-4 rounded-xl bg-violet-100 p-3 text-sm text-violet-800">
+                  <strong>No registration needed.</strong> Just walk in with your ID proof and any relevant documents during the drive timings.
+                </div>
+              </div>
+            )}
+
             <div className="card">
               <h2 className="text-xl">About the role</h2>
               <div className="prose prose-sm mt-3 max-w-none whitespace-pre-wrap text-ink-700">{j.job_description}</div>
@@ -134,8 +198,22 @@ export default function JobDetail() {
           {/* Sticky sidebar (desktop) */}
           <aside className="space-y-4 md:sticky md:top-20 md:self-start">
             <div className="card">
-              <Button onClick={() => apply.mutate()} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
-              <Button onClick={() => save.mutate()} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
+              {isWalkin ? (
+                <>
+                  {mapsUrl && (
+                    <a href={mapsUrl} target="_blank" rel="noreferrer">
+                      <Button className="w-full bg-violet-600 hover:bg-violet-700" size="lg" leftIcon={<Icon.MapPin size={16} />}>Get Directions</Button>
+                    </a>
+                  )}
+                  <Button onClick={() => save.mutate()} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save drive</Button>
+                  <p className="mt-3 text-center text-xs text-ink-500">Just walk in — no prior registration needed.</p>
+                </>
+              ) : (
+                <>
+                  <Button onClick={() => apply.mutate()} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+                  <Button onClick={() => save.mutate()} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
+                </>
+              )}
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-xl bg-ink-50 p-3">
                   <div className="text-xs text-ink-500">Posted</div>
@@ -170,11 +248,17 @@ export default function JobDetail() {
         </div>
       </Container>
 
-      {/* Sticky mobile apply bar */}
+      {/* Sticky mobile action bar */}
       <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-ink-100 bg-white p-3 shadow-2xl safe-pb md:hidden">
         <div className="flex gap-2">
           <Button onClick={() => save.mutate()} variant="outline" leftIcon={<Icon.Bookmark size={16} />}>Save</Button>
-          <Button onClick={() => apply.mutate()} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+          {isWalkin && mapsUrl ? (
+            <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex-1">
+              <Button className="w-full bg-violet-600 hover:bg-violet-700" leftIcon={<Icon.MapPin size={16} />}>Get Directions</Button>
+            </a>
+          ) : (
+            <Button onClick={() => apply.mutate()} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+          )}
         </div>
       </div>
 

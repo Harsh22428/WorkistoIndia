@@ -13,6 +13,7 @@ import partner from "./partner";
 import plans from "./plans";
 import leads from "./leads";
 import internal from "./internal";
+import webhook from "./webhook";
 
 const r = Router();
 r.use("/auth", auth);
@@ -29,5 +30,6 @@ r.use("/analytics", analytics);
 r.use("/notifications", notifications);
 r.use("/partner", partner);
 r.use("/internal", internal);
+r.use("/webhook", webhook);
 
 export default r;

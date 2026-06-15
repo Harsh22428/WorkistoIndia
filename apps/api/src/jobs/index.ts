@@ -5,6 +5,7 @@ import { dayDigest, DIGEST_COLUMNS } from "../lib/activityDigest";
 import { listFlaggedPartners } from "../services/anomaly";
 import { cleanupExpiredOtps } from "../services/otp";
 import { computeMatch } from "@workisto/shared";
+import { whatsappDailyAlertCron } from "../services/whatsappBot";
 
 // Activity-log retention window (decision Q3): months kept hot before the
 // oldest partition is exported + dropped.
@@ -28,6 +29,8 @@ export function startCron() {
   cron.schedule("*/30 * * * *", () => runCronByKey("anomaly_alerts").catch(console.error));
   // OTP table janitor (daily 03:30) — drops rows older than 24h.
   cron.schedule("30 3 * * *", () => runCronByKey("otp_cleanup").catch(console.error));
+  // WhatsApp daily job alert digest (04:00 UTC = 09:30 IST)
+  cron.schedule("0 4 * * *", () => runCronByKey("whatsapp_daily_alert").catch(console.error));
   console.log("cron schedulers registered");
 }
 
@@ -42,6 +45,7 @@ export async function runCronByKey(key: string) {
     case "activity_partitions": return activityPartitionCron();
     case "anomaly_alerts": return anomalyAlertCron();
     case "otp_cleanup": return cleanupExpiredOtps();
+    case "whatsapp_daily_alert": return whatsappDailyAlertCron();
     default: return { skipped: true };
   }
 }
