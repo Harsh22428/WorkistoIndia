@@ -51,8 +51,30 @@ const paymentLimiter = rateLimit({
   skip: (req) => req.originalUrl.includes("/payment/webhook"),
   message: { error: "too_many_requests" },
 });
+// OTP sends count EVERY request (not just failures) so an attacker rotating
+// phone numbers / emails from one IP can't pump SMS/WhatsApp/email cost.
+const otpSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 10,
+  standardHeaders: true, legacyHeaders: false,
+  message: { error: "otp_rate_limited" },
+});
+// Public, unauthenticated write surface (lead capture) — throttle spam/flood.
+const publicWriteLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 20,
+  standardHeaders: true, legacyHeaders: false,
+  message: { error: "too_many_requests" },
+});
+// Public read/search (job listing + detail) — cheap-DoS guard.
+const publicReadLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 90,
+  standardHeaders: true, legacyHeaders: false,
+  message: { error: "too_many_requests" },
+});
+app.use(["/api/auth/send-otp", "/api/auth/send-email-otp"], otpSendLimiter);
 app.use("/api/auth", authLimiter);
 app.use("/api/payment", paymentLimiter);
+app.use("/api/leads", publicWriteLimiter);
+app.use("/api/jobs", publicReadLimiter);
 // Global activity capture: registers a res 'finish' listener per request, runs
 // after each sub-router's authJwt sets req.user. Mounted before routes so the
 // listener is attached, but it only acts post-response. See middleware/capture.ts.

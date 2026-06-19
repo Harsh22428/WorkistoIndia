@@ -1,6 +1,7 @@
 // Screen 1 — Homepage
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Container, Section, Skeleton } from "@/components/ui/Section";
@@ -11,16 +12,28 @@ import { JobCard } from "@/components/ui/JobCard";
 import { HomeSplash } from "@/components/HomeSplash";
 import { motion, Stagger, StaggerItem, CountUp } from "@/components/motion";
 
-const CATEGORIES = [
-  { name: "Sales & BD", slug: "sales", count: 4200, icon: <Icon.TrendingUp /> },
-  { name: "Customer Support", slug: "support", count: 3100, icon: <Icon.Phone /> },
-  { name: "Delivery & Logistics", slug: "delivery", count: 2800, icon: <Icon.Briefcase /> },
-  { name: "Field & Operations", slug: "operations", count: 2100, icon: <Icon.MapPin /> },
-  { name: "Software / IT", slug: "tech", count: 1900, icon: <Icon.Sparkles /> },
-  { name: "Healthcare", slug: "health", count: 1400, icon: <Icon.ShieldCheck /> },
-  { name: "Retail & Cashier", slug: "retail", count: 1200, icon: <Icon.Wallet /> },
-  { name: "Telecaller / BPO", slug: "bpo", count: 1100, icon: <Icon.Bell /> },
-];
+// Color key → Tailwind bg/text classes (must be static for Tailwind to include them)
+const SECTOR_COLORS: Record<string, { bg: string; text: string; hover: string }> = {
+  blue:    { bg: "bg-blue-50",    text: "text-blue-700",    hover: "group-hover:bg-blue-600" },
+  orange:  { bg: "bg-orange-50",  text: "text-orange-600",  hover: "group-hover:bg-orange-500" },
+  purple:  { bg: "bg-purple-50",  text: "text-purple-700",  hover: "group-hover:bg-purple-600" },
+  yellow:  { bg: "bg-yellow-50",  text: "text-yellow-700",  hover: "group-hover:bg-yellow-500" },
+  red:     { bg: "bg-red-50",     text: "text-red-600",     hover: "group-hover:bg-red-500" },
+  pink:    { bg: "bg-pink-50",    text: "text-pink-600",    hover: "group-hover:bg-pink-500" },
+  green:   { bg: "bg-green-50",   text: "text-green-700",   hover: "group-hover:bg-green-600" },
+  indigo:  { bg: "bg-indigo-50",  text: "text-indigo-700",  hover: "group-hover:bg-indigo-600" },
+  teal:    { bg: "bg-teal-50",    text: "text-teal-700",    hover: "group-hover:bg-teal-600" },
+  stone:   { bg: "bg-stone-100",  text: "text-stone-700",   hover: "group-hover:bg-stone-600" },
+  amber:   { bg: "bg-amber-50",   text: "text-amber-700",   hover: "group-hover:bg-amber-500" },
+  violet:  { bg: "bg-violet-50",  text: "text-violet-700",  hover: "group-hover:bg-violet-600" },
+  slate:   { bg: "bg-slate-100",  text: "text-slate-700",   hover: "group-hover:bg-slate-600" },
+  rose:    { bg: "bg-rose-50",    text: "text-rose-500",    hover: "group-hover:bg-rose-400" },
+  sky:     { bg: "bg-sky-50",     text: "text-sky-700",     hover: "group-hover:bg-sky-500" },
+  lime:    { bg: "bg-lime-50",    text: "text-lime-700",    hover: "group-hover:bg-lime-600" },
+  fuchsia: { bg: "bg-fuchsia-50", text: "text-fuchsia-700", hover: "group-hover:bg-fuchsia-500" },
+  cyan:    { bg: "bg-cyan-50",    text: "text-cyan-700",    hover: "group-hover:bg-cyan-600" },
+  gray:    { bg: "bg-gray-100",   text: "text-gray-700",    hover: "group-hover:bg-gray-700" },
+};
 
 const STEPS = [
   { title: "Create your profile", body: "Add your skills, experience and a phone number — that's all to get started." },
@@ -43,6 +56,10 @@ const STATS = [
 
 export default function HomePage() {
   const { data, isLoading } = useQuery({ queryKey: ["home-jobs"], queryFn: () => api("/api/jobs?limit=6") });
+  const { data: sectorsData } = useQuery({ queryKey: ["sectors"], queryFn: () => api("/api/jobs/sectors") });
+  const sectors: any[] = sectorsData?.sectors ?? [];
+  const [showAllSectors, setShowAllSectors] = useState(false);
+  const visibleSectors = showAllSectors ? sectors : sectors.slice(0, 8);
 
   return (
     <>
@@ -140,29 +157,52 @@ export default function HomePage() {
         </Container>
       </section>
 
-      {/* CATEGORIES */}
+      {/* SECTORS */}
       <Section
-        eyebrow="Browse by category"
-        title="Explore jobs across India"
-        description="From cities to small towns — find roles that match your skills and salary expectations."
+        eyebrow="Browse by sector"
+        title="Explore 20 job sectors"
+        description="Tap any sector to see all open roles — from IT to agriculture, BPO to construction."
       >
         <Stagger className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {CATEGORIES.map((c) => (
-            <StaggerItem key={c.slug}>
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }} transition={{ type: "spring", stiffness: 420, damping: 22 }}>
-                <Link href={`/jobs?q=${encodeURIComponent(c.name)}`} className="card-hover group flex items-center gap-3">
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 transition group-hover:bg-brand group-hover:text-white">
-                    {c.icon}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-ink-900">{c.name}</div>
-                    <div className="text-xs text-ink-500">{c.count.toLocaleString("en-IN")} jobs</div>
-                  </div>
-                </Link>
-              </motion.div>
-            </StaggerItem>
-          ))}
+          {(sectors.length === 0 ? Array.from({ length: 8 }) : visibleSectors).map((s: any, i: number) => {
+            if (!s) return (
+              <StaggerItem key={i}>
+                <div className="card-hover flex items-center gap-3">
+                  <Skeleton className="h-11 w-11 rounded-xl shrink-0" />
+                  <div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-3/4" /><Skeleton className="h-3 w-1/2" /></div>
+                </div>
+              </StaggerItem>
+            );
+            const colors = SECTOR_COLORS[s.color_key] ?? SECTOR_COLORS.blue;
+            return (
+              <StaggerItem key={s.slug}>
+                <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.98 }} transition={{ type: "spring", stiffness: 420, damping: 22 }}>
+                  <Link href={`/jobs?sector=${s.slug}`} className="card-hover group flex items-center gap-3">
+                    <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xl transition ${colors.bg} ${colors.text} ${colors.hover} group-hover:text-white`}>
+                      {s.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-ink-900">{s.name_en}</div>
+                      <div className="text-xs text-ink-500">
+                        {s.job_count > 0 ? `${s.job_count.toLocaleString("en-IN")} jobs` : "Browse jobs"}
+                      </div>
+                    </div>
+                  </Link>
+                </motion.div>
+              </StaggerItem>
+            );
+          })}
         </Stagger>
+        {sectors.length > 8 && (
+          <div className="mt-4 text-center">
+            <button
+              onClick={() => setShowAllSectors(!showAllSectors)}
+              className="chip text-sm font-medium"
+            >
+              {showAllSectors ? "Show less ↑" : `Show all ${sectors.length} sectors ↓`}
+            </button>
+          </div>
+        )}
       </Section>
 
       {/* FEATURED JOBS */}

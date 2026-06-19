@@ -4,6 +4,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
 
+// Launch toggle: mobile verification is deferred while WhatsApp/SMS is pending.
+// When off, Google sign-ins go straight to their dashboard (no /verify-phone).
+const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
+
 export default function AuthCallback() {
   const router = useRouter();
   const next = useSearchParams().get("next") ?? "/candidate";
@@ -21,7 +25,7 @@ export default function AuthCallback() {
         if (typeof window !== "undefined") sessionStorage.removeItem("pending_role");
       } catch { /* already provisioned */ }
 
-      if (user && !user.mobile_verified) {
+      if (REQUIRE_MOBILE_OTP && user && !user.mobile_verified) {
         router.replace(`/verify-phone?next=${encodeURIComponent(next)}`);
         return;
       }

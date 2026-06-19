@@ -7,6 +7,7 @@ import {
 } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
 import { refundEmployer } from "../services/entitlements";
+import { notifyWalkinAlert } from "../services/notifications";
 
 const r = Router();
 r.use(authJwt, requireAdmin());
@@ -105,8 +106,14 @@ r.post("/delete-user", async (req, res, next) => {
 r.post("/approve-job", async (req, res, next) => {
   try {
     const { job_id } = ApproveJobSchema.parse(req.body);
-    await supabaseAdmin().from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id);
+    const admin = supabaseAdmin();
+    const { data: job } = await admin.from("jobs").select("job_type").eq("id", job_id).single();
+    await admin.from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id);
     await logAdmin(req.user!.id, "approve_job", "job", job_id);
+    // Fire-and-forget walk-in city fan-out (non-blocking)
+    if (job?.job_type === "walk_in") {
+      notifyWalkinAlert(job_id).catch((e) => console.error("[walkin-alert] fan-out failed", e));
+    }
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -294,6 +301,18 @@ r.get("/activity-logs/export.csv", requireAdmin("super_admin"), async (req, res,
     for (const r0 of rows) res.write(headers.map((h) => csvCell((r0 as any)[h])).join(",") + "\n");
     if (rows.length === MAX_ROWS) res.write(`# truncated at ${MAX_ROWS} rows — narrow the filters\n`);
     res.end();
+  } catch (e) { next(e); }
+});
+
+// WhatsApp leads — anonymous/unregistered applicants via bot
+r.get("/whatsapp-leads", async (_req, res, next) => {
+  try {
+    const { data } = await supabaseAdmin()
+      .from("whatsapp_leads")
+      .select("*, jobs(job_title, employers(company_name))")
+      .order("created_at", { ascending: false })
+      .limit(500);
+    res.json({ leads: data });
   } catch (e) { next(e); }
 });
 

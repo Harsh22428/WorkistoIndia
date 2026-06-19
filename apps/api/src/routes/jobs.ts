@@ -1,18 +1,109 @@
 import { Router } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { JobSearchSchema } from "@workisto/shared";
+import { haversineKm } from "../services/geocode";
+import { HttpError } from "../middleware/error";
 
 const r = Router();
 
-// Public list with filters
+// All sectors with live job counts
+r.get("/sectors", async (_req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data: sectors, error } = await admin
+      .from("job_sectors")
+      .select("id, slug, name_en, name_hi, icon, color_key, sort_order")
+      .order("sort_order");
+    if (error) throw error;
+
+    // Count active jobs per sector
+    const { data: counts } = await admin
+      .from("jobs")
+      .select("sector_id")
+      .eq("status", "active")
+      .not("sector_id", "is", null);
+
+    const countMap: Record<number, number> = {};
+    for (const row of counts ?? []) {
+      if (row.sector_id) countMap[row.sector_id] = (countMap[row.sector_id] ?? 0) + 1;
+    }
+
+    res.json({
+      sectors: (sectors ?? []).map((s) => ({ ...s, job_count: countMap[s.id] ?? 0 })),
+    });
+  } catch (e) { next(e); }
+});
+
+// Categories for a sector with live job counts
+r.get("/sectors/:slug/categories", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data: sector, error: sErr } = await admin
+      .from("job_sectors")
+      .select("id")
+      .eq("slug", req.params.slug)
+      .single();
+    if (sErr || !sector) { res.status(404).json({ error: "sector_not_found" }); return; }
+
+    const { data: categories, error } = await admin
+      .from("job_categories")
+      .select("id, slug, name_en, name_hi, sort_order")
+      .eq("sector_id", sector.id)
+      .order("sort_order");
+    if (error) throw error;
+
+    const { data: counts } = await admin
+      .from("jobs")
+      .select("category_id")
+      .eq("status", "active")
+      .not("category_id", "is", null);
+
+    const countMap: Record<number, number> = {};
+    for (const row of counts ?? []) {
+      if (row.category_id) countMap[row.category_id] = (countMap[row.category_id] ?? 0) + 1;
+    }
+
+    res.json({
+      categories: (categories ?? []).map((c) => ({ ...c, job_count: countMap[c.id] ?? 0 })),
+    });
+  } catch (e) { next(e); }
+});
+
+// Job role autocomplete suggestions for a category
+r.get("/categories/:slug/roles", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data: cat } = await admin
+      .from("job_categories")
+      .select("id")
+      .eq("slug", req.params.slug)
+      .single();
+    if (!cat) { res.json({ roles: [] }); return; }
+
+    const { data } = await admin
+      .from("job_roles")
+      .select("id, title_en, title_hi")
+      .eq("category_id", cat.id)
+      .order("title_en");
+    res.json({ roles: data ?? [] });
+  } catch (e) { next(e); }
+});
+
+// Public list with filters (sector/category slugs supported)
 r.get("/", async (req, res, next) => {
   try {
     const q = JobSearchSchema.parse(req.query);
     const admin = supabaseAdmin();
+    const today = new Date().toISOString().slice(0, 10);
     let query = admin
       .from("jobs")
-      .select("*, employers(company_name, company_logo, verification_status)", { count: "exact" })
-      .eq("status", "active");
+      .select(
+        "*, employers(company_name, company_logo, verification_status), job_sectors(slug, name_en, icon), job_categories(slug, name_en)",
+        { count: "exact" }
+      )
+      .eq("status", "active")
+      // Exclude walk-ins whose end date has passed
+      .or(`job_type.neq.walk_in,walkin_end_date.gte.${today},walkin_end_date.is.null`);
 
     if (q.q) query = query.ilike("job_title", `%${q.q}%`);
     if (q.location) query = query.ilike("location", `%${q.location}%`);
@@ -21,8 +112,45 @@ r.get("/", async (req, res, next) => {
     if (q.experience !== undefined) query = query.lte("experience_required", q.experience);
     if (q.job_type) query = query.eq("job_type", q.job_type);
 
+    // Sector/category filter by slug (join via subquery)
+    if (q.sector) {
+      const { data: sec } = await admin.from("job_sectors").select("id").eq("slug", q.sector).single();
+      if (sec) query = query.eq("sector_id", sec.id);
+      else { res.json({ jobs: [], total: 0, page: q.page, limit: q.limit }); return; }
+    }
+    if (q.category) {
+      const { data: cat } = await admin.from("job_categories").select("id").eq("slug", q.category).single();
+      if (cat) query = query.eq("category_id", cat.id);
+      else { res.json({ jobs: [], total: 0, page: q.page, limit: q.limit }); return; }
+    }
+
+    // Near Me: fetch wider set, compute distance in-app, sort and paginate manually
+    if (q.sort === "nearest" && q.lat != null && q.lng != null) {
+      const { data: allJobs, error } = await query
+        .not("lat", "is", null)
+        .not("lng", "is", null)
+        .limit(500);
+      if (error) throw error;
+      const withDist = (allJobs ?? [])
+        .map((j: any) => ({ ...j, distance_km: haversineKm(q.lat!, q.lng!, j.lat, j.lng) }))
+        .filter((j: any) => j.distance_km <= q.radius_km)
+        .sort((a: any, b: any) => a.distance_km - b.distance_km);
+      const from = (q.page - 1) * q.limit;
+      res.json({
+        jobs: withDist.slice(from, from + q.limit),
+        total: withDist.length,
+        page: q.page,
+        limit: q.limit,
+      });
+      return;
+    }
+
     const from = (q.page - 1) * q.limit;
-    const { data, count, error } = await query.range(from, from + q.limit - 1).order("created_at", { ascending: false });
+    let orderedQuery = query.range(from, from + q.limit - 1);
+    if (q.sort === "salary_desc") orderedQuery = orderedQuery.order("salary_max", { ascending: false });
+    else if (q.sort === "salary_asc") orderedQuery = orderedQuery.order("salary_min", { ascending: true });
+    else orderedQuery = orderedQuery.order("created_at", { ascending: false });
+    const { data, count, error } = await orderedQuery;
     if (error) throw error;
     res.json({ jobs: data, total: count, page: q.page, limit: q.limit });
   } catch (e) { next(e); }
@@ -32,7 +160,7 @@ r.get("/featured", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
       .from("jobs")
-      .select("*, employers(company_name, company_logo)")
+      .select("*, employers(company_name, company_logo), job_sectors(slug, name_en, icon)")
       .eq("status", "active")
       .eq("featured_status", true)
       .order("created_at", { ascending: false })
@@ -44,12 +172,18 @@ r.get("/featured", async (_req, res, next) => {
 
 r.get("/:id", async (req, res, next) => {
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw new HttpError(400, "invalid_job_id");
+    // Public endpoint: only expose ACTIVE jobs. Pending-approval, closed, and
+    // expired jobs must not be readable by enumerating ids.
     const { data, error } = await supabaseAdmin()
       .from("jobs")
-      .select("*, employers(company_name, company_logo, company_description, website, location, verification_status)")
-      .eq("id", req.params.id)
-      .single();
+      .select("*, employers(company_name, company_logo, company_description, website, location, verification_status), job_sectors(slug, name_en, icon), job_categories(slug, name_en)")
+      .eq("id", id)
+      .eq("status", "active")
+      .maybeSingle();
     if (error) throw error;
+    if (!data) throw new HttpError(404, "job_not_found");
     res.json({ job: data });
   } catch (e) { next(e); }
 });

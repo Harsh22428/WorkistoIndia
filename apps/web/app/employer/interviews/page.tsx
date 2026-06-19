@@ -2,7 +2,7 @@
 "use client";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, apiErrorMessage } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -105,7 +105,7 @@ export default function Interviews() {
             Schedule interview
           </Button>
           {schedule.isSuccess && <span className="text-sm text-success-600">✓ Scheduled & candidate notified</span>}
-          {schedule.isError && <span className="text-sm text-danger-600">Couldn't schedule. Try again.</span>}
+          {schedule.isError && <span className="text-sm text-danger-600">{apiErrorMessage(schedule.error)}</span>}
         </div>
       </form>
     </Card>

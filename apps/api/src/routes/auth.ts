@@ -1,15 +1,28 @@
 import { Router } from "express";
 import { z } from "zod";
 import { supabaseAdmin } from "../lib/supabase";
-import { RegisterSchema, LoginSchema, SendOtpSchema, VerifyOtpSchema } from "@workisto/shared";
+import { RegisterSchema, LoginSchema, SendOtpSchema, VerifyOtpSchema, SendEmailOtpSchema, VerifyEmailOtpSchema, SIGNUP_ROLES } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
 import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
+import { sendEmailOtp as sendEmailOtpService, verifyEmailOtp as verifyEmailOtpService, assertEmailToken } from "../services/emailOtp";
 
 const r = Router();
 
 // Free trial: every newly-registered candidate/employer gets this many credits.
 const SIGNUP_FREE_CREDITS = 5;
+// Free-tier employer entitlement (the advertised "Basic — Free" plan): 1 job
+// post + 5 number unlocks granted at signup. Without this a new employer can't
+// post at all (a job costs 9 credits, more than the signup credit bonus).
+const SIGNUP_FREE_JOB_POSTS = 1;
+const SIGNUP_FREE_UNLOCKS = 5;
+
+// Launch toggle: while WhatsApp Business verification is pending we verify only
+// email (Resend). Set REQUIRE_MOBILE_OTP=true to additionally require mobile OTP
+// once the WhatsApp/SMS provider is live — no code change needed.
+function requireMobileOtp(): boolean {
+  return (process.env.REQUIRE_MOBILE_OTP ?? "false").toLowerCase() === "true";
+}
 
 async function grantCandidateSignupBonus(admin: ReturnType<typeof supabaseAdmin>, userId: number) {
   const { data: cp } = await admin
@@ -29,7 +42,13 @@ async function grantCandidateSignupBonus(admin: ReturnType<typeof supabaseAdmin>
 async function grantEmployerSignupBonus(admin: ReturnType<typeof supabaseAdmin>, userId: number, companyName: string) {
   const { data: emp } = await admin
     .from("employers")
-    .insert({ user_id: userId, company_name: companyName, credits: SIGNUP_FREE_CREDITS })
+    .insert({
+      user_id: userId,
+      company_name: companyName,
+      credits: SIGNUP_FREE_CREDITS,
+      job_posts_remaining: SIGNUP_FREE_JOB_POSTS,
+      unlocks_remaining: SIGNUP_FREE_UNLOCKS,
+    })
     .select("id")
     .single();
   if (emp?.id) {
@@ -46,9 +65,13 @@ async function grantEmployerSignupBonus(admin: ReturnType<typeof supabaseAdmin>,
 r.post("/register", async (req, res, next) => {
   try {
     const input = RegisterSchema.parse(req.body);
-    // Gate: caller must have completed OTP verification within the last 10
-    // minutes for THIS mobile. Throws 401 otherwise.
-    assertSignupToken(input.signup_token, input.mobile);
+    // Gate: caller must have completed EMAIL verification within the last 15
+    // minutes for THIS email. Throws 401 otherwise.
+    assertEmailToken(input.email_token, input.email);
+    // Mobile OTP is an additional gate only when REQUIRE_MOBILE_OTP is enabled
+    // (off during the email-only launch phase).
+    const mobileVerified = requireMobileOtp();
+    if (mobileVerified) assertSignupToken(input.signup_token, input.mobile);
     const admin = supabaseAdmin();
 
     const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
@@ -66,7 +89,8 @@ r.post("/register", async (req, res, next) => {
         name: input.name,
         email: input.email,
         mobile: input.mobile,
-        mobile_verified: true,    // signup_token is the proof — assert above gates this
+        email_verified: true,         // email_token is the proof — asserted above
+        mobile_verified: mobileVerified, // true only when REQUIRE_MOBILE_OTP gated it
         role: input.role,
         locale: input.locale ?? "en",
       })
@@ -128,6 +152,24 @@ r.post("/verify-otp", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Email OTP via Resend — primary signup verification during the email-only
+// launch phase. Same rate limits (3 sends / 15 min) and 5 verify attempts.
+r.post("/send-email-otp", async (req, res, next) => {
+  try {
+    const { email } = SendEmailOtpSchema.parse(req.body);
+    const result = await sendEmailOtpService(email);
+    res.json(result);
+  } catch (e) { next(e); }
+});
+
+r.post("/verify-email-otp", async (req, res, next) => {
+  try {
+    const { email, otp } = VerifyEmailOtpSchema.parse(req.body);
+    const result = await verifyEmailOtpService(email, otp);
+    res.json(result);
+  } catch (e) { next(e); }
+});
+
 // Sync: called from the web after OAuth (Google) or first-login. Verifies the Supabase
 // JWT and ensures a public.users row exists. Creates role-scoped profile rows on first sync.
 r.post("/sync", async (req, res, next) => {
@@ -143,7 +185,11 @@ r.post("/sync", async (req, res, next) => {
     const authId = authUser.id;
     const email = authUser.email;
     const meta = (authUser.user_metadata ?? {}) as Record<string, any>;
-    const requestedRole = (req.body?.role ?? meta.role ?? "candidate") as string;
+    // SECURITY: role is attacker-controllable (request body + OAuth metadata).
+    // Only allow self-service SIGNUP_ROLES — never "admin" — to prevent
+    // privilege escalation via /sync. Anything else falls back to candidate.
+    const rawRole = (req.body?.role ?? meta.role ?? "candidate") as string;
+    const requestedRole = (SIGNUP_ROLES as readonly string[]).includes(rawRole) ? rawRole : "candidate";
     const name = (req.body?.name ?? meta.name ?? meta.full_name ?? email?.split("@")[0] ?? "User") as string;
 
     const { data: existing } = await admin.from("users").select("*").eq("auth_id", authId).maybeSingle();

@@ -26,8 +26,11 @@ function pepper(): string {
   // alone can't be brute-forced (6-digit space is tiny). Falls back to
   // SUPABASE_JWT_SECRET so misconfigured envs still get *some* peppering,
   // but you should set OTP_PEPPER explicitly in production.
-  const p = process.env.OTP_PEPPER ?? process.env.SUPABASE_JWT_SECRET;
-  if (!p) throw new Error("OTP_PEPPER (or SUPABASE_JWT_SECRET) must be set");
+  // In production require a dedicated OTP_PEPPER — never fall back to
+  // SUPABASE_JWT_SECRET. It can be a weak/legacy shared secret, and reusing it
+  // to sign signup tokens would let anyone who knows it forge them.
+  const p = process.env.OTP_PEPPER ?? (process.env.NODE_ENV !== "production" ? process.env.SUPABASE_JWT_SECRET : undefined);
+  if (!p) throw new Error("OTP_PEPPER must be set");
   return p;
 }
 

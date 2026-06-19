@@ -5,6 +5,11 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
+// Launch toggle: mobile verification is deferred while WhatsApp/SMS is pending.
+// When off, hide the verified/unverified badge + verify link (the /verify-phone
+// flow needs an SMS provider that isn't configured yet).
+const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
+
 interface MeUser {
   id: number;
   name: string | null;
@@ -91,15 +96,19 @@ export function BasicProfileForm() {
           <label className="label">Mobile</label>
           <div className="relative">
             <input className="input bg-ink-50 pr-24" value={user.mobile ?? "Not set"} disabled />
-            <span className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold ${user.mobile_verified ? "bg-success-50 text-success-700" : "bg-warning-50 text-warning-700"}`}>
-              {user.mobile_verified ? "Verified" : "Unverified"}
-            </span>
+            {REQUIRE_MOBILE_OTP && (
+              <span className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-semibold ${user.mobile_verified ? "bg-success-50 text-success-700" : "bg-warning-50 text-warning-700"}`}>
+                {user.mobile_verified ? "Verified" : "Unverified"}
+              </span>
+            )}
           </div>
-          <p className="help">
-            <Link href={`/verify-phone?next=${encodeURIComponent(typeof window !== "undefined" ? window.location.pathname : "/")}`} className="link">
-              Change or verify mobile
-            </Link>
-          </p>
+          {REQUIRE_MOBILE_OTP && (
+            <p className="help">
+              <Link href={`/verify-phone?next=${encodeURIComponent(typeof window !== "undefined" ? window.location.pathname : "/")}`} className="link">
+                Change or verify mobile
+              </Link>
+            </p>
+          )}
         </div>
       </div>
 

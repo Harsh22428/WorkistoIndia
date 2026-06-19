@@ -1,0 +1,21 @@
+# Keep the build context small and reproducible — let `npm ci` rebuild deps,
+# and never ship local secrets or build output into the image.
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+**/coverage
+**/test-results
+**/playwright-report
+.git
+.gitignore
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+npm-debug.log*
+Dockerfile
+**/Dockerfile
+.dockerignore
+docker-compose*.yml
+**/.DS_Store

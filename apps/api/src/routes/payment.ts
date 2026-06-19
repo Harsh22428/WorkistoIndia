@@ -92,15 +92,15 @@ r.post("/create-order", async (req, res, next) => {
   try {
     const input = CreateOrderSchema.parse(req.body);
     const admin = supabaseAdmin();
-    let amount = 0, planRow: any = null;
-    if (input.plan_id) {
-      const { data } = await admin.from("plans").select("*").eq("id", input.plan_id).single();
-      if (!data || !data.active) throw new HttpError(404, "plan_not_found");
-      planRow = data; amount = Number(data.price);
-    } else if (input.meta?.amount) {
-      amount = Number(input.meta.amount);
-    }
-    if (amount <= 0) throw new HttpError(400, "invalid_amount");
+    // SECURITY: price is ALWAYS derived server-side from the plans table. We
+    // never trust a client-supplied amount — doing so let users underpay.
+    // Every paid benefit requires a plan_id (see services/paymentActivation),
+    // so plan_id is mandatory here.
+    if (!input.plan_id) throw new HttpError(400, "plan_id_required");
+    const { data: planRow } = await admin.from("plans").select("*").eq("id", input.plan_id).single();
+    if (!planRow || !planRow.active) throw new HttpError(404, "plan_not_found");
+    const amount = Number(planRow.price);
+    if (!(amount > 0)) throw new HttpError(400, "invalid_amount");
 
     const order = await rzp().orders.create({
       amount: Math.round(amount * 100), currency: "INR", receipt: `pay_${Date.now()}`,
@@ -119,17 +119,46 @@ r.post("/create-order", async (req, res, next) => {
 r.post("/verify", async (req, res, next) => {
   try {
     const input = VerifyPaymentSchema.parse(req.body);
+    const admin = supabaseAdmin();
+
+    // Load the payment row we created at /create-order. The order id we stored
+    // (payment_gateway_id) is server-trusted; the client cannot influence it.
+    const { data: pay } = await admin
+      .from("payments")
+      .select("*")
+      .eq("id", input.payment_id)
+      .eq("user_id", req.user!.id)
+      .single();
+    if (!pay) throw new HttpError(404, "payment_not_found");
+
+    // SECURITY: bind the verification to THIS payment's order. Without this, a
+    // valid signature from any cheap order the attacker owns could be replayed
+    // to mark an expensive payment as paid (full payment bypass).
+    if (pay.payment_gateway_id !== input.razorpay_order_id) {
+      throw new HttpError(400, "order_mismatch");
+    }
+
+    // HMAC over the SERVER-stored order id + the claimed payment id, compared
+    // in constant time (matches the webhook handler).
     const expected = crypto
       .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET!)
-      .update(`${input.razorpay_order_id}|${input.razorpay_payment_id}`)
+      .update(`${pay.payment_gateway_id}|${input.razorpay_payment_id}`)
       .digest("hex");
-    if (expected !== input.razorpay_signature) throw new HttpError(400, "invalid_signature");
+    const a = Buffer.from(expected, "hex");
+    const b = Buffer.from(input.razorpay_signature, "hex");
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      throw new HttpError(400, "invalid_signature");
+    }
 
-    const admin = supabaseAdmin();
-    const { data: pay } = await admin.from("payments").update({
-      payment_status: "success", payment_gateway_id: input.razorpay_payment_id,
-    }).eq("id", input.payment_id).eq("user_id", req.user!.id).select().single();
-    if (!pay) throw new HttpError(404, "payment_not_found");
+    // Idempotent: only flip pending → success once.
+    if (pay.payment_status !== "success") {
+      await admin
+        .from("payments")
+        .update({ payment_status: "success", payment_gateway_id: input.razorpay_payment_id })
+        .eq("id", pay.id);
+      pay.payment_status = "success";
+      pay.payment_gateway_id = input.razorpay_payment_id;
+    }
 
     const result = await activateAfterPayment(pay);
     // Surface activation failures to the client so the UI can show a clear
