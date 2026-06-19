@@ -4,6 +4,7 @@ import { sendTemplated } from "../services/notifications";
 import { dayDigest, DIGEST_COLUMNS } from "../lib/activityDigest";
 import { listFlaggedPartners } from "../services/anomaly";
 import { cleanupExpiredOtps } from "../services/otp";
+import { cleanupExpiredEmailOtps } from "../services/emailOtp";
 import { computeMatch } from "@workisto/shared";
 import { whatsappDailyAlertCron } from "../services/whatsappBot";
 
@@ -44,7 +45,10 @@ export async function runCronByKey(key: string) {
     case "activity_digest": return activityDigestCron();
     case "activity_partitions": return activityPartitionCron();
     case "anomaly_alerts": return anomalyAlertCron();
-    case "otp_cleanup": return cleanupExpiredOtps();
+    case "otp_cleanup": {
+      const [mobile, email] = await Promise.all([cleanupExpiredOtps(), cleanupExpiredEmailOtps()]);
+      return { mobile, email };
+    }
     case "whatsapp_daily_alert": return whatsappDailyAlertCron();
     default: return { skipped: true };
   }

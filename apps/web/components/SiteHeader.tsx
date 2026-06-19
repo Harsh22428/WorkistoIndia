@@ -1,18 +1,65 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
 import { Drawer } from "./ui/Drawer";
 import { Logo } from "./ui/Logo";
+import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
+
+// Each role lands on its own dashboard. Falls back to the candidate area.
+function dashboardPath(role?: string) {
+  switch (role) {
+    case "employer": return "/employer";
+    case "registration_partner": return "/partner";
+    case "admin": return "/admin";
+    case "candidate":
+    default: return "/candidate";
+  }
+}
 
 export function SiteHeader() {
   const t = useTranslations();
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+
+  // Auth state. `ready` gates the auth buttons so we don't flash "Login" for a
+  // logged-in user (or vice versa) before the session check resolves.
+  const [user, setUser] = useState<{ role?: string; name?: string } | null>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) { if (active) { setUser(null); setReady(true); } return; }
+      try {
+        const res = await api<{ user: any }>("/api/auth/me");
+        if (active) setUser(res.user);
+      } catch { if (active) setUser(null); }
+      if (active) setReady(true);
+    }
+    load();
+    // Keep the header in sync when the user logs in/out in another tab or via
+    // the login/callback flow without a full reload.
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      if (!session) { setUser(null); setReady(true); }
+      else load();
+    });
+    return () => { active = false; sub.subscription.unsubscribe(); };
+  }, []);
+
+  async function logout() {
+    await supabase.auth.signOut();
+    setUser(null);
+    setOpen(false);
+    router.push("/");
+  }
 
   const links = [
     { href: "/jobs", label: t("nav.jobs") },
@@ -47,7 +94,19 @@ export function SiteHeader() {
 
           <div className="flex items-center gap-2">
             <div className="hidden md:block"><LanguageSwitcher /></div>
-            <Button href="/login" variant="primary" size="sm">{t("nav.login")}</Button>
+            {/* Auth-aware: show dashboard + logout when signed in, else Login. */}
+            <div className="hidden items-center gap-2 md:flex">
+              {!ready ? (
+                <div className="h-8 w-20" aria-hidden />
+              ) : user ? (
+                <>
+                  <Button href={dashboardPath(user.role)} variant="outline" size="sm">{t("nav.dashboard")}</Button>
+                  <Button onClick={logout} variant="primary" size="sm">{t("nav.logout")}</Button>
+                </>
+              ) : (
+                <Button href="/login" variant="primary" size="sm">{t("nav.login")}</Button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -76,8 +135,17 @@ export function SiteHeader() {
         </nav>
         <div className="my-5 divider" />
         <div className="space-y-2">
-          <Button href="/login" variant="outline" className="w-full">{t("nav.login")}</Button>
-          <Button href="/register" variant="primary" className="w-full">{t("nav.register")}</Button>
+          {ready && user ? (
+            <>
+              <Button href={dashboardPath(user.role)} variant="outline" className="w-full" onClick={() => setOpen(false)}>{t("nav.dashboard")}</Button>
+              <Button onClick={logout} variant="primary" className="w-full">{t("nav.logout")}</Button>
+            </>
+          ) : (
+            <>
+              <Button href="/login" variant="outline" className="w-full">{t("nav.login")}</Button>
+              <Button href="/register" variant="primary" className="w-full">{t("nav.register")}</Button>
+            </>
+          )}
         </div>
         <div className="mt-5 flex items-center justify-between rounded-xl border border-ink-100 bg-ink-50 p-3">
           <span className="text-xs font-semibold uppercase tracking-wide text-ink-500">Language</span>

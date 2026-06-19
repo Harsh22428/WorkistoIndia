@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, apiErrorMessage } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -93,7 +93,7 @@ export default function PostJob() {
       }),
     }),
     onSuccess: () => router.push("/employer/jobs?posted=1"),
-    onError: (e: any) => setErr(e.message),
+    onError: (e: any) => setErr(apiErrorMessage(e)),
   });
 
   return (
@@ -141,6 +141,7 @@ export default function PostJob() {
               className="input"
               placeholder="e.g. Sales Executive — Pune"
               required
+              minLength={3}
               value={f.job_title}
               onChange={(e) => setF({ ...f, job_title: e.target.value })}
               onFocus={() => setShowRoleSuggestions(roleSuggestions.length > 0)}
@@ -175,7 +176,8 @@ export default function PostJob() {
 
           <div className="field">
             <label className="label">Description <span className="text-danger-600">*</span></label>
-            <textarea className="textarea" rows={6} placeholder="What will the candidate do? Who's the ideal fit?" required value={f.job_description} onChange={(e) => setF({ ...f, job_description: e.target.value })} />
+            <textarea className="textarea" rows={6} placeholder="What will the candidate do? Who's the ideal fit?" required minLength={20} value={f.job_description} onChange={(e) => setF({ ...f, job_description: e.target.value })} />
+            <p className="help">At least 20 characters — describe the role, responsibilities, and ideal candidate.</p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

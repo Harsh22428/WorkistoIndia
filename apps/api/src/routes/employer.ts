@@ -3,7 +3,7 @@ import { z } from "zod";
 import { authJwt, requireRole } from "../middleware/auth";
 import { supabaseAdmin } from "../lib/supabase";
 import {
-  EmployerProfileSchema, JobSchema, ApplicationActionSchema,
+  EmployerProfileSchema, JobSchema, JobUpdateSchema, ApplicationActionSchema,
   ScheduleInterviewSchema, UnlockContactSchema, DownloadCvSchema,
 } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
@@ -162,7 +162,7 @@ r.get("/shortlist-queue/:job_id", async (req, res, next) => {
 
 r.put("/jobs/:id", async (req, res, next) => {
   try {
-    const input = JobSchema.partial().parse(req.body);
+    const input = JobUpdateSchema.parse(req.body);
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
     const { data } = await admin.from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
@@ -244,7 +244,18 @@ r.get("/applications/:job_id", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-async function updateAppStatus(applicationId: number, status: string) {
+// Ownership guard: the application must belong to a job owned by this employer.
+// Without this, any employer could act on another employer's applications (IDOR).
+async function assertEmployerOwnsApplication(applicationId: number, employerId: number) {
+  const admin = supabaseAdmin();
+  const { data: app } = await admin.from("applications").select("id, job_id").eq("id", applicationId).maybeSingle();
+  if (!app) throw new HttpError(404, "application_not_found");
+  const { data: job } = await admin.from("jobs").select("employer_id").eq("id", app.job_id).maybeSingle();
+  if (!job || job.employer_id !== employerId) throw new HttpError(403, "forbidden");
+}
+
+async function updateAppStatus(applicationId: number, status: string, employerId: number) {
+  await assertEmployerOwnsApplication(applicationId, employerId);
   const admin = supabaseAdmin();
   const { data } = await admin.from("applications").update({ application_status: status, updated_at: new Date().toISOString() }).eq("id", applicationId).select().single();
   if (data) await notifyApplicationStatus(data.id, status);
@@ -252,18 +263,20 @@ async function updateAppStatus(applicationId: number, status: string) {
 }
 
 r.post("/shortlist", async (req, res, next) => {
-  try { const { application_id } = ApplicationActionSchema.parse(req.body); res.json({ application: await updateAppStatus(application_id, "shortlisted") }); } catch (e) { next(e); }
+  try { const { application_id } = ApplicationActionSchema.parse(req.body); const emp = await myEmployer(req.user!.id); res.json({ application: await updateAppStatus(application_id, "shortlisted", emp.id) }); } catch (e) { next(e); }
 });
 r.post("/reject", async (req, res, next) => {
-  try { const { application_id } = ApplicationActionSchema.parse(req.body); res.json({ application: await updateAppStatus(application_id, "rejected") }); } catch (e) { next(e); }
+  try { const { application_id } = ApplicationActionSchema.parse(req.body); const emp = await myEmployer(req.user!.id); res.json({ application: await updateAppStatus(application_id, "rejected", emp.id) }); } catch (e) { next(e); }
 });
 r.post("/hire", async (req, res, next) => {
-  try { const { application_id } = ApplicationActionSchema.parse(req.body); res.json({ application: await updateAppStatus(application_id, "hired") }); } catch (e) { next(e); }
+  try { const { application_id } = ApplicationActionSchema.parse(req.body); const emp = await myEmployer(req.user!.id); res.json({ application: await updateAppStatus(application_id, "hired", emp.id) }); } catch (e) { next(e); }
 });
 
 r.post("/schedule-interview", async (req, res, next) => {
   try {
     const input = ScheduleInterviewSchema.parse(req.body);
+    const emp = await myEmployer(req.user!.id);
+    await assertEmployerOwnsApplication(input.application_id, emp.id);
     const admin = supabaseAdmin();
     const { data } = await admin.from("interviews").insert({
       application_id: input.application_id,
@@ -278,7 +291,14 @@ r.post("/schedule-interview", async (req, res, next) => {
 });
 
 r.get("/recommended-candidates/:job_id", async (req, res, next) => {
-  try { res.json({ results: await recommendedCandidatesForJob(Number(req.params.job_id)) }); } catch (e) { next(e); }
+  try {
+    const emp = await myEmployer(req.user!.id);
+    const jobId = Number(req.params.job_id);
+    if (!Number.isInteger(jobId)) throw new HttpError(400, "invalid_job_id");
+    const { data: job } = await supabaseAdmin().from("jobs").select("employer_id").eq("id", jobId).maybeSingle();
+    if (!job || job.employer_id !== emp.id) throw new HttpError(403, "forbidden");
+    res.json({ results: await recommendedCandidatesForJob(jobId) });
+  } catch (e) { next(e); }
 });
 
 r.get("/search-candidates", async (req, res, next) => {
@@ -286,8 +306,11 @@ r.get("/search-candidates", async (req, res, next) => {
     const { skills, location, min_exp } = z.object({
       skills: z.string().optional(), location: z.string().optional(), min_exp: z.coerce.number().optional(),
     }).parse(req.query);
+    // Explicit safe column list — never select("*") here. The full row would
+    // leak internal fields (credits/current_plan_id/boost internals). Contact
+    // details stay behind the paid unlock flow.
     let q = supabaseAdmin().from("candidate_profiles")
-      .select("*, users!inner(id, name)")
+      .select("id, user_id, education, experience_years, skills, current_location, preferred_location, expected_salary, profile_score, boost_status, verified, users!inner(id, name)")
       .order("boost_status", { ascending: false })
       .order("profile_score", { ascending: false })
       .limit(50);
@@ -301,8 +324,21 @@ r.get("/search-candidates", async (req, res, next) => {
 
 r.post("/message", async (req, res, next) => {
   try {
-    const { candidate_id, message } = z.object({ candidate_id: z.number().int(), message: z.string() }).parse(req.body);
-    await supabaseAdmin().from("notifications").insert({
+    const { candidate_id, message } = z.object({
+      candidate_id: z.number().int(),
+      message: z.string().min(1).max(1000),
+    }).parse(req.body);
+    const emp = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+    // Relationship guard: only message candidates who applied to one of this
+    // employer's jobs — prevents arbitrary spam/phishing to any user id.
+    const { data: jobs } = await admin.from("jobs").select("id").eq("employer_id", emp.id);
+    const jobIds = (jobs ?? []).map((j: any) => j.id);
+    const { data: app } = jobIds.length
+      ? await admin.from("applications").select("id").eq("candidate_id", candidate_id).in("job_id", jobIds).limit(1).maybeSingle()
+      : { data: null };
+    if (!app) throw new HttpError(403, "no_relationship");
+    await admin.from("notifications").insert({
       user_id: candidate_id, title: "Message from recruiter", message, notification_type: "system",
     });
     res.json({ ok: true });

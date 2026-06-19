@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ROLES,
+  SIGNUP_ROLES,
   APPLICATION_STATUSES,
   JOB_TYPES,
   JOB_STATUSES,
@@ -36,11 +37,17 @@ export const RegisterSchema = z.object({
   email: z.string().email(),
   mobile: z.string().min(7).max(15),
   password: z.string().min(6).optional(),
-  role: z.enum(ROLES).default("candidate"),
+  // SIGNUP_ROLES excludes "admin" — clients can never self-register as admin.
+  role: z.enum(SIGNUP_ROLES).default("candidate"),
   locale: z.enum(LOCALES).optional(),
-  // Short-lived JWT returned by POST /auth/verify-otp. /register rejects the
-  // request if absent, expired, tampered, or signed for a different mobile.
-  signup_token: z.string().min(10),
+  // Mobile OTP proof (JWT from POST /auth/verify-otp). Required only when the
+  // server has REQUIRE_MOBILE_OTP enabled — OFF during the email-only launch
+  // phase while WhatsApp Business verification is pending. When present it is
+  // validated (rejected if expired, tampered, or signed for a different mobile).
+  signup_token: z.string().min(10).optional(),
+  // Email OTP proof (JWT from POST /auth/verify-email-otp, sent via Resend).
+  // Always required — email verification is the primary signup gate at launch.
+  email_token: z.string().min(10),
   // Present only when role === 'registration_partner'
   arc_kyc: ArcKycSchema.optional(),
 });
@@ -52,6 +59,14 @@ export const LoginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof LoginSchema>;
 
+// Optional URL field: empty HTML inputs send "" which fails z.string().url().
+// Normalize ""/undefined to null so blank optional URLs are accepted (and stored
+// as NULL) instead of 400-ing the whole request.
+const optionalUrl = z.preprocess(
+  (v) => (v === "" || v == null ? null : v),
+  z.string().url().nullable().optional(),
+);
+
 export const SendOtpSchema = z.object({
   mobile: z.string().min(7).max(15),
   // User-selected delivery channel. "whatsapp" is the default; "voice" is the
@@ -60,6 +75,16 @@ export const SendOtpSchema = z.object({
 });
 export const VerifyOtpSchema = z.object({
   mobile: z.string().min(7).max(15),
+  otp: z.string().length(6),
+});
+
+// Email OTP (Resend) — the primary signup verification during the email-only
+// launch phase. Mirrors the mobile OTP schemas.
+export const SendEmailOtpSchema = z.object({
+  email: z.string().email(),
+});
+export const VerifyEmailOtpSchema = z.object({
+  email: z.string().email(),
   otp: z.string().length(6),
 });
 
@@ -79,14 +104,24 @@ export const EmployerProfileSchema = z.object({
   company_name: z.string().min(2),
   company_description: z.string().optional(),
   industry: z.string().optional(),
-  company_logo: z.string().url().optional(),
-  website: z.string().url().optional(),
+  company_logo: optionalUrl,
+  website: optionalUrl,
   location: z.string().optional(),
 });
 export type EmployerProfileInput = z.infer<typeof EmployerProfileSchema>;
 
 // -------- Job --------
-export const JobSchema = z.object({
+// Optional DATE/TIME field: empty HTML inputs send "" which Postgres can't cast
+// to date/time — normalize "" (and undefined) to null before validation.
+const optionalDateTime = z.preprocess(
+  (v) => (v === "" || v == null ? null : v),
+  z.string().nullable().optional(),
+);
+
+// Base object (no refinement) — kept separate so callers can derive a partial
+// schema for PATCH/PUT updates. `.superRefine()` returns a ZodEffects, which has
+// no `.partial()`, so update endpoints must use JobUpdateSchema below.
+export const JobBaseSchema = z.object({
   job_title: z.string().min(3),
   job_description: z.string().min(20),
   salary_min: z.number().int().min(0),
@@ -97,21 +132,33 @@ export const JobSchema = z.object({
   job_type: z.enum(JOB_TYPES),
   sector_id: z.number().int().positive().optional().nullable(),
   category_id: z.number().int().positive().optional().nullable(),
-  // Walk-in specific fields (only required when job_type === 'walk_in')
-  walkin_start_date:    z.string().optional().nullable(),  // YYYY-MM-DD
-  walkin_end_date:      z.string().optional().nullable(),
-  walkin_start_time:    z.string().optional().nullable(),  // HH:MM
-  walkin_end_time:      z.string().optional().nullable(),
+  // Walk-in specific fields (only required when job_type === 'walk_in').
+  // Empty HTML date/time inputs arrive as "" — coerce to null, because Postgres
+  // rejects "" for DATE/TIME columns ("invalid input syntax for type date").
+  walkin_start_date:    optionalDateTime,  // YYYY-MM-DD
+  walkin_end_date:      optionalDateTime,
+  walkin_start_time:    optionalDateTime,  // HH:MM
+  walkin_end_time:      optionalDateTime,
   walkin_venue:         z.string().max(500).optional().nullable(),
   walkin_contact_name:  z.string().max(100).optional().nullable(),
   walkin_contact_phone: z.string().max(20).optional().nullable(),
-}).superRefine((data, ctx) => {
+});
+
+// Cross-field rule: walk-in jobs need a start date + venue. Used for CREATE.
+const walkinRefine = (data: { job_type?: string; walkin_start_date?: string | null; walkin_venue?: string | null }, ctx: z.RefinementCtx) => {
   if (data.job_type === "walk_in") {
     if (!data.walkin_start_date) ctx.addIssue({ code: "custom", path: ["walkin_start_date"], message: "Walk-in start date is required" });
     if (!data.walkin_venue) ctx.addIssue({ code: "custom", path: ["walkin_venue"], message: "Walk-in venue is required" });
   }
-});
+};
+
+export const JobSchema = JobBaseSchema.superRefine(walkinRefine);
 export type JobInput = z.infer<typeof JobSchema>;
+
+// Partial schema for PUT/PATCH /jobs/:id. Only the provided fields are validated,
+// and the walk-in rule still fires if job_type is being set to 'walk_in'.
+export const JobUpdateSchema = JobBaseSchema.partial().superRefine(walkinRefine);
+export type JobUpdateInput = z.infer<typeof JobUpdateSchema>;
 
 export const JobSearchSchema = z.object({
   q: z.string().optional(),
@@ -141,7 +188,7 @@ export const ScheduleInterviewSchema = z.object({
   date: z.string(), // ISO datetime
   mode: z.enum(["online", "offline", "phone"]),
   location: z.string().optional(),
-  link: z.string().url().optional(),
+  link: optionalUrl,
 });
 
 // -------- Entitlements (Pricing v2) --------

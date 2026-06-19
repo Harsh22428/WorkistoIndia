@@ -2,7 +2,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, apiErrorMessage } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -78,7 +78,7 @@ export default function EmpProfile() {
         <div className="mt-5 flex items-center gap-3">
           <Button type="submit" loading={save.isPending}>Save changes</Button>
           {save.isSuccess && <span className="text-sm text-success-600">✓ Saved</span>}
-          {save.isError && <span className="text-sm text-danger-600">Couldn't save. Try again.</span>}
+          {save.isError && <span className="text-sm text-danger-600">{apiErrorMessage(save.error)}</span>}
         </div>
       </Card>
     </form>

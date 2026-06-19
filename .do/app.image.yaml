@@ -77,6 +77,12 @@ services:
         value: resumes
       - key: SUPABASE_STORAGE_BUCKET_LOGOS
         value: logos
+      # Email OTP is the launch verification. Flip to "true" (here AND in the
+      # web build arg NEXT_PUBLIC_REQUIRE_MOBILE_OTP) when WhatsApp/SMS is live.
+      - key: REQUIRE_MOBILE_OTP
+        value: "false"
+      - key: RESEND_FROM
+        value: "WorkistoIndia <noreply@workistoindia.com>"
 
       # ---- required secrets ----
       - key: SUPABASE_URL
@@ -112,6 +118,9 @@ services:
       - key: REDIS_URL
         type: SECRET
         value: REPLACE_IN_DASHBOARD    # required for BullMQ job queues
+      - key: RESEND_API_KEY
+        type: SECRET
+        value: REPLACE_IN_DASHBOARD    # email OTP delivery (https://resend.com/api-keys)
 
       # ---- email (SMTP) — leave blank to disable ----
       - key: SMTP_HOST
@@ -126,16 +135,23 @@ services:
       - key: SMTP_FROM
         value: ""
 
-      # ---- WhatsApp — set WHATSAPP_PROVIDER to "twilio" or "wati" to enable ----
+      # ---- WhatsApp + SMS + Voice OTP (Twilio) ----
+      # Set WHATSAPP_PROVIDER=twilio to deliver OTP over WhatsApp, with SMS as
+      # the automatic fallback. Voice OTP ("verify by call") uses TWILIO_VOICE_FROM.
       - key: WHATSAPP_PROVIDER
-        value: ""
+        value: ""                       # "twilio" | "wati" | "meta"
       - key: TWILIO_ACCOUNT_SID
+        type: SECRET
         value: ""
       - key: TWILIO_AUTH_TOKEN
         type: SECRET
         value: ""
       - key: TWILIO_WHATSAPP_FROM
-        value: ""
+        value: ""                       # e.g. "whatsapp:+14155238886" (must include whatsapp: prefix)
+      - key: TWILIO_SMS_FROM
+        value: ""                       # e.g. "+1XXXXXXXXXX" — Twilio number for SMS fallback
+      - key: TWILIO_VOICE_FROM
+        value: ""                       # e.g. "+1XXXXXXXXXX" — Twilio number for voice OTP calls
       - key: WATI_API_URL
         value: ""
       - key: WATI_API_TOKEN

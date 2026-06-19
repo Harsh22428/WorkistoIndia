@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 import { isAuthErrorCode } from "@workisto/shared";
 import { Container, Skeleton } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
@@ -29,11 +30,29 @@ export default function JobDetail() {
   const ACTION_ERRORS: Record<string, string> = {
     already_applied: "You've already applied to this job.",
     job_not_active: "This job is no longer accepting applications.",
+    // Logged in, but the wrong account type. Employers/partners can't apply —
+    // only candidate accounts can. Tell them plainly instead of "went wrong".
+    forbidden: "Only candidate accounts can apply. Please sign in with a job-seeker account.",
+    account_suspended: "Your account is suspended. Contact support@workistoindia.com.",
   };
   function onActionError(e: any) {
     const code = e?.message ?? "";
     if (isAuthErrorCode(code)) { router.push(`/login?next=/jobs/${id}`); return; }
     setToast({ type: "err", msg: ACTION_ERRORS[code] ?? "Something went wrong. Please try again." });
+  }
+
+  // Guard candidate-only actions: if there's no session, send the user to
+  // /login carrying the job URL as `next` so that after signing in they land
+  // back on THIS job page (via /callback?next=...) ready to apply. Returns
+  // false when it redirected, so callers skip the API call entirely (avoids a
+  // guaranteed 401 and the noisy console error it logs).
+  async function ensureLoggedIn(): Promise<boolean> {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      router.push(`/login?next=/jobs/${id}`);
+      return false;
+    }
+    return true;
   }
 
   const apply = useMutation({
@@ -205,13 +224,13 @@ export default function JobDetail() {
                       <Button className="w-full bg-violet-600 hover:bg-violet-700" size="lg" leftIcon={<Icon.MapPin size={16} />}>Get Directions</Button>
                     </a>
                   )}
-                  <Button onClick={() => save.mutate()} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save drive</Button>
+                  <Button onClick={async () => { if (await ensureLoggedIn()) save.mutate(); }} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save drive</Button>
                   <p className="mt-3 text-center text-xs text-ink-500">Just walk in — no prior registration needed.</p>
                 </>
               ) : (
                 <>
-                  <Button onClick={() => apply.mutate()} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
-                  <Button onClick={() => save.mutate()} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
+                  <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+                  <Button onClick={async () => { if (await ensureLoggedIn()) save.mutate(); }} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
                 </>
               )}
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
@@ -251,13 +270,13 @@ export default function JobDetail() {
       {/* Sticky mobile action bar */}
       <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-ink-100 bg-white p-3 shadow-2xl safe-pb md:hidden">
         <div className="flex gap-2">
-          <Button onClick={() => save.mutate()} variant="outline" leftIcon={<Icon.Bookmark size={16} />}>Save</Button>
+          <Button onClick={async () => { if (await ensureLoggedIn()) save.mutate(); }} variant="outline" leftIcon={<Icon.Bookmark size={16} />}>Save</Button>
           {isWalkin && mapsUrl ? (
             <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex-1">
               <Button className="w-full bg-violet-600 hover:bg-violet-700" leftIcon={<Icon.MapPin size={16} />}>Get Directions</Button>
             </a>
           ) : (
-            <Button onClick={() => apply.mutate()} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+            <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
           )}
         </div>
       </div>

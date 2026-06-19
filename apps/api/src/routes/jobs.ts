@@ -2,6 +2,7 @@ import { Router } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { JobSearchSchema } from "@workisto/shared";
 import { haversineKm } from "../services/geocode";
+import { HttpError } from "../middleware/error";
 
 const r = Router();
 
@@ -171,12 +172,18 @@ r.get("/featured", async (_req, res, next) => {
 
 r.get("/:id", async (req, res, next) => {
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw new HttpError(400, "invalid_job_id");
+    // Public endpoint: only expose ACTIVE jobs. Pending-approval, closed, and
+    // expired jobs must not be readable by enumerating ids.
     const { data, error } = await supabaseAdmin()
       .from("jobs")
       .select("*, employers(company_name, company_logo, company_description, website, location, verification_status), job_sectors(slug, name_en, icon), job_categories(slug, name_en)")
-      .eq("id", req.params.id)
-      .single();
+      .eq("id", id)
+      .eq("status", "active")
+      .maybeSingle();
     if (error) throw error;
+    if (!data) throw new HttpError(404, "job_not_found");
     res.json({ job: data });
   } catch (e) { next(e); }
 });

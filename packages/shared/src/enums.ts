@@ -7,6 +7,18 @@ export const ROLES = [
 ] as const;
 export type Role = (typeof ROLES)[number];
 
+// Roles a user is allowed to SELF-REGISTER as. "admin" is intentionally
+// excluded — admin accounts are provisioned out-of-band, never via public
+// signup/sync. Used by RegisterSchema and the /auth/sync provisioning path to
+// block privilege escalation.
+export const SIGNUP_ROLES = [
+  "candidate",
+  "employer",
+  "registration_partner",
+  "bd_partner",
+] as const;
+export type SignupRole = (typeof SIGNUP_ROLES)[number];
+
 export const USER_STATUSES = ["active", "suspended", "pending"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
