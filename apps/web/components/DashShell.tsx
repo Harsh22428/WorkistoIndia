@@ -46,8 +46,16 @@ export function DashShell({
 
   React.useEffect(() => {
     let alive = true;
-    supabase.auth.getUser().then(({ data }) => {
-      if (alive && data.user) setUser({ email: data.user.email ?? undefined, id: data.user.id });
+    // Use getSession() (reads from local storage) instead of getUser() (network
+    // round-trip). getUser holds the supabase-js auth lock while its request is
+    // in flight, which serializes behind it every api() call's getSession() —
+    // on a slow link that stalls all dashboard data fetches (empty credits,
+    // infinite skeletons). The nav only needs the email/id for display, which
+    // the stored session already carries; the API still validates the token
+    // server-side on every request.
+    supabase.auth.getSession().then(({ data }) => {
+      const u = data.session?.user;
+      if (alive && u) setUser({ email: u.email ?? undefined, id: u.id });
     });
     return () => { alive = false; };
   }, []);
