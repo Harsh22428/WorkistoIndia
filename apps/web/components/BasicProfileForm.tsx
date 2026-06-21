@@ -10,6 +10,15 @@ import { Icon } from "@/components/ui/Icon";
 // flow needs an SMS provider that isn't configured yet).
 const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
 
+// Display names for the internal role enum. registration_partner is always
+// shown to users as "ARC (Authorized Registration Center)" (matches the badge
+// on /arc/register, /arc/login, admin logs, and superadmin partners).
+const ROLE_LABELS: Record<string, string> = {
+  registration_partner: "ARC (Authorized Registration Center)",
+  bd_partner: "BD Partner",
+};
+const roleLabel = (role: string) => ROLE_LABELS[role] ?? role.replace(/_/g, " ");
+
 interface MeUser {
   id: number;
   name: string | null;
@@ -113,7 +122,7 @@ export function BasicProfileForm() {
       </div>
 
       <div className="flex items-center justify-between">
-        <div className="text-xs text-ink-500">Role: <span className="font-semibold">{user.role.replace(/_/g, " ")}</span></div>
+        <div className="text-xs text-ink-500">Role: <span className="font-semibold">{roleLabel(user.role)}</span></div>
         <div className="flex items-center gap-3">
           {saved && <span className="text-sm font-semibold text-success-700">Saved.</span>}
           {err && <span className="text-sm text-danger-700">{err}</span>}
