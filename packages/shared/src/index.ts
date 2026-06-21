@@ -1,4 +1,5 @@
 export * from "./enums";
+export * from "./phone";
 export * from "./schemas";
 export * from "./matching";
 export * from "./scoring";

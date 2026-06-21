@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
+import { dashboardForRole } from "@/lib/roleRoutes";
 
 // Launch toggle: mobile verification is deferred while WhatsApp/SMS is pending.
 // When off, Google sign-ins go straight to their dashboard (no /verify-phone).
@@ -10,7 +11,10 @@ const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true"
 
 export default function AuthCallback() {
   const router = useRouter();
-  const next = useSearchParams().get("next") ?? "/candidate";
+  // An explicit `next` means the user was bounced here from a specific protected
+  // page — honor it. Otherwise resolve the destination from their actual role
+  // (set below from /sync) instead of assuming candidate.
+  const next = useSearchParams().get("next");
 
   useEffect(() => {
     (async () => {
@@ -25,11 +29,13 @@ export default function AuthCallback() {
         if (typeof window !== "undefined") sessionStorage.removeItem("pending_role");
       } catch { /* already provisioned */ }
 
+      const dest = next ?? dashboardForRole(user?.role);
+
       if (REQUIRE_MOBILE_OTP && user && !user.mobile_verified) {
-        router.replace(`/verify-phone?next=${encodeURIComponent(next)}`);
+        router.replace(`/verify-phone?next=${encodeURIComponent(dest)}`);
         return;
       }
-      router.replace(next);
+      router.replace(dest);
     })();
   }, [next, router]);
 

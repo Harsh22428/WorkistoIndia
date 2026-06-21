@@ -229,6 +229,9 @@ export default function JobDetail() {
                 </>
               ) : (
                 <>
+                  <div className="mb-3 rounded-xl bg-danger-50 p-2.5 text-center text-xs font-medium text-danger-700">
+                    🛡️ Never pay money to apply or join. Applying is always free.
+                  </div>
                   <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
                   <Button onClick={async () => { if (await ensureLoggedIn()) save.mutate(); }} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
                 </>
@@ -259,7 +262,7 @@ export default function JobDetail() {
               <div className="flex items-start gap-3">
                 <Icon.ShieldCheck className="mt-0.5 text-brand-700" />
                 <div className="text-sm text-ink-700">
-                  Workistoindia <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@workistoindia.com">report@workistoindia.com</a>.
+                  Workistoindia <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@workistoindia.com">report@workistoindia.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
                 </div>
               </div>
             </div>

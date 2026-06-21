@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
     "start:prod": "tsx src/index.ts",
+    "setup:storage": "node --env-file=../../.env.local scripts/setup-storage.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest"

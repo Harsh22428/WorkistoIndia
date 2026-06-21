@@ -60,22 +60,31 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
-async function sendViaResend(to: string, code: string): Promise<boolean> {
+// Signup verifies a new email; reset proves ownership before a password change.
+// The code mechanics are identical — only the wording differs.
+export type EmailOtpPurpose = "signup" | "reset";
+
+async function sendViaResend(to: string, code: string, purpose: EmailOtpPurpose): Promise<boolean> {
   const client = await resendClient();
   if (!client) return false; // RESEND_API_KEY unset — caller handles dev fallback
+  const heading = purpose === "reset" ? "Reset your password" : "Verify your email";
+  const intro = purpose === "reset"
+    ? "Use this code to reset your WorkistoIndia password."
+    : "Use this code to finish creating your WorkistoIndia account.";
+  const subjectTail = purpose === "reset" ? "password reset code" : "verification code";
   try {
     const { error } = await client.emails.send({
       from: resendFrom(),
       to,
-      subject: `${code} is your WorkistoIndia verification code`,
+      subject: `${code} is your WorkistoIndia ${subjectTail}`,
       text:
-        `Your WorkistoIndia verification code is ${code}.\n\n` +
+        `Your WorkistoIndia ${subjectTail} is ${code}.\n\n` +
         `It expires in 10 minutes. Do not share this code with anyone.\n\n` +
         `If you didn't request this, you can ignore this email.`,
       html:
         `<div style="font-family:system-ui,Segoe UI,Roboto,Arial,sans-serif;max-width:440px;margin:0 auto;padding:24px;color:#111">` +
-        `<h2 style="margin:0 0 8px">Verify your email</h2>` +
-        `<p style="margin:0 0 20px;color:#555">Use this code to finish creating your WorkistoIndia account.</p>` +
+        `<h2 style="margin:0 0 8px">${heading}</h2>` +
+        `<p style="margin:0 0 20px;color:#555">${intro}</p>` +
         `<div style="font-size:32px;font-weight:700;letter-spacing:8px;background:#f4f4f5;border-radius:12px;padding:16px;text-align:center">${code}</div>` +
         `<p style="margin:20px 0 0;color:#888;font-size:13px">This code expires in 10 minutes. Don't share it with anyone.</p>` +
         `</div>`,
@@ -95,7 +104,7 @@ async function sendViaResend(to: string, code: string): Promise<boolean> {
  * Generate and email an OTP to `email` via Resend.
  * Rate-limited to 3 sends per 15-minute window per email.
  */
-export async function sendEmailOtp(emailRaw: string): Promise<{ sent: true }> {
+export async function sendEmailOtp(emailRaw: string, purpose: EmailOtpPurpose = "signup"): Promise<{ sent: true }> {
   const email = normalizeEmail(emailRaw);
   const admin = supabaseAdmin();
   const windowStart = new Date(Date.now() - SEND_WINDOW_MINUTES * 60 * 1000).toISOString();
@@ -114,7 +123,7 @@ export async function sendEmailOtp(emailRaw: string): Promise<{ sent: true }> {
   const code_hash = hashCode(email, code);
   const expires_at = new Date(Date.now() + CODE_TTL_SECONDS * 1000).toISOString();
 
-  const ok = await sendViaResend(email, code);
+  const ok = await sendViaResend(email, code, purpose);
   if (!ok) {
     if (process.env.NODE_ENV === "development") {
       console.log(`[email-otp] DEV fallback — code for ${email}: ${code}`);

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { passwordLogin } from "@/lib/auth";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -10,9 +11,18 @@ import { Icon } from "@/components/ui/Icon";
 export default function LoginPage() {
   const router = useRouter();
   const t = useTranslations("auth");
-  const next = useSearchParams().get("next") ?? "/candidate";
+  // Don't default to a dashboard here — the role isn't known yet. When there's
+  // no explicit `next` (e.g. a plain sign-in, not a bounce from a protected
+  // page), /callback resolves the destination from the user's role. Hardcoding
+  // "/candidate" was sending employers/partners to the candidate dashboard.
+  const params = useSearchParams();
+  const next = params.get("next");
+  // Set by the forgot-password flow after a successful reset.
+  const justReset = params.get("reset") === "1";
+  const callbackUrl = next ? `/callback?next=${encodeURIComponent(next)}` : "/callback";
   const [mode, setMode] = useState<"email" | "otp">("email");
-  const [email, setEmail] = useState("");
+  // `identifier` accepts either an email or a mobile number — resolved server-side.
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [mobile, setMobile] = useState("");
@@ -23,10 +33,16 @@ export default function LoginPage() {
 
   async function loginEmail(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error) setErr(error.message);
-    else router.push(`/callback?next=${encodeURIComponent(next)}`);
+    try {
+      await passwordLogin(identifier, password);
+      router.push(callbackUrl);
+    } catch (e: any) {
+      setErr(e?.message === "invalid_credentials"
+        ? "Incorrect email/phone or password."
+        : (e?.message ?? "Sign in failed"));
+    } finally {
+      setLoading(false);
+    }
   }
   async function sendOtp() {
     setErr(""); setLoading(true);
@@ -38,10 +54,10 @@ export default function LoginPage() {
     setErr(""); setLoading(true);
     const { error } = await supabase.auth.verifyOtp({ phone: mobile, token: otp, type: "sms" });
     setLoading(false);
-    if (error) setErr(error.message); else router.push(`/callback?next=${encodeURIComponent(next)}`);
+    if (error) setErr(error.message); else router.push(callbackUrl);
   }
   async function google() {
-    const redirectTo = `${window.location.origin}/callback?next=${encodeURIComponent(next)}`;
+    const redirectTo = `${window.location.origin}${callbackUrl}`;
     await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
   }
 
@@ -52,19 +68,25 @@ export default function LoginPage() {
         <p className="mt-1 text-sm text-ink-500">{t("noAccount")} <Link className="link font-semibold" href="/register">{t("registerTitle")}</Link></p>
       </div>
 
+      {justReset && (
+        <div className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700">
+          Your password has been reset. Please sign in with your new password.
+        </div>
+      )}
+
       <div className="card">
         <div className="grid grid-cols-2 rounded-xl bg-ink-100 p-1">
-          <button onClick={() => setMode("email")} className={`rounded-lg py-2 text-sm font-semibold transition ${mode === "email" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}>{t("email")}</button>
+          <button onClick={() => setMode("email")} className={`rounded-lg py-2 text-sm font-semibold transition ${mode === "email" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}>{t("password")}</button>
           <button onClick={() => setMode("otp")} className={`rounded-lg py-2 text-sm font-semibold transition ${mode === "otp" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}>{t("otp")}</button>
         </div>
 
         {mode === "email" ? (
           <form onSubmit={loginEmail} className="mt-5 space-y-4">
             <div className="field">
-              <label className="label">{t("email")}</label>
+              <label className="label">Email or phone number</label>
               <div className="relative">
                 <Icon.Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={16} />
-                <input autoComplete="email" className="input pl-10" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+                <input autoComplete="username" className="input pl-10" placeholder="you@email.com or +91 9xxxxxxxxx" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
               </div>
             </div>
             <div className="field">

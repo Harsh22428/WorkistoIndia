@@ -28,7 +28,9 @@ function statusTone(s?: string) {
 }
 
 export default function EmpJobs() {
-  const justPosted = useSearchParams().get("posted") === "1";
+  const params = useSearchParams();
+  const justPosted = params.get("posted") === "1";
+  const justUpdated = params.get("updated") === "1";
   const { data, isLoading, refetch } = useQuery({ queryKey: ["emp-jobs"], queryFn: () => api("/api/employer/jobs") });
   // Featured-job plan (homepage) for the "Feature" action — amount comes from the plan, never the client.
   const plansQ = useQuery({ queryKey: ["emp-plans-featured"], queryFn: () => api("/api/plans?plan_type=employer") });
@@ -54,6 +56,15 @@ export default function EmpJobs() {
           <div>
             <div className="font-semibold text-ink-900">Job submitted for review</div>
             <div className="text-sm text-ink-600">It goes live once our team approves it — usually within an hour. You&apos;ll start receiving applicants right after.</div>
+          </div>
+        </div>
+      )}
+      {justUpdated && (
+        <div className="flex items-start gap-3 rounded-2xl border border-success-200 bg-success-50 p-4">
+          <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success-100 text-success-700"><Icon.Check size={16} /></span>
+          <div>
+            <div className="font-semibold text-ink-900">Job updated</div>
+            <div className="text-sm text-ink-600">Your changes are live — no re-approval needed.</div>
           </div>
         </div>
       )}
@@ -90,6 +101,9 @@ export default function EmpJobs() {
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button href={`/employer/applications?job_id=${j.id}`} size="sm" variant="outline">View applicants</Button>
+                {j.status !== "closed" && j.status !== "rejected" && (
+                  <Button href={`/employer/jobs/${j.id}/edit`} size="sm" variant="outline" leftIcon={<Icon.Edit size={14} />}>Edit</Button>
+                )}
                 {j.status !== "closed" && (
                   <Button
                     size="sm"
