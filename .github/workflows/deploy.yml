@@ -1,0 +1,89 @@
+name: Deploy to DigitalOcean
+
+# Auto-deploys production when code lands on `main`.
+# Flow: verify (typecheck + tests) -> build both Docker images -> push to DOCR
+# -> trigger an App Platform deployment (which runs the PRE_DEPLOY db-migrate
+# job, then rolls out web + api). Can also be run manually from the Actions tab.
+#
+# Required GitHub repo secrets (Settings -> Secrets and variables -> Actions):
+#   DIGITALOCEAN_ACCESS_TOKEN      doctl auth + DOCR login
+#   NEXT_PUBLIC_SUPABASE_URL       baked into the web image at build time
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY  baked into the web image at build time
+#   NEXT_PUBLIC_RAZORPAY_KEY_ID    baked into the web image (use the LIVE key id)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never let two prod deploys run at once; queue them instead of cancelling so an
+# in-flight migration/rollout finishes cleanly.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: registry.digitalocean.com/workistoindia
+  APP_ID: 2e38273e-8931-4191-8bd0-4cf6fd4a5d53
+
+jobs:
+  verify:
+    name: Verify (typecheck + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # Shared must be compiled before the apps can typecheck against its types.
+      - run: npm run build:shared
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    name: Build, push & deploy
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install doctl
+        uses: digitalocean/action-doctl@v2
+        with:
+          token: ${{ secrets.DIGITALOCEAN_ACCESS_TOKEN }}
+
+      - name: Log Docker in to DOCR
+        run: doctl registry login --expiry-seconds 1800
+
+      - name: Build API image
+        run: docker build -f apps/api/Dockerfile -t "$REGISTRY/workisto-api:latest" .
+
+      - name: Build web image
+        # NEXT_PUBLIC_* are inlined at BUILD time, so they must be real values here.
+        run: |
+          docker build -f apps/web/Dockerfile -t "$REGISTRY/workisto-web:latest" \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL="${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}" \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" \
+            --build-arg NEXT_PUBLIC_RAZORPAY_KEY_ID="${{ secrets.NEXT_PUBLIC_RAZORPAY_KEY_ID }}" \
+            .
+
+      - name: Push images to DOCR
+        run: |
+          docker push "$REGISTRY/workisto-api:latest"
+          docker push "$REGISTRY/workisto-web:latest"
+
+      # Force a single deterministic deployment and block until it is ACTIVE, so
+      # this job fails loudly if the rollout or the PRE_DEPLOY migration fails.
+      - name: Trigger deployment and wait for it to go live
+        run: doctl apps create-deployment "$APP_ID" --wait
+
+      - name: Post-deploy health check
+        run: |
+          BASE="https://workistoindia-pbxvp.ondigitalocean.app"
+          for path in "/" "/api/jobs?limit=1"; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ] || { echo "Health check failed for $path"; exit 1; }
+          done
