@@ -20,10 +20,21 @@ export default function ResumePage() {
   const [tpl, setTpl] = useState<"simple" | "modern" | "corporate">("simple");
   const fileRef = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const MAX_SIZE = 10 * 1024 * 1024; // keep in sync with API multer limit
   const upload = useMutation({
     mutationFn: async (file: File) => { const fd = new FormData(); fd.append("file", file); return apiForm("/api/candidate/resume-upload", fd); },
     onSuccess: () => refetch(),
   });
+  // Only PDFs are accepted (the ATS analyzer is PDF-based) and must be <= 10 MB.
+  const pickFile = (file?: File | null) => {
+    if (!file) return;
+    setFileError(null);
+    const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) { setFileError("Please upload a PDF file."); return; }
+    if (file.size > MAX_SIZE) { setFileError("Resume must be 10 MB or smaller."); return; }
+    upload.mutate(file);
+  };
   const generate = useMutation({ mutationFn: () => api("/api/candidate/generate-resume", { method: "POST", body: JSON.stringify({ template: tpl }) }), onSuccess: () => refetch() });
 
   return (
@@ -45,15 +56,16 @@ export default function ResumePage() {
             <div
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
               onDragLeave={() => setDrag(false)}
-              onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) upload.mutate(f); }}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); pickFile(e.dataTransfer.files?.[0]); }}
               className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-8 text-center transition ${drag ? "border-brand bg-brand-50" : "border-ink-200 bg-ink-50"}`}
             >
               <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white text-brand-700 shadow-soft"><Icon.Upload /></div>
               <div className="font-semibold text-ink-900">Drag & drop your resume</div>
-              <div className="text-sm text-ink-500">PDF, DOC or DOCX up to 5 MB</div>
-              <input ref={fileRef} type="file" accept=".pdf,.doc,.docx" hidden onChange={(e) => e.target.files?.[0] && upload.mutate(e.target.files[0])} />
+              <div className="text-sm text-ink-500">PDF up to 10 MB</div>
+              <input ref={fileRef} type="file" accept=".pdf,application/pdf" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
               <Button type="button" onClick={() => fileRef.current?.click()} loading={upload.isPending} className="mt-2">Browse files</Button>
             </div>
+            {fileError && <p className="mt-3 text-sm text-danger-600">{fileError}</p>}
             {upload.isError && <p className="mt-3 text-sm text-danger-600">Upload failed. Try again.</p>}
             {upload.isSuccess && <p className="mt-3 text-sm text-success-700">Resume uploaded.</p>}
           </div>

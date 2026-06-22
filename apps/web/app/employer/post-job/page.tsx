@@ -25,12 +25,28 @@ export default function PostJob() {
 
   const [f, setF] = useState<any>({
     job_title: "", job_description: "", salary_min: 0, salary_max: 0,
-    experience_required: 0, skills_required: "", location: "", job_type: "full_time",
+    experience_required: 0, skills_required: [] as string[], location: "", job_type: "full_time",
     sector_id: null, category_id: null,
     walkin_start_date: "", walkin_end_date: "", walkin_start_time: "",
     walkin_end_time: "", walkin_venue: "", walkin_contact_name: "", walkin_contact_phone: "",
   });
   const [err, setErr] = useState("");
+  const [skillInput, setSkillInput] = useState("");
+
+  // Add one or more skills as chips. Splitting on commas keeps paste ("a, b, c")
+  // working and matches what employers expect from the old comma field.
+  function addSkill() {
+    const parts = skillInput.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) return;
+    setF((prev: any) => {
+      const existing: string[] = Array.isArray(prev.skills_required) ? prev.skills_required : [];
+      return { ...prev, skills_required: Array.from(new Set([...existing, ...parts])) };
+    });
+    setSkillInput("");
+  }
+  function removeSkill(s: string) {
+    setF((prev: any) => ({ ...prev, skills_required: (prev.skills_required as string[]).filter((x) => x !== s) }));
+  }
 
   // Sector / category / role state
   const [selectedSectorSlug, setSelectedSectorSlug] = useState("");
@@ -89,7 +105,9 @@ export default function PostJob() {
         salary_min: Number(f.salary_min),
         salary_max: Number(f.salary_max),
         experience_required: Number(f.experience_required),
-        skills_required: f.skills_required.split(",").map((s: string) => s.trim()).filter(Boolean),
+        skills_required: Array.isArray(f.skills_required)
+          ? f.skills_required
+          : String(f.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean),
       }),
     }),
     onSuccess: () => router.push("/employer/jobs?posted=1"),
@@ -105,7 +123,14 @@ export default function PostJob() {
             ? "Uses 1 job post from your plan. Goes live after admin approval — usually within an hour."
             : "Costs 9 credits. Goes live after admin approval — usually within an hour."}
         />
-        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); post.mutate(); }}>
+        <form className="space-y-5" onSubmit={(e) => {
+          e.preventDefault();
+          if (!Array.isArray(f.skills_required) || f.skills_required.length === 0) {
+            setErr("Add at least one required skill.");
+            return;
+          }
+          setErr(""); post.mutate();
+        }}>
 
           {/* Sector → Category picker */}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -204,8 +229,26 @@ export default function PostJob() {
 
           <div className="field">
             <label className="label">Skills required <span className="text-danger-600">*</span></label>
-            <input className="input" placeholder="comma-separated, e.g. Sales, Negotiation, MS Excel" required value={f.skills_required} onChange={(e) => setF({ ...f, skills_required: e.target.value })} />
-            <p className="help">3–8 skills works best for AI matching.</p>
+            <div className="flex gap-2">
+              <input
+                className="input flex-1"
+                placeholder="e.g. Sales, Negotiation, MS Excel"
+                value={skillInput}
+                onChange={(e) => setSkillInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSkill(); } }}
+              />
+              <Button type="button" onClick={addSkill} leftIcon={<Icon.Plus size={14} />}>Add</Button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(Array.isArray(f.skills_required) ? f.skills_required : []).map((s: string) => (
+                <span key={s} className="chip">
+                  {s}
+                  <button type="button" onClick={() => removeSkill(s)} className="ml-1 text-ink-400 hover:text-danger-600" aria-label={`Remove ${s}`}><Icon.X size={12} /></button>
+                </span>
+              ))}
+              {(!f.skills_required || f.skills_required.length === 0) && <p className="text-sm text-ink-500">No skills yet — add a few above.</p>}
+            </div>
+            <p className="help">Press Enter or click Add. 3–8 skills works best for AI matching.</p>
           </div>
 
           <div className="field">

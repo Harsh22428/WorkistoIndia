@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { supabase } from "@/lib/supabase";
+import { api } from "@/lib/api";
+import { dashboardForRole, roleMatchesShell } from "@/lib/roleRoutes";
 import { Icon } from "./ui/Icon";
 import { Drawer } from "./ui/Drawer";
 import { Logo } from "./ui/Logo";
@@ -59,6 +61,25 @@ export function DashShell({
     });
     return () => { alive = false; };
   }, []);
+
+  // Role guard: middleware only checks that you're signed in, not *which*
+  // dashboard you belong to. Confirm the role via /me and bounce anyone who
+  // landed on the wrong shell (e.g. an employer who hit the candidate default).
+  // Runs in the background — we don't block the dashboard render on it.
+  React.useEffect(() => {
+    if (!role) return;
+    let alive = true;
+    api<{ user?: { role?: string } }>("/api/auth/me")
+      .then((res) => {
+        if (!alive) return;
+        const dbRole = res?.user?.role;
+        if (dbRole && !roleMatchesShell(dbRole, role)) {
+          router.replace(dashboardForRole(dbRole));
+        }
+      })
+      .catch(() => { /* token/profile issues are handled by middleware + api() */ });
+    return () => { alive = false; };
+  }, [role, router]);
 
   async function logout() {
     await supabase.auth.signOut();

@@ -1,6 +1,7 @@
 // Screen 7 — Profile Edit
 "use client";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -10,6 +11,7 @@ import { Badge } from "@/components/ui/Badge";
 import { BasicProfileForm } from "@/components/BasicProfileForm";
 
 export default function ProfileEdit() {
+  const router = useRouter();
   const { data, refetch } = useQuery({ queryKey: ["candidate-profile"], queryFn: () => api("/api/candidate/profile") });
   const [form, setForm] = useState<any>({ skills: [], experience_years: 0, education: "", current_location: "", preferred_location: "", expected_salary: 0 });
   const [skillInput, setSkillInput] = useState("");
@@ -22,7 +24,11 @@ export default function ProfileEdit() {
       expected_salary: Number(form.expected_salary),
       skills: Array.isArray(form.skills) ? form.skills : String(form.skills).split(",").map((s: string) => s.trim()).filter(Boolean),
     })}),
-    onSuccess: () => refetch(),
+    onSuccess: async () => {
+      await refetch();
+      // Profile saved — take the candidate straight to their job matches.
+      router.push("/candidate/recommended");
+    },
   });
 
   const score = data?.profile?.profile_score ?? 0;

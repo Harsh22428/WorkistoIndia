@@ -102,17 +102,43 @@ r.post("/create-order", async (req, res, next) => {
     const amount = Number(planRow.price);
     if (!(amount > 0)) throw new HttpError(400, "invalid_amount");
 
-    const order = await rzp().orders.create({
-      amount: Math.round(amount * 100), currency: "INR", receipt: `pay_${Date.now()}`,
-    });
+    // Razorpay requires a minimum of 100 paise.
+    const amountPaise = Math.round(amount * 100);
+    if (amountPaise < 100) throw new HttpError(400, "amount_below_minimum");
 
-    const { data: pay } = await admin.from("payments").insert({
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
+      throw new HttpError(500, "razorpay_not_configured");
+    }
+
+    // Surface Razorpay-side failures with a clear cause instead of an opaque
+    // "internal_error". The most common one is auth failure when the server is
+    // running with stale/placeholder keys (restart needed after an .env change).
+    let order: any;
+    try {
+      order = await rzp().orders.create({
+        amount: amountPaise, currency: "INR", receipt: `pay_${Date.now()}`,
+      });
+    } catch (e: any) {
+      const desc = e?.error?.description ?? e?.message ?? "razorpay_order_failed";
+      // Auth failures usually mean stale/placeholder keys on a server that
+      // wasn't restarted after an .env change. Everything else is a 502 (the
+      // upstream gateway, not us, failed).
+      if (desc === "Authentication failed") {
+        throw new HttpError(401, "razorpay_auth_failed", { detail: desc });
+      }
+      throw new HttpError(502, "razorpay_order_failed", { detail: desc });
+    }
+
+    const { data: pay, error: insertError } = await admin.from("payments").insert({
       user_id: req.user!.id, amount, currency: "INR",
       payment_type: input.payment_type, payment_status: "pending",
       payment_gateway_id: order.id, plan_id: planRow?.id ?? null, meta: input.meta ?? null,
     }).select().single();
+    if (insertError || !pay) {
+      throw new HttpError(500, "payment_record_failed", { detail: insertError?.message });
+    }
 
-    res.json({ order, payment_id: pay!.id, key_id: process.env.RAZORPAY_KEY_ID });
+    res.json({ order, payment_id: pay.id, key_id: process.env.RAZORPAY_KEY_ID });
   } catch (e) { next(e); }
 });
 

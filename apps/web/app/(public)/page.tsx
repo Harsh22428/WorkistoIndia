@@ -141,6 +141,22 @@ export default function HomePage() {
         </Container>
       </section>
 
+      {/* CANDIDATE SAFETY TRUST BAR */}
+      <section className="border-b border-ink-100 bg-success-50/60">
+        <Container>
+          <div className="flex flex-col items-center gap-3 py-3 text-sm md:flex-row md:justify-center md:gap-6">
+            <span className="inline-flex items-center gap-2 font-semibold text-ink-800">
+              <Icon.ShieldCheck size={16} className="text-success-600" /> Candidate Safety First
+            </span>
+            <span className="inline-flex items-center gap-2 text-ink-600"><Icon.Check size={14} className="text-success-600" /> No registration fee for jobs</span>
+            <span className="inline-flex items-center gap-2 text-ink-600"><Icon.Check size={14} className="text-success-600" /> Verified employers only</span>
+            <Link href="/safety" className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:text-brand-800">
+              Report suspicious jobs <Icon.ArrowRight size={14} />
+            </Link>
+          </div>
+        </Container>
+      </section>
+
       {/* TRUST STATS — CountUp */}
       <section className="border-y border-ink-100 bg-white">
         <Container>

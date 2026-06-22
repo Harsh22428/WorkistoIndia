@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { passwordLogin } from "@/lib/auth";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
@@ -10,7 +11,8 @@ import { Badge } from "@/components/ui/Badge";
 export default function ArcLogin() {
   const router = useRouter();
   const [mode, setMode] = useState<"email" | "otp">("email");
-  const [email, setEmail] = useState("");
+  // `identifier` accepts either an email or a mobile number — resolved server-side.
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [mobile, setMobile] = useState("");
@@ -21,10 +23,16 @@ export default function ArcLogin() {
 
   async function loginEmail(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    setLoading(false);
-    if (error) setErr(error.message);
-    else router.push("/callback?next=/partner");
+    try {
+      await passwordLogin(identifier, password);
+      router.push("/callback?next=/partner");
+    } catch (e: any) {
+      setErr(e?.message === "invalid_credentials"
+        ? "Incorrect email/phone or password."
+        : (e?.message ?? "Sign in failed"));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function sendOtp() {
@@ -59,7 +67,7 @@ export default function ArcLogin() {
             onClick={() => setMode("email")}
             className={`rounded-lg py-2 text-sm font-semibold transition ${mode === "email" ? "bg-white text-ink-900 shadow-sm" : "text-ink-500"}`}
           >
-            Email
+            Password
           </button>
           <button
             onClick={() => setMode("otp")}
@@ -72,15 +80,15 @@ export default function ArcLogin() {
         {mode === "email" ? (
           <form onSubmit={loginEmail} className="mt-5 space-y-4">
             <div className="field">
-              <label className="label">Email</label>
+              <label className="label">Email or phone number</label>
               <div className="relative">
                 <Icon.Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={16} />
                 <input
-                  autoComplete="email"
+                  autoComplete="username"
                   className="input pl-10"
-                  placeholder="you@email.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@email.com or +91 9xxxxxxxxx"
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
                   required
                 />
               </div>

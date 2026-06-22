@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { supabaseAdmin } from "../lib/supabase";
-import { RegisterSchema, LoginSchema, SendOtpSchema, VerifyOtpSchema, SendEmailOtpSchema, VerifyEmailOtpSchema, SIGNUP_ROLES } from "@workisto/shared";
+import { RegisterSchema, LoginIdentifierSchema, SendOtpSchema, VerifyOtpSchema, SendEmailOtpSchema, VerifyEmailOtpSchema, ResetPasswordSchema, SIGNUP_ROLES, normalizeIndianMobile } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
 import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
@@ -118,15 +118,60 @@ r.post("/register", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Resolve a login identifier (email or mobile) to the account's email.
+// Mobile is matched on its trailing 10 digits so the stored format ("+9198…",
+// "9198…", "098…", spaced) doesn't matter. Returns null when no match — callers
+// must surface a generic "invalid credentials" so phone numbers can't be
+// enumerated. Uses the service-role admin client (RLS-bypassing) deliberately,
+// gated behind the password check that follows.
+async function resolveLoginEmail(
+  admin: ReturnType<typeof supabaseAdmin>,
+  identifier: string,
+): Promise<string | null> {
+  const id = identifier.trim();
+  if (id.includes("@")) return id.toLowerCase();
+
+  // Preferred path: a valid Indian mobile normalizes to E.164 and matches the
+  // stored value exactly (registrations are normalized + a backfill migration
+  // brought legacy rows into E.164).
+  const e164 = normalizeIndianMobile(id);
+  if (e164) {
+    const { data } = await admin.from("users").select("email").eq("mobile", e164).limit(2);
+    if (data && data.length === 1) return data[0].email ?? null;
+    if (data && data.length > 1) return null; // ambiguous → refuse
+  }
+
+  // Fallback for any not-yet-normalized rows: match on the trailing 10 digits.
+  const digits = id.replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  const last10 = digits.slice(-10);
+  const { data } = await admin
+    .from("users")
+    .select("email, mobile")
+    .ilike("mobile", `%${last10}`)
+    .limit(2);
+  if (!data || data.length === 0) return null;
+  // Guard against an ambiguous suffix match (two numbers sharing the last 10
+  // digits) — treat as not found rather than logging into the wrong account.
+  if (data.length > 1) return null;
+  return data[0].email ?? null;
+}
+
 r.post("/login", async (req, res, next) => {
   try {
-    const { email, password } = LoginSchema.parse(req.body);
+    const { identifier, password } = LoginIdentifierSchema.parse(req.body);
     const admin = supabaseAdmin();
+
+    const email = await resolveLoginEmail(admin, identifier);
+    // Same error whether the identifier is unknown or the password is wrong —
+    // don't reveal which mobile/email numbers exist.
+    if (!email) throw new HttpError(401, "invalid_credentials");
+
     // Use anon client to sign in (password grant via supabase-js)
     const { createClient } = await import("@supabase/supabase-js");
     const anon = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!);
     const { data, error } = await anon.auth.signInWithPassword({ email, password });
-    if (error) throw new HttpError(401, error.message);
+    if (error) throw new HttpError(401, "invalid_credentials");
 
     await admin.from("users").update({ last_login_at: new Date().toISOString() }).eq("auth_id", data.user.id);
     res.json({ session: data.session, user: data.user });
@@ -156,8 +201,8 @@ r.post("/verify-otp", async (req, res, next) => {
 // launch phase. Same rate limits (3 sends / 15 min) and 5 verify attempts.
 r.post("/send-email-otp", async (req, res, next) => {
   try {
-    const { email } = SendEmailOtpSchema.parse(req.body);
-    const result = await sendEmailOtpService(email);
+    const { email, purpose } = SendEmailOtpSchema.parse(req.body);
+    const result = await sendEmailOtpService(email, purpose);
     res.json(result);
   } catch (e) { next(e); }
 });
@@ -167,6 +212,34 @@ r.post("/verify-email-otp", async (req, res, next) => {
     const { email, otp } = VerifyEmailOtpSchema.parse(req.body);
     const result = await verifyEmailOtpService(email, otp);
     res.json(result);
+  } catch (e) { next(e); }
+});
+
+// Forgot password: the client first requests an OTP via /send-email-otp
+// (purpose: "reset"), then submits the code + new password here. We re-verify
+// the OTP (rate limits, attempt locking, dev bypass all reused) as proof of
+// email ownership, then set the new password on the Supabase Auth user.
+r.post("/reset-password", async (req, res, next) => {
+  try {
+    const { email, otp, password } = ResetPasswordSchema.parse(req.body);
+    const normEmail = email.trim().toLowerCase();
+    // Throws on a missing/expired/wrong code — consumes the code on success.
+    await verifyEmailOtpService(normEmail, otp);
+
+    const admin = supabaseAdmin();
+    // Look up the auth user behind this email. Generic error when absent so the
+    // reset form can't be used to enumerate which emails have accounts.
+    const { data: userRow } = await admin
+      .from("users")
+      .select("auth_id")
+      .eq("email", normEmail)
+      .maybeSingle();
+    if (!userRow?.auth_id) throw new HttpError(400, "reset_failed");
+
+    const { error: updErr } = await admin.auth.admin.updateUserById(userRow.auth_id, { password });
+    if (updErr) throw new HttpError(400, updErr.message);
+
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

@@ -11,7 +11,7 @@ import { PriceCard } from "@/components/ui/PriceCard";
 import { Icon } from "@/components/ui/Icon";
 
 type Plan = {
-  id: number; plan_name: string; price: number; tier?: string;
+  id: number; plan_name: string; price: number; list_price?: number | null; tier?: string;
   is_contact_sales?: boolean; payment_type?: string; features?: string[];
   feature_flags?: Record<string, unknown>;
 };
@@ -83,6 +83,7 @@ export default function Booster() {
                 key={p.id}
                 name={p.plan_name}
                 price={Number(p.price)}
+                listPrice={p.list_price ? Number(p.list_price) : null}
                 contactSales={!!p.is_contact_sales}
                 features={p.features ?? []}
                 highlighted={p.tier === "pro"}

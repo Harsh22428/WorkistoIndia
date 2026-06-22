@@ -4,6 +4,8 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
+import { dashboardForRole } from "@/lib/roleRoutes";
+import { isValidIndianMobile } from "@workisto/shared";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
@@ -16,13 +18,6 @@ const ROLE_OPTIONS = [
 // email. Set NEXT_PUBLIC_REQUIRE_MOBILE_OTP=true (and REQUIRE_MOBILE_OTP=true on
 // the API) to re-enable mobile OTP as a second step once WhatsApp/SMS is live.
 const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
-
-function nextPathForRole(role: string) {
-  if (role === "employer") return "/employer";
-  if (role === "candidate") return "/candidate";
-  if (role === "registration_partner" || role === "bd_partner") return "/partner";
-  return `/${role}`;
-}
 
 // Map the API's raw error codes (see apps/api middleware/error.ts + services/otp.ts
 // + services/emailOtp.ts) to messages a user can act on.
@@ -92,6 +87,12 @@ export default function Register() {
   async function sendEmailStep(e: React.FormEvent) {
     e.preventDefault();
     if (!agreed) { setErr("Please accept the Terms & Privacy Policy to continue."); return; }
+    // Validate the mobile up front — it's collected here but only verified by the
+    // server at the final /register call, so catch a bad number before the OTP step.
+    if (!isValidIndianMobile(form.mobile)) {
+      setErr("Enter a valid 10-digit Indian mobile number (e.g. 9876543210).");
+      return;
+    }
     setErr(""); setLoading(true);
     try {
       await api("/api/auth/send-email-otp", {
@@ -178,13 +179,13 @@ export default function Register() {
       method: "POST",
       body: JSON.stringify({ ...form, email_token, ...(signup_token ? { signup_token } : {}) }),
     });
-    router.push(`/login?next=${nextPathForRole(form.role)}`);
+    router.push(`/login?next=${dashboardForRole(form.role)}`);
   }
 
   async function google() {
     // Persist intended role so /sync picks it up after the OAuth round-trip.
     if (typeof window !== "undefined") sessionStorage.setItem("pending_role", form.role);
-    const next = nextPathForRole(form.role);
+    const next = dashboardForRole(form.role);
     const redirectTo = `${window.location.origin}/callback?next=${encodeURIComponent(next)}`;
     await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -382,6 +383,11 @@ export default function Register() {
           </label>
 
           {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+
+          <p className="rounded-xl bg-success-50 p-3 text-center text-xs text-ink-600">
+            🛡️ Workistoindia never guarantees jobs and never asks candidates to pay for jobs.{" "}
+            <Link href="/safety" className="link font-semibold">Learn more</Link>
+          </p>
 
           <Button type="submit" className="w-full" loading={loading} disabled={!agreed} rightIcon={<Icon.ArrowRight size={16} />}>
             Get email verification code

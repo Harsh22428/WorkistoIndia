@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeIndianMobile } from "./phone";
 import {
   ROLES,
   SIGNUP_ROLES,
@@ -15,6 +16,24 @@ import {
 } from "./enums";
 
 // -------- Auth --------
+
+// Validates a 10-digit Indian mobile (entered with or without a +91/91/0 prefix
+// and any spaces/dashes) and NORMALIZES it to E.164 (+91XXXXXXXXXX). Use this
+// for every user-facing mobile input so storage and login lookups are exact.
+export const IndianMobileSchema = z
+  .string()
+  .trim()
+  .transform((v, ctx) => {
+    const normalized = normalizeIndianMobile(v);
+    if (!normalized) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter a valid 10-digit Indian mobile number",
+      });
+      return z.NEVER;
+    }
+    return normalized;
+  });
 
 // KYC details collected during ARC (Authorized Registration Center) registration.
 // Required when role === 'registration_partner'.
@@ -35,7 +54,7 @@ export type ArcKycInput = z.infer<typeof ArcKycSchema>;
 export const RegisterSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
-  mobile: z.string().min(7).max(15),
+  mobile: IndianMobileSchema,
   password: z.string().min(6).optional(),
   // SIGNUP_ROLES excludes "admin" — clients can never self-register as admin.
   role: z.enum(SIGNUP_ROLES).default("candidate"),
@@ -59,6 +78,15 @@ export const LoginSchema = z.object({
 });
 export type LoginInput = z.infer<typeof LoginSchema>;
 
+// Password login by EITHER email or mobile number. `identifier` is resolved to
+// an email server-side (mobile → users.email) before signing in. Candidates,
+// employers, and ARC partners all use this single endpoint.
+export const LoginIdentifierSchema = z.object({
+  identifier: z.string().min(3).max(255),
+  password: z.string().min(6),
+});
+export type LoginIdentifierInput = z.infer<typeof LoginIdentifierSchema>;
+
 // Optional URL field: empty HTML inputs send "" which fails z.string().url().
 // Normalize ""/undefined to null so blank optional URLs are accepted (and stored
 // as NULL) instead of 400-ing the whole request.
@@ -68,13 +96,13 @@ const optionalUrl = z.preprocess(
 );
 
 export const SendOtpSchema = z.object({
-  mobile: z.string().min(7).max(15),
+  mobile: IndianMobileSchema,
   // User-selected delivery channel. "whatsapp" is the default; "voice" is the
   // fallback shown behind the "Don't have WhatsApp?" link on /register.
   channel: z.enum(["whatsapp", "voice"]).optional(),
 });
 export const VerifyOtpSchema = z.object({
-  mobile: z.string().min(7).max(15),
+  mobile: IndianMobileSchema,
   otp: z.string().length(6),
 });
 
@@ -82,10 +110,21 @@ export const VerifyOtpSchema = z.object({
 // launch phase. Mirrors the mobile OTP schemas.
 export const SendEmailOtpSchema = z.object({
   email: z.string().email(),
+  // "signup" (default) gates registration; "reset" drives forgot-password.
+  // Only changes the email copy — the code mechanics are identical.
+  purpose: z.enum(["signup", "reset"]).optional(),
 });
 export const VerifyEmailOtpSchema = z.object({
   email: z.string().email(),
   otp: z.string().length(6),
+});
+
+// Forgot/reset password — the user proves ownership of the email with a fresh
+// email OTP (same Resend flow as signup) and sets a new password in one call.
+export const ResetPasswordSchema = z.object({
+  email: z.string().email(),
+  otp: z.string().length(6),
+  password: z.string().min(6),
 });
 
 // -------- Candidate --------
@@ -200,7 +239,7 @@ export const AssistedHiringLeadSchema = z.object({
   side: z.enum(["employer", "candidate"]),
   name: z.string().min(2),
   company: z.string().optional(),
-  mobile: z.string().min(7).max(15),
+  mobile: IndianMobileSchema,
   email: z.string().email().optional(),
   message: z.string().max(2000).optional(),
 });
@@ -233,7 +272,7 @@ export const FeatureJobSchema = z.object({
 // -------- Partner --------
 export const PartnerRegisterCandidateSchema = z.object({
   name: z.string(),
-  mobile: z.string(),
+  mobile: IndianMobileSchema,
   email: z.string().email(),
   skills: z.array(z.string()).default([]),
   location: z.string().optional(),
@@ -242,7 +281,7 @@ export const PartnerRegisterCandidateSchema = z.object({
 export const PartnerEmployerLeadSchema = z.object({
   company_name: z.string(),
   hr_name: z.string(),
-  mobile: z.string(),
+  mobile: IndianMobileSchema,
   industry: z.string().optional(),
   location: z.string().optional(),
 });

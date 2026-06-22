@@ -104,4 +104,7 @@ export const Icon = {
   Calendar: ({ size, ...p }: Props) => (
     <svg {...base(size, p)}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/></svg>
   ),
+  Edit: ({ size, ...p }: Props) => (
+    <svg {...base(size, p)}><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+  ),
 };

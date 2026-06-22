@@ -180,6 +180,7 @@ export function SiteFooter() {
               <li><Link className="hover:text-ink-900" href="/jobs">{t("footer.findJobs")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/services">{t("footer.careerServices")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/register">{t("footer.createProfile")}</Link></li>
+              <li><Link className="font-medium text-brand-700 hover:text-brand-800" href="/safety">Candidate Safety</Link></li>
             </ul>
           </div>
           <div className="md:col-span-2">
@@ -194,6 +195,8 @@ export function SiteFooter() {
             <ul className="mt-3 space-y-2 text-sm text-ink-600">
               <li><Link className="hover:text-ink-900" href="/partner-program">{t("footer.partnerProgram")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/contact">{t("footer.contact")}</Link></li>
+              <li><Link className="hover:text-ink-900" href="/terms">Terms &amp; Conditions</Link></li>
+              <li><Link className="hover:text-ink-900" href="/refund">Refund Policy</Link></li>
             </ul>
           </div>
           <div className="md:col-span-2">
