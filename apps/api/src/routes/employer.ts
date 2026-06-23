@@ -11,12 +11,19 @@ import { recommendedCandidatesForJob } from "../services/matching";
 import { geocodeLocation } from "../services/geocode";
 import { notifyApplicationStatus } from "../services/notifications";
 import {
-  chargeEmployer, refundEmployer, resolveEmployerPlan, planHasFeature, maskContact,
+  chargeEmployer, refundEmployer, resolveEmployerPlan, planHasFeature, maskContact, isPlanExpired,
 } from "../services/entitlements";
+import { grantEmployerPlan } from "../services/paymentActivation";
+import { REFERRAL_REDEEM_COST, referralCodeFor } from "../services/referral";
 import { resolveResumeUrl } from "../lib/storage";
 
 const r = Router();
 r.use(authJwt, requireRole("employer"));
+
+// Max free (non-highlighted) candidates surfaced in a single search response.
+// Paid/highlighted candidates are always shown above and in full; free ones are
+// visible but throttled below this cap. Tune for the funnel.
+const FREE_VISIBILITY_CAP = 10;
 
 async function myEmployer(userId: number) {
   const { data, error } = await supabaseAdmin().from("employers").select("*").eq("user_id", userId).single();
@@ -63,21 +70,114 @@ r.post("/post-job", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Pricing v2 — current plan + remaining entitlements for dashboard display.
+// Pricing v3 — current plan + remaining entitlements for dashboard display.
 r.get("/entitlements", async (req, res, next) => {
   try {
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
     const plan = await resolveEmployerPlan(admin, emp);
+    const expired = isPlanExpired(emp);
+    // Unlimited-post tiers (Smart/Corporate) leave job_post_quota NULL.
+    const unlimitedPosts = !!plan && plan.job_post_quota == null && plan.tier !== "free";
     res.json({
-      plan: plan ? { id: plan.id, name: (plan as any).plan_name, tier: plan.tier, is_credit_based: plan.is_credit_based } : null,
-      credits: emp.credits ?? 0,
-      job_posts_remaining: emp.job_posts_remaining ?? 0,
-      unlocks_remaining: emp.unlocks_remaining ?? 0,
-      cv_downloads_remaining: emp.cv_downloads_remaining ?? 0,
-      applications_cap: emp.applications_cap ?? null,
+      plan: plan ? { id: plan.id, name: (plan as any).plan_name, tier: plan.tier } : null,
+      plan_expiry: emp.current_plan_expiry ?? null,
+      plan_expired: expired,
+      active_job_limit: plan?.active_job_limit ?? 1,
+      unlimited_posts: unlimitedPosts,
+      job_posts_remaining: unlimitedPosts ? null : (emp.job_posts_remaining ?? 0),
+      // Combined candidate-database-download counter (number + CV together).
+      downloads_remaining: emp.unlocks_remaining ?? 0,
+      unlocks_remaining: emp.unlocks_remaining ?? 0, // back-compat alias
+      referral_credits: emp.referral_credits ?? 0,
       features: plan?.feature_flags ?? {},
     });
+  } catch (e) { next(e); }
+});
+
+// Pricing v3 — employer referral program. Returns the employer's share code,
+// referral-credit balance, redeem options, and how many referrals have paid out.
+r.get("/referral", async (req, res, next) => {
+  try {
+    const emp = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+    // Lazily backfill the share code for employers created before v3.
+    let code = emp.referral_code as string | null;
+    if (!code) {
+      code = referralCodeFor(emp.id);
+      await admin.from("employers").update({ referral_code: code }).eq("id", emp.id);
+    }
+    const { count: qualified } = await admin
+      .from("employer_referrals")
+      .select("id", { count: "exact", head: true })
+      .eq("referrer_employer_id", emp.id);
+    // Build redeem options against live plan rows (price/validity for display).
+    const tiers = Object.keys(REFERRAL_REDEEM_COST);
+    const { data: plans } = await admin
+      .from("plans")
+      .select("id, plan_name, tier, price, list_price, duration")
+      .eq("plan_type", "employer")
+      .in("tier", tiers)
+      .eq("active", true);
+    const options = (plans ?? []).map((p: any) => ({
+      plan_id: p.id, name: p.plan_name, tier: p.tier,
+      cost_credits: REFERRAL_REDEEM_COST[p.tier], duration: p.duration,
+    })).sort((a: any, b: any) => a.cost_credits - b.cost_credits);
+    res.json({
+      referral_code: code,
+      referral_credits: emp.referral_credits ?? 0,
+      successful_referrals: qualified ?? 0,
+      credits_per_referral: 10,
+      redeem_options: options,
+    });
+  } catch (e) { next(e); }
+});
+
+// Pricing v3 — activate a zero-price plan (the free Trial) without payment.
+// Guards: must be an employer plan with price 0 and not contact-sales, and not
+// already the employer's active (non-expired) plan (prevents re-arming the
+// trial endlessly).
+r.post("/activate-free-plan", async (req, res, next) => {
+  try {
+    const { plan_id } = z.object({ plan_id: z.number().int() }).parse(req.body);
+    const emp = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+    const { data: plan } = await admin
+      .from("plans").select("*").eq("id", plan_id).eq("plan_type", "employer").eq("active", true).maybeSingle();
+    if (!plan) throw new HttpError(404, "plan_not_found");
+    if (Number(plan.price ?? 0) !== 0 || plan.is_contact_sales) throw new HttpError(400, "not_a_free_plan");
+    const stillActive = emp.current_plan_id === plan.id && !isPlanExpired(emp);
+    if (stillActive) throw new HttpError(400, "plan_already_active");
+    await grantEmployerPlan(admin, plan, req.user!.id, { paid: false });
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// Pricing v3 — redeem accumulated referral credits for a whole plan. Spends in
+// fixed tier blocks (Standard 30 / Most Popular 60 / Smart 90 / Corporate 150);
+// leftover credits stay in the wallet.
+r.post("/redeem-referral", async (req, res, next) => {
+  try {
+    const { tier } = z.object({ tier: z.enum(["standard", "most_popular", "smart", "corporate"]) }).parse(req.body);
+    const emp = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+    const cost = REFERRAL_REDEEM_COST[tier];
+    const balance = Number(emp.referral_credits ?? 0);
+    if (balance < cost) throw new HttpError(402, "insufficient_referral_credits");
+
+    const { data: plan } = await admin
+      .from("plans").select("*").eq("plan_type", "employer").eq("tier", tier).eq("active", true).maybeSingle();
+    if (!plan) throw new HttpError(404, "plan_not_found");
+
+    // Deduct first, then grant. Grant is a redemption (paid:false) so it never
+    // re-triggers a referral award for this employer.
+    await admin.from("employers").update({ referral_credits: balance - cost }).eq("id", emp.id);
+    await admin.from("referral_redemptions").insert({
+      employer_id: emp.id, plan_id: plan.id, credits_spent: cost,
+    });
+    await grantEmployerPlan(admin, plan, req.user!.id, { paid: false });
+
+    res.json({ ok: true, redeemed: tier, credits_spent: cost, referral_credits: balance - cost });
   } catch (e) { next(e); }
 });
 
@@ -130,14 +230,15 @@ r.post("/download-cv", async (req, res, next) => {
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (!resume?.resume_file) throw new HttpError(404, "no_resume");
 
-    // Charge once per (employer, candidate); subsequent downloads are free.
+    // v3 combined-download model: unlocking the contact already consumed the
+    // candidate-database-download quota AND granted the CV. So the CV download
+    // itself is free here — we only record it (once) for audit.
     const { data: prior } = await admin
       .from("cv_downloads")
       .select("id").eq("employer_id", emp.id).eq("candidate_id", candidate_id).maybeSingle();
     if (!prior) {
-      const charge = await chargeEmployer(admin, emp.id, "cv_download", candidate_id);
       await admin.from("cv_downloads").insert({
-        employer_id: emp.id, candidate_id, cost_credits: charge.cost,
+        employer_id: emp.id, candidate_id, cost_credits: 0,
       });
     }
 
@@ -210,6 +311,8 @@ r.get("/applications/:job_id", async (req, res, next) => {
       .from("applications")
       .select("*, users!applications_candidate_id_fkey(id, name, email, mobile), candidate_profiles:users!applications_candidate_id_fkey(candidate_profiles(*))")
       .eq("job_id", req.params.job_id)
+      // Direct Shortlist Queue: premium applicants (priority=true) surface first.
+      .order("priority", { ascending: false })
       .order("applied_date", { ascending: false });
 
     // Contact details are PII. Reveal phone/email ONLY for candidates this
@@ -227,11 +330,25 @@ r.get("/applications/:job_id", async (req, res, next) => {
     const masked = apps.map((a: any) => {
       const cid = a.users?.id;
       const isUnlocked = cid != null && unlocked.has(cid);
-      const hasResume = !!a.candidate_profiles?.candidate_profiles?.[0]?.resume_id;
+      const cp = a.candidate_profiles?.candidate_profiles?.[0] ?? null;
+      const hasResume = !!cp?.resume_id;
+      // Non-PII basics are visible to the employer even before unlocking, so they
+      // can judge a candidate's skills/experience before paying to reveal contact.
+      const profile = cp && {
+        skills: cp.skills ?? [],
+        experience_years: cp.experience_years ?? null,
+        education: cp.education ?? null,
+        current_location: cp.current_location ?? null,
+        preferred_location: cp.preferred_location ?? null,
+        expected_salary: cp.expected_salary ?? null,
+        profile_score: cp.profile_score ?? null,
+        verified: cp.verified ?? false,
+      };
       return {
         ...a,
         unlocked: isUnlocked,
         has_resume: hasResume,
+        profile,
         users: a.users && {
           id: a.users.id,
           name: a.users.name,
@@ -306,19 +423,81 @@ r.get("/search-candidates", async (req, res, next) => {
     const { skills, location, min_exp } = z.object({
       skills: z.string().optional(), location: z.string().optional(), min_exp: z.coerce.number().optional(),
     }).parse(req.query);
-    // Explicit safe column list — never select("*") here. The full row would
-    // leak internal fields (credits/current_plan_id/boost internals). Contact
-    // details stay behind the paid unlock flow.
-    let q = supabaseAdmin().from("candidate_profiles")
-      .select("id, user_id, education, experience_years, skills, current_location, preferred_location, expected_salary, profile_score, boost_status, verified, users!inner(id, name)")
-      .order("boost_status", { ascending: false })
-      .order("profile_score", { ascending: false })
-      .limit(50);
-    if (location) q = q.ilike("current_location", `%${location}%`);
-    if (min_exp !== undefined) q = q.gte("experience_years", min_exp);
-    if (skills) q = q.contains("skills", skills.split(","));
-    const { data } = await q;
-    res.json({ candidates: data });
+    // Throttled-free visibility (candidate Pricing v3): paid/highlighted
+    // candidates rank on top and are fully shown; free candidates remain visible
+    // (Free plan promises "Employer visibility") but are de-prioritised AND
+    // capped below the paid ones. boost_status is the paid-visible signal — the
+    // boost_expiry cron clears it when a plan lapses.
+    const COLUMNS = "id, user_id, education, experience_years, skills, current_location, preferred_location, expected_salary, profile_score, boost_status, verified, users!inner(id, name)";
+    const withFilters = (base: any) => {
+      let q = base;
+      if (location) q = q.ilike("current_location", `%${location}%`);
+      if (min_exp !== undefined) q = q.gte("experience_years", min_exp);
+      if (skills) q = q.contains("skills", skills.split(","));
+      return q;
+    };
+    const admin = supabaseAdmin();
+    const { data: boosted } = await withFilters(
+      admin.from("candidate_profiles").select(COLUMNS)
+        .eq("boost_status", true)
+        .order("profile_score", { ascending: false })
+        .limit(50),
+    );
+    const { data: free } = await withFilters(
+      admin.from("candidate_profiles").select(COLUMNS)
+        .eq("boost_status", false)
+        .order("profile_score", { ascending: false })
+        .limit(FREE_VISIBILITY_CAP),
+    );
+    const candidates = [...(boosted ?? []), ...(free ?? [])].slice(0, 50);
+    res.json({ candidates });
+  } catch (e) { next(e); }
+});
+
+// Pricing v3 — Express Interest from candidate search. Nudges the candidate
+// with the job + employer details so they apply quickly. Contact stays masked
+// (this does NOT consume a download). Idempotent per (employer, candidate, job).
+r.post("/express-interest", async (req, res, next) => {
+  try {
+    const { candidate_id, job_id } = z.object({
+      candidate_id: z.number().int(),
+      job_id: z.number().int().optional(),
+    }).parse(req.body);
+    const emp = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+
+    // Attach a specific job: the one given (must belong to this employer) or the
+    // employer's most recent active job as a fallback.
+    let job: { id: number; job_title: string } | null = null;
+    if (job_id != null) {
+      const { data } = await admin.from("jobs")
+        .select("id, job_title").eq("id", job_id).eq("employer_id", emp.id).maybeSingle();
+      job = data as any;
+    } else {
+      const { data } = await admin.from("jobs")
+        .select("id, job_title").eq("employer_id", emp.id).eq("status", "active")
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      job = data as any;
+    }
+    if (!job) throw new HttpError(400, "no_active_job");
+
+    const { error: insErr } = await admin.from("employer_interests").insert({
+      employer_id: emp.id, candidate_id, job_id: job.id,
+    });
+    const already = insErr && (insErr as { code?: string }).code === "23505";
+    if (insErr && !already) throw new HttpError(400, insErr.message);
+
+    if (!already) {
+      const company = (emp.company_name as string) || "An employer";
+      await admin.from("notifications").insert({
+        user_id: candidate_id,
+        title: "An employer is interested in you!",
+        message: `${company} is interested in your profile for "${job.job_title}". Apply to this job quickly to connect!`,
+        notification_type: "system",
+        meta: { type: "express_interest", job_id: job.id, employer_id: emp.id },
+      });
+    }
+    res.json({ ok: true, notified: !already, job_id: job.id });
   } catch (e) { next(e); }
 });
 

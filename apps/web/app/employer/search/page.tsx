@@ -15,6 +15,7 @@ type Candidate = {
   current_location?: string;
   skills?: string[];
   boost_status?: boolean;
+  verified?: boolean;
   profile_score?: number;
   users?: { id?: number; name?: string };
 };
@@ -24,9 +25,11 @@ export default function EmpSearch() {
   const [applied, setApplied] = useState({ skills: "", location: "", min_exp: "" });
   const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v) as [string, string][]).toString();
   const { data, isLoading, isFetching } = useQuery({ queryKey: ["emp-search", qs], queryFn: () => api(`/api/employer/search-candidates?${qs}`) });
+  // Express Interest: nudges the candidate with our latest active job + company
+  // details so they apply quickly. Does not reveal/cost contact details.
   const message = useMutation({
     mutationFn: (candidate_id: number) =>
-      api("/api/employer/message", { method: "POST", body: JSON.stringify({ candidate_id, message: "A recruiter found your profile and is interested. Log in to view the opportunity." }) }),
+      api("/api/employer/express-interest", { method: "POST", body: JSON.stringify({ candidate_id }) }),
   });
 
   const candidates: Candidate[] = data?.candidates ?? [];
@@ -63,7 +66,10 @@ export default function EmpSearch() {
                     <div className="font-semibold text-ink-900">{c.users?.name ?? "Candidate"}</div>
                     <div className="text-sm text-ink-500">{c.experience_years ?? 0} yrs · {c.current_location ?? "—"}</div>
                   </div>
-                  {c.boost_status && <Badge tone="warning">Boosted</Badge>}
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {c.boost_status && <Badge tone="warning">Boosted</Badge>}
+                    {c.verified && <Badge tone="success">Verified</Badge>}
+                  </div>
                 </div>
                 {(c.skills ?? []).length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
@@ -80,6 +86,9 @@ export default function EmpSearch() {
                     >
                       {message.isSuccess && message.variables === cid ? "Interest sent ✓" : "Express interest"}
                     </Button>
+                    {message.isError && message.variables === cid && (
+                      <p className="mt-1 text-xs text-danger-600">Post an active job first so candidates know what to apply for.</p>
+                    )}
                   </div>
                 )}
               </div>

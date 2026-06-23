@@ -15,7 +15,7 @@ const SIGNUP_FREE_CREDITS = 5;
 // post + 5 number unlocks granted at signup. Without this a new employer can't
 // post at all (a job costs 9 credits, more than the signup credit bonus).
 const SIGNUP_FREE_JOB_POSTS = 1;
-const SIGNUP_FREE_UNLOCKS = 5;
+const SIGNUP_FREE_UNLOCKS = 3; // combined candidate-database downloads (number + CV)
 
 // Launch toggle: while WhatsApp Business verification is pending we verify only
 // email (Resend). Set REQUIRE_MOBILE_OTP=true to additionally require mobile OTP
@@ -39,24 +39,42 @@ async function grantCandidateSignupBonus(admin: ReturnType<typeof supabaseAdmin>
   }
 }
 
-async function grantEmployerSignupBonus(admin: ReturnType<typeof supabaseAdmin>, userId: number, companyName: string) {
+// Resolve an employer referral code ("EMP<id>") to the referrer's employer id,
+// verifying the referrer actually exists. Returns null for anything invalid.
+async function resolveEmployerReferrer(admin: ReturnType<typeof supabaseAdmin>, code?: string): Promise<number | null> {
+  if (!code) return null;
+  const m = /^EMP(\d+)$/i.exec(code.trim());
+  if (!m) return null;
+  const refId = Number(m[1]);
+  const { data: refEmp } = await admin.from("employers").select("id").eq("id", refId).maybeSingle();
+  return refEmp?.id ?? null;
+}
+
+async function grantEmployerSignupBonus(
+  admin: ReturnType<typeof supabaseAdmin>,
+  userId: number,
+  companyName: string,
+  referralCode?: string,
+) {
+  const referredBy = await resolveEmployerReferrer(admin, referralCode);
+  // v3: no spend-credits at signup. A new employer gets a small free allotment
+  // (1 job post + a few candidate-database downloads) so they can try the portal
+  // before buying a plan. Combined-download model: unlocks_remaining covers
+  // number + CV together.
   const { data: emp } = await admin
     .from("employers")
     .insert({
       user_id: userId,
       company_name: companyName,
-      credits: SIGNUP_FREE_CREDITS,
       job_posts_remaining: SIGNUP_FREE_JOB_POSTS,
       unlocks_remaining: SIGNUP_FREE_UNLOCKS,
+      referred_by_employer: referredBy,
     })
     .select("id")
     .single();
+  // Set the employer's own deterministic share code now that we have its id.
   if (emp?.id) {
-    await admin.from("employer_credit_ledger").insert({
-      employer_id: emp.id,
-      delta: SIGNUP_FREE_CREDITS,
-      reason: "signup_bonus",
-    });
+    await admin.from("employers").update({ referral_code: `EMP${emp.id}` }).eq("id", emp.id);
   }
 }
 
@@ -101,7 +119,7 @@ r.post("/register", async (req, res, next) => {
     if (input.role === "candidate") {
       await grantCandidateSignupBonus(admin, userRow.id);
     } else if (input.role === "employer") {
-      await grantEmployerSignupBonus(admin, userRow.id, input.name);
+      await grantEmployerSignupBonus(admin, userRow.id, input.name, input.referral_code);
     } else if (input.role === "registration_partner" && input.arc_kyc) {
       const { error: arcErr } = await admin.from("arc_profiles").insert({
         user_id: userRow.id,

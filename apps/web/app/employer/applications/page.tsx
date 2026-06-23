@@ -78,7 +78,10 @@ export default function EmpApps() {
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 font-bold text-brand-700">{(a.users?.name ?? "?")[0].toUpperCase()}</div>
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-ink-900">{a.users?.name ?? "Candidate"}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-semibold text-ink-900">{a.users?.name ?? "Candidate"}</span>
+                          {a.priority && <Badge tone="warning">Priority</Badge>}
+                        </div>
                         <div className="flex items-center gap-2 text-xs text-ink-500">
                           <span className="truncate">{a.users?.email ?? "—"}</span>
                           {a.unlocked && a.users?.mobile && <span className="truncate">· {a.users.mobile}</span>}

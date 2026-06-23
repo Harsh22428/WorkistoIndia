@@ -2,11 +2,15 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { payWithRazorpay } from "@/lib/razorpay";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { PriceCard } from "@/components/ui/PriceCard";
 import { Icon } from "@/components/ui/Icon";
+
+const TIER_ORDER = ["free", "basic", "standard", "most_popular", "smart", "corporate", "assisted"];
 
 const JOB_TYPES = [
   { v: "full_time", l: "Full-time" },
@@ -18,10 +22,20 @@ const JOB_TYPES = [
 
 export default function PostJob() {
   const router = useRouter();
+  const qc = useQueryClient();
   const ent = useQuery({ queryKey: ["emp-entitlements"], queryFn: () => api("/api/employer/entitlements") });
-  const jobsLeft = ent.data?.job_posts_remaining ?? 0;
-  const credits = ent.data?.credits ?? 0;
-  const canPost = jobsLeft > 0 || credits >= 9;
+  const unlimitedPosts = !!ent.data?.unlimited_posts;
+  const jobsLeft = unlimitedPosts ? Infinity : (ent.data?.job_posts_remaining ?? 0);
+  const planExpired = !!ent.data?.plan_expired;
+  // Can publish right now if the plan is live and there's posting capacity.
+  const canPost = !planExpired && (unlimitedPosts || jobsLeft > 0);
+
+  // "Buy a plan for better job posting" interstitial — shown when the employer
+  // tries to publish without posting capacity. Form state stays intact behind it.
+  const [showPlans, setShowPlans] = useState(false);
+  const plansQ = useQuery({
+    queryKey: ["emp-plans"], queryFn: () => api("/api/plans?plan_type=employer"), enabled: showPlans,
+  });
 
   const [f, setF] = useState<any>({
     job_title: "", job_description: "", salary_min: 0, salary_max: 0,
@@ -114,14 +128,38 @@ export default function PostJob() {
     onError: (e: any) => setErr(apiErrorMessage(e)),
   });
 
+  // After a plan is acquired from the interstitial, refresh entitlements, close
+  // the interstitial, and publish the (still-filled) job automatically.
+  async function afterPlanAcquired() {
+    await qc.invalidateQueries({ queryKey: ["emp-entitlements"] });
+    setShowPlans(false);
+    setErr("");
+    post.mutate();
+  }
+
+  const activateFree = useMutation({
+    mutationFn: (plan_id: number) => api("/api/employer/activate-free-plan", { method: "POST", body: JSON.stringify({ plan_id }) }),
+    onSuccess: afterPlanAcquired,
+    onError: (e: any) => setErr(apiErrorMessage(e)),
+  });
+
+  function buyPlan(p: any) {
+    if (p.is_contact_sales) { location.href = "/contact?side=employer"; return; }
+    if (Number(p.price) === 0) { activateFree.mutate(p.id); return; }
+    payWithRazorpay(
+      { plan_id: p.id, payment_type: "plan_subscription" },
+      { onSuccess: () => { afterPlanAcquired(); }, onError: (m) => setErr(m) },
+    );
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <Card>
         <CardHeader
           title="Post a job"
-          description={jobsLeft > 0
+          description={canPost
             ? "Uses 1 job post from your plan. Goes live after admin approval — usually within an hour."
-            : "Costs 9 credits. Goes live after admin approval — usually within an hour."}
+            : "Fill in the details — you'll pick a plan before it publishes. Goes live after admin approval."}
         />
         <form className="space-y-5" onSubmit={(e) => {
           e.preventDefault();
@@ -129,7 +167,11 @@ export default function PostJob() {
             setErr("Add at least one required skill.");
             return;
           }
-          setErr(""); post.mutate();
+          setErr("");
+          // No posting capacity (no plan / out of posts / expired) → surface the
+          // "Buy a plan" step. The filled form stays intact behind it.
+          if (!canPost) { setShowPlans(true); return; }
+          post.mutate();
         }}>
 
           {/* Sector → Category picker */}
@@ -305,16 +347,21 @@ export default function PostJob() {
 
           {err && (
             <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">
-              {err === "insufficient_credits" ? "You're out of job posts and credits. Buy a plan to continue." : err}
+              {err === "no_job_posts_left" ? "You're out of job posts. Buy a plan to continue."
+                : err === "active_job_limit_reached" ? "You've reached the number of jobs that can be live at once on your plan. Close an active job or upgrade to post another."
+                : err === "plan_expired" ? "Your plan has expired. Renew a plan to post."
+                : err}
             </div>
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={post.isPending} disabled={!canPost} rightIcon={<Icon.ArrowRight size={14} />}>Publish job</Button>
+            <Button type="submit" loading={post.isPending} rightIcon={<Icon.ArrowRight size={14} />}>
+              {canPost ? "Publish job" : "Continue to plans"}
+            </Button>
             <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
           </div>
           {!canPost && !ent.isLoading && (
-            <p className="text-sm text-ink-600">No job posts or credits left. <a href="/employer/credits" className="link font-semibold">View plans →</a></p>
+            <p className="text-sm text-ink-600">A plan is needed to publish. Fill the form, then choose a plan on the next step.</p>
           )}
         </form>
       </Card>
@@ -338,12 +385,65 @@ export default function PostJob() {
           <div className="flex items-start gap-3">
             <Icon.Wallet className="mt-0.5 text-brand" />
             <div className="text-sm">
-              <div className="font-semibold">{jobsLeft > 0 ? `${jobsLeft} job post${jobsLeft === 1 ? "" : "s"} left in your plan` : `${credits} credits available`}</div>
-              <p className="mt-1 text-ink-600">{jobsLeft > 0 ? "Refunded automatically if your post is rejected." : "Posting costs 9 credits — refunded if rejected."}</p>
+              <div className="font-semibold">
+                {unlimitedPosts ? "Unlimited job posts on your plan"
+                  : jobsLeft > 0 ? `${jobsLeft} job post${jobsLeft === 1 ? "" : "s"} left in your plan`
+                  : "No job posts left"}
+              </div>
+              <p className="mt-1 text-ink-600">
+                {canPost ? "Refunded automatically if your post is rejected."
+                  : "Pick a plan when you publish — your filled details are kept."}
+              </p>
             </div>
           </div>
         </Card>
       </aside>
+
+      {/* "Buy a plan for better job posting" interstitial */}
+      {showPlans && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink-900/50 p-4 md:p-8">
+          <div className="w-full max-w-5xl rounded-3xl bg-white p-6 shadow-pop md:p-8">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-ink-900">Buy a plan for better job posting</h2>
+                <p className="mt-1 text-ink-600">Your job details are saved. Pick a plan and we&apos;ll publish it right away.</p>
+              </div>
+              <button type="button" aria-label="Close" className="text-ink-400 hover:text-ink-700" onClick={() => setShowPlans(false)}>
+                <Icon.X size={20} />
+              </button>
+            </div>
+
+            {plansQ.isLoading ? (
+              <p className="text-ink-600">Loading plans…</p>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {((plansQ.data?.plans ?? []) as any[])
+                  .filter((p) => p.payment_type === "plan_subscription" && p.tier !== "free")
+                  .sort((a, b) => TIER_ORDER.indexOf(a.tier ?? "") - TIER_ORDER.indexOf(b.tier ?? ""))
+                  .map((p) => (
+                    <PriceCard
+                      key={p.id}
+                      name={p.plan_name}
+                      price={Number(p.price)}
+                      listPrice={p.list_price ? Number(p.list_price) : null}
+                      duration={p.duration ? `${p.duration} days` : null}
+                      contactSales={!!p.is_contact_sales}
+                      features={p.features ?? []}
+                      highlighted={p.tier === "most_popular"}
+                      badge={p.tier === "most_popular" ? "Most popular" : undefined}
+                      cta={p.is_contact_sales ? "Talk to sales" : Number(p.price) === 0 ? "Start free trial" : "Buy & publish"}
+                      onCta={() => buyPlan(p)}
+                    />
+                  ))}
+              </div>
+            )}
+
+            {(activateFree.isPending || post.isPending) && (
+              <p className="mt-4 text-sm text-ink-600">Activating your plan and publishing your job…</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

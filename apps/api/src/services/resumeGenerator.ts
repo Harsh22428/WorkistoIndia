@@ -120,7 +120,34 @@ h2{font-size:12.5px;text-transform:uppercase;letter-spacing:2px;border-bottom:1p
 </div>
 </body></html>`;
 
-const TEMPLATES = { simple: SIMPLE, modern: MODERN, corporate: CORPORATE };
+// ATS: machine-parseable. Single column, standard section headings, no tables /
+// columns / color / chips — exactly what applicant-tracking parsers expect.
+const ATS = (p: any) => `
+<!doctype html><html><head><meta charset="utf-8"/><style>
+body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:48px;font-size:12px;line-height:1.5}
+h1{margin:0 0 2px;font-size:20px}
+.meta{margin-bottom:14px}
+h2{font-size:13px;margin:16px 0 4px;text-transform:uppercase;font-weight:bold}
+ul{margin:4px 0;padding-left:18px}
+</style></head><body>
+<h1>${esc(p.name)}</h1>
+<div class="meta">${esc(p.email)} | ${esc(p.mobile)} | ${esc(p.location ?? "")}</div>
+<h2>Summary</h2>
+<p>${esc(p.summary ?? "")}</p>
+<h2>Skills</h2>
+<p>${esc((p.skills ?? []).join(", "))}</p>
+<h2>Experience</h2>
+<p>${esc(p.experience_years ?? 0)} years of professional experience.</p>
+<h2>Education</h2>
+<p>${esc(p.education ?? "")}</p>
+<h2>Preferences</h2>
+<ul>
+  <li>Preferred location: ${esc(p.preferred_location ?? "Flexible")}</li>
+  <li>Expected salary: ${p.expected_salary ? `INR ${esc(p.expected_salary)}` : "Negotiable"}</li>
+</ul>
+</body></html>`;
+
+const TEMPLATES = { simple: SIMPLE, modern: MODERN, corporate: CORPORATE, ats: ATS };
 export type ResumeTemplate = keyof typeof TEMPLATES;
 
 export async function generateResumePdf(userId: number, template: ResumeTemplate = "simple") {

@@ -7,6 +7,7 @@ import { cleanupExpiredOtps } from "../services/otp";
 import { cleanupExpiredEmailOtps } from "../services/emailOtp";
 import { computeMatch } from "@workisto/shared";
 import { whatsappDailyAlertCron } from "../services/whatsappBot";
+import { candidatePlanFlagMap } from "../services/entitlements";
 
 // Activity-log retention window (decision Q3): months kept hot before the
 // oldest partition is exported + dropped.
@@ -32,6 +33,8 @@ export function startCron() {
   cron.schedule("30 3 * * *", () => runCronByKey("otp_cleanup").catch(console.error));
   // WhatsApp daily job alert digest (04:00 UTC = 09:30 IST)
   cron.schedule("0 4 * * *", () => runCronByKey("whatsapp_daily_alert").catch(console.error));
+  // Pricing v3: hide jobs of employers whose plan has expired (every 15 min).
+  cron.schedule("*/15 * * * *", () => runCronByKey("plan_expiry").catch(console.error));
   console.log("cron schedulers registered");
 }
 
@@ -50,6 +53,7 @@ export async function runCronByKey(key: string) {
       return { mobile, email };
     }
     case "whatsapp_daily_alert": return whatsappDailyAlertCron();
+    case "plan_expiry": return planExpiryCron();
     default: return { skipped: true };
   }
 }
@@ -101,16 +105,21 @@ async function anomalyAlertCron() {
 async function jobAlertCron() {
   const admin = supabaseAdmin();
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-  const { data: newJobs } = await admin.from("jobs").select("*").eq("status", "active").gte("created_at", since);
+  const { data: newJobs } = await admin.from("jobs").select("*").eq("status", "active").eq("hidden_by_plan", false).gte("created_at", since);
   if (!newJobs?.length) return { matched: 0 };
 
   const { data: candidates } = await admin.from("candidate_profiles")
-    .select("user_id, skills, experience_years, current_location, preferred_location, expected_salary, profile_score, users!inner(email, mobile)")
+    .select("user_id, skills, experience_years, current_location, preferred_location, expected_salary, profile_score, current_plan_id, current_plan_expiry, users!inner(email, mobile)")
     .limit(5000);
+
+  // Job Alert is a paid feature: only notify candidates whose active plan
+  // carries the job_alert flag.
+  const alertOk = await candidatePlanFlagMap(admin, (candidates ?? []) as any, "job_alert");
 
   let sent = 0;
   for (const job of newJobs) {
     for (const c of candidates ?? []) {
+      if (!alertOk.get((c as any).user_id)) continue;
       const m = computeMatch(c as any, job as any);
       if (m.total >= 60) {
         await sendTemplated((c as any).user_id, "job_match", { job_title: job.job_title, company: "" });
@@ -129,6 +138,29 @@ async function boostExpiryCron() {
     .eq("boost_status", true)
     .select("user_id");
   return { expired: data?.length ?? 0 };
+}
+
+// Pricing v3 — when an employer's plan validity lapses, hide their live jobs
+// from public listings until the plan is renewed (renewal un-hides them in
+// grantEmployerPlan). Only paid plans set current_plan_expiry; Free is NULL.
+async function planExpiryCron() {
+  const admin = supabaseAdmin();
+  const now = new Date().toISOString();
+  const { data: expired } = await admin
+    .from("employers")
+    .select("id")
+    .not("current_plan_expiry", "is", null)
+    .lt("current_plan_expiry", now);
+  const ids = (expired ?? []).map((e: any) => e.id);
+  if (!ids.length) return { employers: 0, hidden: 0 };
+  const { data } = await admin
+    .from("jobs")
+    .update({ hidden_by_plan: true })
+    .in("employer_id", ids)
+    .eq("status", "active")
+    .eq("hidden_by_plan", false)
+    .select("id");
+  return { employers: ids.length, hidden: data?.length ?? 0 };
 }
 
 async function employerInactivityCron() {

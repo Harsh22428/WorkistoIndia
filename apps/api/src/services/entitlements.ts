@@ -1,21 +1,28 @@
-// Pricing v2 — central plan/entitlement enforcement.
-// See docs/PRD-pricing-plans.md. Every paid action (posting a job, unlocking a
-// candidate's number, downloading a CV) is metered HERE on the server so the
-// frontend can never bypass a limit. Candidate and employer plans never share
-// state (separate ledgers, separate columns).
-import { EMPLOYER_CREDIT_COST } from "@workisto/shared";
+// Pricing v3 — central plan/entitlement enforcement.
+// See docs/PRD-pricing-plans.md. Every metered action (posting a job, unlocking
+// a candidate's full data) is enforced HERE on the server so the frontend can
+// never bypass a limit.
+//
+// v3 changes vs v2:
+//  * No per-action credit spend. Plans are self-contained quota bundles.
+//  * "number_unlock" is a COMBINED action: one decrement of unlocks_remaining
+//    reveals the candidate's number AND grants the CV download (CV is free
+//    afterwards).
+//  * Plans carry validity: an expired plan blocks all metered actions.
+//  * Concurrency: a tier may own N posts but only `active_job_limit` may be live
+//    at once.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "../middleware/error";
 
 type Admin = SupabaseClient;
 
-export type EmployerAction = "job_post" | "number_unlock" | "cv_download";
+// Combined-download model: cv_download is no longer a separately charged action.
+export type EmployerAction = "job_post" | "number_unlock";
 
-// Which employer counter backs each action, and the credit fallback cost.
-const ACTION_MAP: Record<EmployerAction, { column: string; cost: number; reason: string }> = {
-  job_post:      { column: "job_posts_remaining",    cost: EMPLOYER_CREDIT_COST.job_post,      reason: "job_post" },
-  number_unlock: { column: "unlocks_remaining",      cost: EMPLOYER_CREDIT_COST.number_unlock, reason: "number_unlock" },
-  cv_download:   { column: "cv_downloads_remaining", cost: EMPLOYER_CREDIT_COST.cv_download,   reason: "cv_download" },
+// Which employer counter backs each action.
+const ACTION_COLUMN: Record<EmployerAction, string> = {
+  job_post:      "job_posts_remaining",
+  number_unlock: "unlocks_remaining", // combined candidate-database-download counter (number + CV)
 };
 
 export interface Plan {
@@ -23,6 +30,11 @@ export interface Plan {
   tier?: string | null;
   is_credit_based?: boolean;
   feature_flags?: Record<string, unknown> | null;
+  job_post_quota?: number | null;   // NULL = unlimited total posts (gated only by active_job_limit)
+  unlock_quota?: number | null;
+  active_job_limit?: number | null; // NULL = 1
+  duration?: number | null;         // validity in days; NULL = no expiry
+  price?: number | null;
   [k: string]: unknown;
 }
 
@@ -44,64 +56,153 @@ export function planHasFeature(plan: Plan | null, flag: string): boolean {
   return !!plan?.feature_flags && (plan.feature_flags as Record<string, unknown>)[flag] === true;
 }
 
+/** True if the employer's plan has not lapsed. A NULL expiry (Free / no plan) is
+ *  never "expired"; paid plans set current_plan_expiry on activation. */
+export function isPlanExpired(employer: { current_plan_expiry?: string | null }): boolean {
+  if (!employer.current_plan_expiry) return false;
+  return new Date(employer.current_plan_expiry).getTime() <= Date.now();
+}
+
+/** Candidate-side mirror of isPlanExpired. NULL expiry (Free / Assisted) never
+ *  lapses; paid tiers set current_plan_expiry in grantCandidatePlan. */
+export function isCandidatePlanExpired(profile: { current_plan_expiry?: string | null }): boolean {
+  if (!profile.current_plan_expiry) return false;
+  return new Date(profile.current_plan_expiry).getTime() <= Date.now();
+}
+
 /**
- * Charge an employer for an action: spend from the matching quota counter
- * first, falling back to the credit balance. Atomic-ish: re-reads the row and
- * writes the decremented value + a ledger entry. Throws 402 if neither quota
- * nor credits can cover it.
+ * True if the candidate's active (non-lapsed) plan carries `flag`. This is the
+ * single read used to gate every candidate feature. Reads the profile fresh so
+ * it can never be spoofed from the client.
+ */
+export async function candidateHasFeature(admin: Admin, userId: number, flag: string): Promise<boolean> {
+  const { data: profile } = await admin
+    .from("candidate_profiles")
+    .select("current_plan_id, current_plan_expiry")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!profile || isCandidatePlanExpired(profile)) return false;
+  const plan = await resolveCandidatePlan(admin, profile);
+  return planHasFeature(plan, flag);
+}
+
+/**
+ * Throwing guard for gated candidate routes — the candidate-side counterpart to
+ * chargeEmployer. Throws 402 plan_expired when the plan has lapsed, or
+ * 402 feature_locked:<flag> when the active plan doesn't include the feature.
+ */
+export async function requireCandidateFeature(admin: Admin, userId: number, flag: string): Promise<void> {
+  const { data: profile } = await admin
+    .from("candidate_profiles")
+    .select("current_plan_id, current_plan_expiry")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (profile && isCandidatePlanExpired(profile)) throw new HttpError(402, "plan_expired");
+  const plan = profile ? await resolveCandidatePlan(admin, profile) : null;
+  if (!planHasFeature(plan, flag)) throw new HttpError(402, `feature_locked:${flag}`);
+}
+
+/**
+ * Batch-resolve `userId → has-active-flag?` for the crons, which fan out over
+ * thousands of candidates and must not issue one plan lookup per row. Loads
+ * every distinct plan once and tests each candidate's plan + expiry locally.
+ */
+export async function candidatePlanFlagMap(
+  admin: Admin,
+  candidates: Array<{ user_id: number; current_plan_id?: number | null; current_plan_expiry?: string | null }>,
+  flag: string,
+): Promise<Map<number, boolean>> {
+  const planIds = [...new Set(candidates.map((c) => c.current_plan_id).filter((x): x is number => x != null))];
+  const flagByPlan = new Map<number, boolean>();
+  if (planIds.length) {
+    const { data: plans } = await admin.from("plans").select("id, feature_flags").in("id", planIds);
+    for (const p of (plans ?? []) as Plan[]) flagByPlan.set(p.id, planHasFeature(p, flag));
+  }
+  const out = new Map<number, boolean>();
+  for (const c of candidates) {
+    const active = c.current_plan_id != null && !isCandidatePlanExpired(c) && flagByPlan.get(c.current_plan_id) === true;
+    out.set(c.user_id, active);
+  }
+  return out;
+}
+
+/**
+ * Charge an employer for a metered action by spending from the matching quota
+ * counter. v3 is quota-only (no credit fallback). Throws 402 when the plan is
+ * expired, the active-job concurrency cap is hit, or the quota is exhausted.
  *
- * Returns how the charge was satisfied so the caller can record provenance.
+ * Returns provenance + whether a counter was actually decremented (unlimited
+ * tiers don't decrement, so they aren't refundable).
  */
 export async function chargeEmployer(
   admin: Admin,
   employerId: number,
   action: EmployerAction,
   refId?: number,
-): Promise<{ source: "quota" | "credit"; cost: number }> {
-  const map = ACTION_MAP[action];
-  // Re-read the freshest counters under the service role.
+): Promise<{ source: "quota"; cost: number; decremented: boolean }> {
   const { data: emp, error } = await admin
     .from("employers")
-    .select("id, credits, job_posts_remaining, unlocks_remaining, cv_downloads_remaining")
+    .select("id, current_plan_id, current_plan_expiry, job_posts_remaining, unlocks_remaining")
     .eq("id", employerId)
     .single();
   if (error || !emp) throw new HttpError(404, "employer_not_found");
 
-  const remaining = Number((emp as Record<string, number>)[map.column] ?? 0);
+  if (isPlanExpired(emp)) throw new HttpError(402, "plan_expired");
 
-  if (remaining > 0) {
-    await admin.from("employers").update({ [map.column]: remaining - 1 }).eq("id", employerId);
+  const plan = await resolveEmployerPlan(admin, emp);
+
+  if (action === "job_post") {
+    // Concurrency cap: count this employer's currently-live (or pending) jobs.
+    // The caller inserts the new pending job BEFORE charging, so it's included
+    // in this count — hence compare strictly greater than the limit.
+    const limit = Number(plan?.active_job_limit ?? 1);
+    const { count } = await admin
+      .from("jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("employer_id", employerId)
+      .in("status", ["active", "pending_approval"]);
+    if ((count ?? 0) > limit) throw new HttpError(402, "active_job_limit_reached");
+
+    // Unlimited-total tiers (job_post_quota NULL): no decrement, but a plan must
+    // still be active.
+    if (plan && plan.job_post_quota == null) {
+      await admin.from("employer_credit_ledger").insert({
+        employer_id: employerId, delta: 0, reason: "job_post_unlimited", ref_id: refId ?? null,
+      });
+      return { source: "quota", cost: 0, decremented: false };
+    }
+
+    const remaining = Number((emp as Record<string, number>).job_posts_remaining ?? 0);
+    if (remaining <= 0) throw new HttpError(402, "no_job_posts_left");
+    await admin.from("employers").update({ job_posts_remaining: remaining - 1 }).eq("id", employerId);
     await admin.from("employer_credit_ledger").insert({
-      employer_id: employerId, delta: 0, reason: `${map.reason}_quota`, ref_id: refId ?? null,
+      employer_id: employerId, delta: 0, reason: "job_post_quota", ref_id: refId ?? null,
     });
-    return { source: "quota", cost: 0 };
+    return { source: "quota", cost: 0, decremented: true };
   }
 
-  const credits = Number(emp.credits ?? 0);
-  if (credits >= map.cost) {
-    await admin.from("employers").update({ credits: credits - map.cost }).eq("id", employerId);
-    await admin.from("employer_credit_ledger").insert({
-      employer_id: employerId, delta: -map.cost, reason: map.reason, ref_id: refId ?? null,
-    });
-    return { source: "credit", cost: map.cost };
-  }
-
-  throw new HttpError(402, action === "job_post" ? "insufficient_credits" : "insufficient_balance");
+  // number_unlock — combined number + CV download.
+  const remaining = Number((emp as Record<string, number>).unlocks_remaining ?? 0);
+  if (remaining <= 0) throw new HttpError(402, "no_downloads_left");
+  await admin.from("employers").update({ unlocks_remaining: remaining - 1 }).eq("id", employerId);
+  await admin.from("employer_credit_ledger").insert({
+    employer_id: employerId, delta: 0, reason: "number_unlock_quota", ref_id: refId ?? null,
+  });
+  return { source: "quota", cost: 0, decremented: true };
 }
 
-/** Refund a quota/credit charge (e.g. a job post that gets rejected). */
-export async function refundEmployer(admin: Admin, employerId: number, action: EmployerAction, source: "quota" | "credit") {
-  const map = ACTION_MAP[action];
+/** Refund a quota charge (e.g. a job post that an admin later rejects, or a lost
+ *  unlock race). v3 is quota-only; the `source` arg is accepted for call-site
+ *  compatibility but always treated as a quota refund. */
+export async function refundEmployer(admin: Admin, employerId: number, action: EmployerAction, _source?: "quota" | "credit") {
+  const column = ACTION_COLUMN[action];
   const { data: emp } = await admin.from("employers").select("*").eq("id", employerId).single();
   if (!emp) return;
-  if (source === "quota") {
-    const cur = Number((emp as Record<string, number>)[map.column] ?? 0);
-    await admin.from("employers").update({ [map.column]: cur + 1 }).eq("id", employerId);
-    await admin.from("employer_credit_ledger").insert({ employer_id: employerId, delta: 0, reason: `${map.reason}_refund_quota` });
-  } else {
-    await admin.from("employers").update({ credits: Number(emp.credits ?? 0) + map.cost }).eq("id", employerId);
-    await admin.from("employer_credit_ledger").insert({ employer_id: employerId, delta: map.cost, reason: `${map.reason}_refund` });
-  }
+  const cur = Number((emp as Record<string, number>)[column] ?? 0);
+  await admin.from("employers").update({ [column]: cur + 1 }).eq("id", employerId);
+  await admin.from("employer_credit_ledger").insert({
+    employer_id: employerId, delta: 0, reason: `${action}_refund_quota`,
+  });
 }
 
 /** Mask a phone/email so it never leaks before the employer pays to unlock. */

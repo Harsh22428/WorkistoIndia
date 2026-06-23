@@ -12,7 +12,7 @@ import { generateResumePdf } from "../services/resumeGenerator";
 import { resolveResumeUrl } from "../lib/storage";
 import { HttpError } from "../middleware/error";
 import { grantCandidatePlan } from "../services/paymentActivation";
-import { resolveCandidatePlan } from "../services/entitlements";
+import { resolveCandidatePlan, requireCandidateFeature, candidateHasFeature } from "../services/entitlements";
 
 const r = Router();
 const upload = multer({
@@ -99,7 +99,15 @@ r.delete("/resume", async (req, res, next) => {
 
 r.get("/recommended-jobs", async (req, res, next) => {
   try {
-    const results = await recommendedJobsForCandidate(req.user!.id);
+    const { verified_only } = z.object({ verified_only: z.coerce.boolean().optional() }).parse(req.query);
+    // Verified Job Search Filter (Recommended+): restrict matches to verified
+    // employers. The filter itself is a paid feature.
+    let verifiedOnly = false;
+    if (verified_only) {
+      await requireCandidateFeature(supabaseAdmin(), req.user!.id, "verified_filter");
+      verifiedOnly = true;
+    }
+    const results = await recommendedJobsForCandidate(req.user!.id, 10, { verifiedOnly });
     res.json({ results });
   } catch (e) { next(e); }
 });
@@ -136,8 +144,12 @@ r.post("/apply-job", async (req, res, next) => {
       if ((count ?? 0) >= emp.applications_cap) throw new HttpError(409, "applications_full");
     }
 
+    // Direct Shortlist Queue (premium): an entitled candidate's application is
+    // flagged priority so it surfaces at the top of the employer's applicants.
+    const priority = await candidateHasFeature(admin, req.user!.id, "direct_shortlist");
+
     const { data, error } = await admin.from("applications").insert({
-      job_id, candidate_id: req.user!.id, application_status: "applied",
+      job_id, candidate_id: req.user!.id, application_status: "applied", priority,
     }).select().single();
     if (error) {
       // UNIQUE(job_id, candidate_id) violation → the candidate already applied.
@@ -186,9 +198,19 @@ r.get("/profile-views", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Resume Maker is a paid feature. The template tiers map to plan flags:
+//   simple / modern → resume_maker (Basic+)
+//   corporate (HR-format CV) → hr_cv (Recommended+)
+//   ats (ATS-optimised CV) → ats_cv (Premium)
+const TEMPLATE_FLAG: Record<string, string> = { corporate: "hr_cv", ats: "ats_cv" };
 r.post("/generate-resume", async (req, res, next) => {
   try {
-    const { template } = z.object({ template: z.enum(["corporate", "modern", "simple"]).default("simple") }).parse(req.body);
+    const { template } = z.object({ template: z.enum(["corporate", "modern", "simple", "ats"]).default("simple") }).parse(req.body);
+    const admin = supabaseAdmin();
+    // Base gate: any generation requires Resume Maker.
+    await requireCandidateFeature(admin, req.user!.id, "resume_maker");
+    // Premium templates require their own flag on top.
+    if (TEMPLATE_FLAG[template]) await requireCandidateFeature(admin, req.user!.id, TEMPLATE_FLAG[template]);
     const url = await generateResumePdf(req.user!.id, template);
     res.json({ url });
   } catch (e) { next(e); }
@@ -238,8 +260,17 @@ r.post("/redeem-premium", async (req, res, next) => {
 
 r.get("/analyze-resume", async (req, res, next) => {
   try {
-    const { data } = await supabaseAdmin().from("resumes").select("*").eq("user_id", req.user!.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
-    res.json({ analysis: data?.analysis ?? null, score: data?.resume_score ?? 0 });
+    const admin = supabaseAdmin();
+    const { data } = await admin.from("resumes").select("*").eq("user_id", req.user!.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    // The raw score is free for everyone; the actionable improvement tips
+    // (suggestions + missing keywords) are gated behind the score_tips feature.
+    const hasTips = await candidateHasFeature(admin, req.user!.id, "score_tips");
+    let analysis = data?.analysis ?? null;
+    if (analysis && !hasTips) {
+      const { suggestions, missing_keywords, ...rest } = analysis as Record<string, unknown>;
+      analysis = rest;
+    }
+    res.json({ analysis, score: data?.resume_score ?? 0, tips_locked: !!data?.analysis && !hasTips });
   } catch (e) { next(e); }
 });
 

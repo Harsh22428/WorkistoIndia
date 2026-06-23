@@ -102,6 +102,8 @@ r.get("/", async (req, res, next) => {
         { count: "exact" }
       )
       .eq("status", "active")
+      // Pricing v3: hide jobs whose employer's plan has lapsed.
+      .eq("hidden_by_plan", false)
       // Exclude walk-ins whose end date has passed
       .or(`job_type.neq.walk_in,walkin_end_date.gte.${today},walkin_end_date.is.null`);
 
@@ -162,6 +164,7 @@ r.get("/featured", async (_req, res, next) => {
       .from("jobs")
       .select("*, employers(company_name, company_logo), job_sectors(slug, name_en, icon)")
       .eq("status", "active")
+      .eq("hidden_by_plan", false)
       .eq("featured_status", true)
       .order("created_at", { ascending: false })
       .limit(12);
@@ -181,6 +184,7 @@ r.get("/:id", async (req, res, next) => {
       .select("*, employers(company_name, company_logo, company_description, website, location, verification_status), job_sectors(slug, name_en, icon), job_categories(slug, name_en)")
       .eq("id", id)
       .eq("status", "active")
+      .eq("hidden_by_plan", false)
       .maybeSingle();
     if (error) throw error;
     if (!data) throw new HttpError(404, "job_not_found");
