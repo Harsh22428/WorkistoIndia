@@ -69,6 +69,10 @@ export const RegisterSchema = z.object({
   email_token: z.string().min(10),
   // Present only when role === 'registration_partner'
   arc_kyc: ArcKycSchema.optional(),
+  // Optional employer referral code (e.g. "EMP42"). When a new employer signs up
+  // with another employer's code, the referrer is credited on the new
+  // employer's first paid purchase. Ignored for non-employer roles.
+  referral_code: z.string().trim().max(32).optional(),
 });
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 

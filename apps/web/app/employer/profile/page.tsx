@@ -56,7 +56,7 @@ export default function EmpProfile() {
                 <Badge tone="warning">Pending verification</Badge>
               )}
               <span className="rounded-xl bg-warning-50 px-3 py-1.5 text-sm text-ink-700">
-                Credits <b className="ml-1">{emp?.credits ?? 0}</b>
+                Referral credits <b className="ml-1">{emp?.referral_credits ?? 0}</b>
               </span>
             </div>
           }

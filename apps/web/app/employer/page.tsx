@@ -13,9 +13,10 @@ import { EmptyState } from "@/components/ui/Section";
 export default function EmpHome() {
   const { data: emp } = useQuery({ queryKey: ["emp-profile"], queryFn: () => api("/api/employer/profile") });
   const { data: jobs } = useQuery({ queryKey: ["emp-jobs"], queryFn: () => api("/api/employer/jobs") });
+  const { data: ent } = useQuery({ queryKey: ["emp-entitlements"], queryFn: () => api("/api/employer/entitlements") });
   const all = jobs?.jobs ?? [];
   const active = all.filter((j: any) => j.status === "active").length;
-  const credits = emp?.employer?.credits ?? 0;
+  const downloads = ent?.downloads_remaining ?? 0;
   const ver = emp?.employer?.verification_status ?? "pending";
 
   return (
@@ -35,14 +36,14 @@ export default function EmpHome() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button href="/employer/post-job" leftIcon={<Icon.Plus size={16} />}>Post a job</Button>
-          <Button href="/employer/credits" variant="outline" leftIcon={<Icon.Wallet size={16} />}>Buy credits</Button>
+          <Button href="/employer/credits" variant="outline" leftIcon={<Icon.Wallet size={16} />}>Plans &amp; referrals</Button>
         </div>
       </div>
 
       {/* KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Active jobs" value={active} icon={<Icon.Briefcase size={16} />} tone="brand" hint="Live and accepting applications" />
-        <Stat label="Credits" value={credits} icon={<Icon.Coins size={16} />} tone="accent" hint={credits === 0 ? "Top up to post" : "1 credit per job"} />
+        <Stat label="Database downloads left" value={downloads} icon={<Icon.Phone size={16} />} tone="accent" hint={downloads === 0 ? "Buy a plan to unlock contacts" : "Unlocks number + CV"} />
         <Stat label="Total jobs" value={all.length} icon={<Icon.Document size={16} />} tone="success" hint="All time" />
         <Stat label="Verification" value={ver === "verified" ? "Verified" : "Pending"} icon={<Icon.ShieldCheck size={16} />} tone={ver === "verified" ? "success" : "warning"} hint={ver === "verified" ? "Badge active" : "Admin reviewing"} />
       </div>
@@ -52,7 +53,7 @@ export default function EmpHome() {
         <Card className="lg:col-span-2">
           <CardHeader title="Your active jobs" description="Closing soon and high-applicant roles first" action={<Button href="/employer/jobs" variant="ghost" size="sm" rightIcon={<Icon.ArrowRight size={14} />}>Manage</Button>} />
           {all.length === 0 ? (
-            <EmptyState icon={<Icon.Briefcase />} title="No jobs yet" description="Post your first job — credit is on us if you're a new employer." action={<Button href="/employer/post-job" size="sm" leftIcon={<Icon.Plus size={14} />}>Post a job</Button>} />
+            <EmptyState icon={<Icon.Briefcase />} title="No jobs yet" description="Post your first job — new employers get a free trial post." action={<Button href="/employer/post-job" size="sm" leftIcon={<Icon.Plus size={14} />}>Post a job</Button>} />
           ) : (
             <div className="divide-y divide-ink-100">
               {all.slice(0, 5).map((j: any) => (
@@ -79,7 +80,7 @@ export default function EmpHome() {
           <div className="grid gap-2">
             <Link href="/employer/post-job" className="flex items-center gap-3 rounded-2xl border border-ink-100 p-3 text-sm transition hover:border-brand-200 hover:bg-brand-50">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon.Plus size={16} /></span>
-              <div><div className="font-semibold">Post a new job</div><div className="text-xs text-ink-500">Use 1 credit</div></div>
+              <div><div className="font-semibold">Post a new job</div><div className="text-xs text-ink-500">Uses 1 job post</div></div>
             </Link>
             <Link href="/employer/recommended" className="flex items-center gap-3 rounded-2xl border border-ink-100 p-3 text-sm transition hover:border-brand-200 hover:bg-brand-50">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent-50 text-accent-700"><Icon.Sparkles size={16} /></span>
@@ -91,7 +92,7 @@ export default function EmpHome() {
             </Link>
             <Link href="/employer/credits" className="flex items-center gap-3 rounded-2xl border border-ink-100 p-3 text-sm transition hover:border-brand-200 hover:bg-brand-50">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-warning-50 text-warning-600"><Icon.Wallet size={16} /></span>
-              <div><div className="font-semibold">Buy credits</div><div className="text-xs text-ink-500">Plans-driven pricing</div></div>
+              <div><div className="font-semibold">Plans &amp; referrals</div><div className="text-xs text-ink-500">Upgrade or redeem referrals</div></div>
             </Link>
           </div>
         </Card>

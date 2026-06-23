@@ -1,7 +1,11 @@
 import { supabaseAdmin } from "../lib/supabase";
 import { computeMatch } from "@workisto/shared";
 
-export async function recommendedJobsForCandidate(candidateUserId: number, limit = 10) {
+export async function recommendedJobsForCandidate(
+  candidateUserId: number,
+  limit = 10,
+  opts: { verifiedOnly?: boolean } = {},
+) {
   const admin = supabaseAdmin();
   const { data: profile } = await admin
     .from("candidate_profiles")
@@ -10,11 +14,19 @@ export async function recommendedJobsForCandidate(candidateUserId: number, limit
     .single();
   if (!profile) return [];
 
-  const { data: jobs } = await admin
+  // verifiedOnly (paid Verified Job Search Filter) → inner-join employers and
+  // keep only verified ones; otherwise a plain left-join for company display.
+  const employerJoin = opts.verifiedOnly
+    ? "employers!inner(company_name, company_logo, verification_status)"
+    : "employers(company_name, company_logo)";
+  let jobsQuery = admin
     .from("jobs")
-    .select("id, job_title, salary_min, salary_max, experience_required, skills_required, location, job_type, employer_id, employers(company_name, company_logo)")
+    .select(`id, job_title, salary_min, salary_max, experience_required, skills_required, location, job_type, employer_id, ${employerJoin}`)
     .eq("status", "active")
+    .eq("hidden_by_plan", false)  // don't recommend jobs whose employer plan lapsed (they 404 in public detail)
     .limit(200);
+  if (opts.verifiedOnly) jobsQuery = jobsQuery.eq("employers.verification_status", "verified");
+  const { data: jobs } = await jobsQuery;
 
   const scored = (jobs ?? []).map((j: any) => ({
     job: j,

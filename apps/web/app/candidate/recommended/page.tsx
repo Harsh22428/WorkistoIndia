@@ -1,5 +1,6 @@
 // Screen 10 — Recommended Jobs
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -43,9 +44,12 @@ function toCard(r: Rec): JobCardData {
 }
 
 export default function Recommended() {
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const { data: ent } = useQuery({ queryKey: ["candidate-ent"], queryFn: () => api("/api/candidate/entitlements") });
+  const canVerifiedFilter = (ent?.features ?? {}).verified_filter === true;
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["recs"],
-    queryFn: () => api("/api/candidate/recommended-jobs"),
+    queryKey: ["recs", verifiedOnly],
+    queryFn: () => api(`/api/candidate/recommended-jobs${verifiedOnly ? "?verified_only=true" : ""}`),
   });
   const results: Rec[] = data?.results ?? [];
 
@@ -54,7 +58,16 @@ export default function Recommended() {
       <CardHeader
         title="Jobs matching your profile"
         description="Ranked by our match engine — skills, experience, location, and salary fit."
-        action={<Button href="/jobs" variant="outline" size="sm">Browse all jobs</Button>}
+        action={
+          canVerifiedFilter ? (
+            <label className="flex items-center gap-2 text-sm text-ink-600">
+              <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
+              Verified employers only
+            </label>
+          ) : (
+            <a href="/candidate/booster" className="text-sm font-semibold text-brand-700">🔒 Verified-only filter</a>
+          )
+        }
       />
 
       {isLoading ? (

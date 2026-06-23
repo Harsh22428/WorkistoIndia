@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "../lib/supabase";
+import { awardReferralOnFirstPurchase } from "./referral";
 
 // Strategy map: activate side-effects after successful payment.
 //
@@ -142,35 +143,41 @@ async function activatePlanSubscription(admin: any, plan: any, userId: number) {
   }
 }
 
-export async function grantEmployerPlan(admin: any, plan: any, userId: number) {
+// Grant (or renew) an employer plan. v3 is fully quota-based with validity.
+// `opts.paid` is false when the plan is unlocked via referral credits (a
+// redemption, not a purchase) so it never counts as a referral-qualifying buy.
+export async function grantEmployerPlan(admin: any, plan: any, userId: number, opts: { paid?: boolean } = {}) {
   const { data: emp } = await admin.from("employers").select("*").eq("user_id", userId).single();
   if (!emp) return;
 
   const update: Record<string, any> = { current_plan_id: plan.id };
-  if (plan.is_credit_based) {
-    // Credit tiers (Smart/Corporate): grant a credit balance to spend per the
-    // cost table. No job-post/unlock quotas, applications uncapped.
-    update.credits = Number(emp.credits ?? 0) + Number(plan.credits ?? 0);
-    update.applications_cap = null;
-  } else {
-    // Quota tiers (Basic/Standard/Most Popular): top up the counters. Free tier
-    // and Assisted Hiring grant nothing. NO expiry is written (requirement).
-    update.job_posts_remaining = Number(emp.job_posts_remaining ?? 0) + Number(plan.job_post_quota ?? 0);
-    update.unlocks_remaining = Number(emp.unlocks_remaining ?? 0) + Number(plan.unlock_quota ?? 0);
-    update.cv_downloads_remaining = Number(emp.cv_downloads_remaining ?? 0) + Number(plan.cv_download_quota ?? 0);
-    // application cap = best (highest) the employer currently holds; NULL = unlimited.
-    if (plan.application_quota != null) {
-      update.applications_cap = emp.applications_cap == null
-        ? plan.application_quota
-        : Math.max(emp.applications_cap, plan.application_quota);
-    }
+
+  // Validity window (v3): paid tiers carry duration in days; Free/Assisted none.
+  update.current_plan_expiry = plan.duration
+    ? new Date(Date.now() + Number(plan.duration) * 86400 * 1000).toISOString()
+    : null;
+
+  // Top up quota counters. NULL quota = unlimited (Smart/Corporate posts) →
+  // leave the counter untouched; the charge path doesn't read it for those.
+  if (plan.job_post_quota != null) {
+    update.job_posts_remaining = Number(emp.job_posts_remaining ?? 0) + Number(plan.job_post_quota);
   }
+  // unlocks_remaining is the COMBINED candidate-database-download counter.
+  if (plan.unlock_quota != null) {
+    update.unlocks_remaining = Number(emp.unlocks_remaining ?? 0) + Number(plan.unlock_quota);
+  }
+  // Applications are unlimited across all v3 tiers.
+  update.applications_cap = null;
+
   await admin.from("employers").update(update).eq("id", emp.id);
 
-  if (plan.is_credit_based && plan.credits) {
-    await admin.from("employer_credit_ledger").insert({
-      employer_id: emp.id, delta: Number(plan.credits), reason: "plan_purchase",
-    });
+  // Activating/renewing a plan un-hides any jobs hidden when a prior plan lapsed.
+  await admin.from("jobs").update({ hidden_by_plan: false })
+    .eq("employer_id", emp.id).eq("hidden_by_plan", true);
+
+  // Referral: a referred employer's FIRST paid purchase credits their referrer.
+  if (opts.paid !== false && Number(plan.price ?? 0) > 0) {
+    await awardReferralOnFirstPurchase(admin, emp);
   }
 }
 
@@ -179,7 +186,16 @@ export async function grantCandidatePlan(admin: any, plan: any, userId: number) 
   if (!profile) return;
 
   const update: Record<string, any> = { current_plan_id: plan.id };
-  // Profile highlight duration (15/30/45 days) reuses boost_status/boost_expiry.
+
+  // Plan validity (v3): paid tiers carry `duration` in days → current_plan_expiry,
+  // which every candidate entitlement check reads. NULL (Free / Assisted) = no
+  // expiry. highlight_days, when present, is the lower-bounded highlight window.
+  const validityDays = plan.duration ?? plan.highlight_days ?? null;
+  update.current_plan_expiry = validityDays
+    ? new Date(Date.now() + Number(validityDays) * 86400 * 1000).toISOString()
+    : null;
+
+  // Profile highlight duration (30/45 days) reuses boost_status/boost_expiry.
   if (plan.highlight_days) {
     const end = new Date(Date.now() + Number(plan.highlight_days) * 86400 * 1000);
     update.boost_status = true;
@@ -191,7 +207,29 @@ export async function grantCandidatePlan(admin: any, plan: any, userId: number) 
       boost_level: plan.tier === "premium" ? "premium" : "basic",
     });
   }
+
+  // Verified Candidate Badge (pro+). Paid = badge for now; a real phone+email
+  // verification flow can supersede this later (it only ever sets, never clears).
+  const flags = (plan.feature_flags ?? {}) as Record<string, unknown>;
+  if (flags.verified_badge === true) update.verified = true;
+
   await admin.from("candidate_profiles").update(update).eq("user_id", userId);
+
+  // Ops-only perks (Priority Interview / Assisted support / Fast interview): the
+  // entitlement is real but fulfillment is manual. Queue a tracked request and
+  // notify the team — no fake automation.
+  const opsPerks: Array<[string, string]> = [
+    ["priority_interview", "Priority interview scheduling"],
+    ["assisted_support", "Assisted support"],
+    ["fast_interview", "Fastest interview scheduling"],
+  ];
+  const requested = opsPerks.filter(([f]) => flags[f] === true);
+  for (const [type] of requested) {
+    await admin.from("candidate_assisted_requests").insert({
+      candidate_id: userId, plan_id: plan.id, request_type: type, status: "open",
+    });
+  }
+  if (requested.length) await notifyAdminsAssisted(admin, userId, plan, requested.map(([, label]) => label));
 
   await admin.from("notifications").insert({
     user_id: userId,
@@ -201,4 +239,19 @@ export async function grantCandidatePlan(admin: any, plan: any, userId: number) 
       : `Your ${plan.plan_name} plan is now active.`,
     notification_type: "system",
   });
+}
+
+/** Notify all admins that a candidate's plan grants ops-fulfilled perks. */
+async function notifyAdminsAssisted(admin: any, userId: number, plan: any, labels: string[]) {
+  const { data: admins } = await admin.from("users").select("id").eq("role", "admin");
+  const { data: cand } = await admin.from("users").select("name").eq("id", userId).maybeSingle();
+  const who = cand?.name ?? `candidate #${userId}`;
+  for (const a of admins ?? []) {
+    await admin.from("notifications").insert({
+      user_id: a.id,
+      title: `Action needed: ${plan.plan_name} candidate`,
+      message: `${who} bought ${plan.plan_name}. Please action: ${labels.join(", ")}.`,
+      notification_type: "system",
+    });
+  }
 }
