@@ -12,10 +12,29 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 
-function fmtSalary(min?: number, max?: number) {
+function fmtSalary(min?: number, max?: number, period?: string) {
   if (!min && !max) return "Salary not disclosed";
   const f = (n: number) => n >= 100000 ? `${(n / 100000).toFixed(1)}L` : `${Math.round(n / 1000)}k`;
-  return `₹${f(min ?? max!)}${min && max ? ` – ${f(max)}` : ""}`;
+  const suffix = period === "yearly" ? "/yr" : "/mo";
+  return `₹${f(min ?? max!)}${min && max ? ` – ${f(max)}` : ""}${suffix}`;
+}
+
+const WORK_MODE_LABEL: Record<string, string> = { wfh: "Work from home", hybrid: "Hybrid", onsite: "On-site" };
+const DEPOSIT_TIMING_LABEL: Record<string, string> = {
+  before_joining: "before joining", at_joining: "at the time of joining", after_joining: "after joining",
+};
+
+// Human label for the experience range stored as min/max months + a type.
+function fmtExperience(type?: string, minM?: number | null, maxM?: number | null) {
+  if (type === "fresher") return "Fresher";
+  const toLabel = (m: number) => {
+    const y = Math.floor(m / 12), mo = m % 12;
+    return [y ? `${y}y` : "", mo ? `${mo}m` : ""].filter(Boolean).join(" ") || "0";
+  };
+  if (minM != null && maxM != null && maxM > 0) return `${toLabel(minM)} – ${toLabel(maxM)} experience`;
+  if (minM != null && minM > 0) return `${toLabel(minM)}+ experience`;
+  if (type === "both") return "Fresher / Experienced";
+  return null;
 }
 
 export default function JobDetail() {
@@ -128,8 +147,12 @@ export default function JobDetail() {
                 {isWalkin && (
                   <Badge tone="brand" icon={<span>🚶</span>}>Walk-in Drive</Badge>
                 )}
-                <Badge tone="brand" icon={<Icon.Coins size={12} />}>{fmtSalary(j.salary_min, j.salary_max)}</Badge>
-                {typeof j.experience_required === "number" && <Badge tone="muted">{j.experience_required}+ yrs experience</Badge>}
+                <Badge tone="brand" icon={<Icon.Coins size={12} />}>{fmtSalary(j.salary_min, j.salary_max, j.salary_period)}</Badge>
+                {j.work_mode && j.work_mode !== "onsite" && <Badge tone="muted" icon={<Icon.MapPin size={12} />}>{WORK_MODE_LABEL[j.work_mode] ?? j.work_mode}</Badge>}
+                {fmtExperience(j.experience_type, j.experience_min_months, j.experience_max_months) && (
+                  <Badge tone="muted">{fmtExperience(j.experience_type, j.experience_min_months, j.experience_max_months)}</Badge>
+                )}
+                {typeof j.vacancies === "number" && j.vacancies > 1 && <Badge tone="muted" icon={<Icon.Users size={12} />}>{j.vacancies} openings</Badge>}
                 {j.is_featured && <Badge tone="accent" icon={<Icon.Sparkles size={12} />}>Featured</Badge>}
               </div>
             </div>
@@ -190,6 +213,64 @@ export default function JobDetail() {
               <h2 className="text-xl">About the role</h2>
               <div className="prose prose-sm mt-3 max-w-none whitespace-pre-wrap text-ink-700">{j.job_description}</div>
             </div>
+
+            {/* Structured job details (vacancies, timing, benefits, requirements) */}
+            {(() => {
+              const timing = j.shift_start
+                ? `${j.shift_start}${j.shift_end ? ` – ${j.shift_end}` : ""}`
+                : null;
+              const benefits: string[] = Array.isArray(j.benefits) ? j.benefits : [];
+              const requirements: string[] = Array.isArray(j.joining_requirements) ? j.joining_requirements : [];
+              const rows: { label: string; value: React.ReactNode }[] = [];
+              if (typeof j.vacancies === "number") rows.push({ label: "Vacancies", value: `${j.vacancies} ${j.vacancies === 1 ? "opening" : "openings"}` });
+              if (j.work_mode) rows.push({ label: "Work mode", value: WORK_MODE_LABEL[j.work_mode] ?? j.work_mode });
+              if (timing) rows.push({ label: "Timing", value: timing });
+              if (j.working_days) rows.push({ label: "Working days", value: j.working_days });
+              if (j.weekly_off) rows.push({ label: "Weekly off", value: j.weekly_off });
+              const show = rows.length > 0 || benefits.length > 0 || requirements.length > 0 || j.has_deposit;
+              if (!show) return null;
+              return (
+                <div className="card space-y-4">
+                  <h2 className="text-xl">Job details</h2>
+                  {rows.length > 0 && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {rows.map((r) => (
+                        <div key={r.label} className="rounded-xl bg-ink-50 p-3">
+                          <div className="text-xs text-ink-500">{r.label}</div>
+                          <div className="font-semibold text-ink-800">{r.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {benefits.length > 0 && (
+                    <div>
+                      <div className="text-sm font-semibold text-ink-700">Incentives & benefits</div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {benefits.map((b) => <span key={b} className="chip">{b}</span>)}
+                      </div>
+                    </div>
+                  )}
+                  {requirements.length > 0 && (
+                    <div>
+                      <div className="text-sm font-semibold text-ink-700">Required at joining</div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {requirements.map((rq) => <span key={rq} className="chip">{rq}</span>)}
+                      </div>
+                    </div>
+                  )}
+                  {j.has_deposit && (
+                    <div className="rounded-xl border border-warning-200 bg-warning-50/60 p-3">
+                      <div className="flex items-center gap-2 text-sm font-semibold text-ink-800">
+                        <Icon.ShieldCheck size={16} className="text-warning-600" /> Security deposit: ₹{Number(j.deposit_amount ?? 0).toLocaleString("en-IN")}
+                        {j.deposit_timing && <span className="font-normal text-ink-600">({DEPOSIT_TIMING_LABEL[j.deposit_timing] ?? j.deposit_timing})</span>}
+                      </div>
+                      {j.deposit_reason && <p className="mt-1 text-sm text-ink-600">{j.deposit_reason}</p>}
+                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. Workistoindia never asks for money to apply. Report scams to report@workistoindia.com.</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {skills.length > 0 && (
               <div className="card">

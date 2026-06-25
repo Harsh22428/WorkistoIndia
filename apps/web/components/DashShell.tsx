@@ -96,6 +96,11 @@ export function DashShell({
     return Array.from(map.entries());
   }, [nav]);
 
+  // Header bell → the role's notifications page, when it has one (candidate,
+  // admin). Roles without a notifications page render no bell rather than a
+  // dead button.
+  const notifHref = React.useMemo(() => nav.find((n) => n.href.includes("/notifications"))?.href ?? null, [nav]);
+
   const isActive = (href: string) => pathname === href || (href !== `/${role}` && pathname?.startsWith(href + "/"));
 
   const Sidebar = (
@@ -161,7 +166,9 @@ export function DashShell({
                   <input className="input w-72 pl-10" placeholder={tShell("search")} />
                 </div>
                 <LanguageSwitcher />
-                <button className="btn-icon btn-outline" aria-label="Notifications"><Icon.Bell /></button>
+                {notifHref && (
+                  <Link href={notifHref} className="btn-icon btn-outline" aria-label="Notifications"><Icon.Bell /></Link>
+                )}
               </div>
 
               <div className="relative">

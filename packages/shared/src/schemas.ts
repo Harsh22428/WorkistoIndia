@@ -13,6 +13,10 @@ import {
   COMMISSION_EVENTS,
   PLAN_TYPES,
   LOCALES,
+  WORK_MODES,
+  SALARY_PERIODS,
+  EXPERIENCE_LEVELS,
+  DEPOSIT_TIMINGS,
 } from "./enums";
 
 // -------- Auth --------
@@ -150,6 +154,12 @@ export const EmployerProfileSchema = z.object({
   company_logo: optionalUrl,
   website: optionalUrl,
   location: z.string().optional(),
+  // Optional: the person/role posting jobs on behalf of the company
+  // (e.g. "HR Manager", "Founder"). Empty string normalised to null.
+  poster_designation: z.preprocess(
+    (v) => (v === "" || v == null ? null : v),
+    z.string().max(120).nullable().optional(),
+  ),
 });
 export type EmployerProfileInput = z.infer<typeof EmployerProfileSchema>;
 
@@ -164,15 +174,49 @@ const optionalDateTime = z.preprocess(
 // Base object (no refinement) — kept separate so callers can derive a partial
 // schema for PATCH/PUT updates. `.superRefine()` returns a ZodEffects, which has
 // no `.partial()`, so update endpoints must use JobUpdateSchema below.
+// Optional free-text field: "" → null so blank optionals store as NULL.
+const optionalText = (max: number) =>
+  z.preprocess((v) => (v === "" || v == null ? null : v), z.string().max(max).nullable().optional());
+
 export const JobBaseSchema = z.object({
   job_title: z.string().min(3),
   job_description: z.string().min(20),
   salary_min: z.number().int().min(0),
   salary_max: z.number().int().min(0),
-  experience_required: z.number().int().min(0).max(60),
+  // Monthly by default (Pricing/UX 0021). Existing rows are 'yearly'.
+  salary_period: z.enum(SALARY_PERIODS).default("monthly"),
+  // Legacy single "years" field — kept for back-compat search/filters. The form
+  // derives it from experience_min_months. The richer range lives below.
+  experience_required: z.number().int().min(0).max(60).default(0),
+  experience_type: z.enum(EXPERIENCE_LEVELS).default("experienced"),
+  experience_min_months: z.number().int().min(0).max(720).optional().nullable(),
+  experience_max_months: z.number().int().min(0).max(720).optional().nullable(),
   skills_required: z.array(z.string()).min(1),
+  // Legacy composed "City, State" string — kept so search/geocode keep working.
   location: z.string().min(2),
+  // Precise location (0021): typed area + selected city/state.
+  area_address: optionalText(300),
+  city: optionalText(120),
+  state: optionalText(120),
   job_type: z.enum(JOB_TYPES),
+  // Number of openings for this role.
+  vacancies: z.number().int().min(1).max(9999).default(1),
+  // Where the work happens.
+  work_mode: z.enum(WORK_MODES).default("onsite"),
+  // Incentives / extra benefits (e.g. "Food", "Insurance", "Accommodation").
+  benefits: z.array(z.string()).default([]),
+  // Job timing + week structure.
+  shift_start:  optionalDateTime,  // HH:MM
+  shift_end:    optionalDateTime,  // HH:MM
+  working_days: optionalText(120), // e.g. "Mon – Sat"
+  weekly_off:   optionalText(120), // e.g. "Sunday"
+  // Documents/equipment the candidate must bring at joining.
+  joining_requirements: z.array(z.string()).default([]),
+  // Security deposit (rare; gated by an anti-fraud disclaimer in the UI).
+  has_deposit: z.boolean().default(false),
+  deposit_amount: z.number().int().min(0).max(10000000).optional().nullable(),
+  deposit_reason: optionalText(500),
+  deposit_timing: z.enum(DEPOSIT_TIMINGS).optional().nullable(),
   sector_id: z.number().int().positive().optional().nullable(),
   category_id: z.number().int().positive().optional().nullable(),
   // Walk-in specific fields (only required when job_type === 'walk_in').
@@ -187,11 +231,26 @@ export const JobBaseSchema = z.object({
   walkin_contact_phone: z.string().max(20).optional().nullable(),
 });
 
-// Cross-field rule: walk-in jobs need a start date + venue. Used for CREATE.
-const walkinRefine = (data: { job_type?: string; walkin_start_date?: string | null; walkin_venue?: string | null }, ctx: z.RefinementCtx) => {
+// Cross-field rules: walk-in jobs need a start date + venue; a job that charges
+// a security deposit must say how much and when. Used for CREATE (and UPDATE).
+const walkinRefine = (
+  data: {
+    job_type?: string;
+    walkin_start_date?: string | null;
+    walkin_venue?: string | null;
+    has_deposit?: boolean;
+    deposit_amount?: number | null;
+    deposit_timing?: string | null;
+  },
+  ctx: z.RefinementCtx,
+) => {
   if (data.job_type === "walk_in") {
     if (!data.walkin_start_date) ctx.addIssue({ code: "custom", path: ["walkin_start_date"], message: "Walk-in start date is required" });
     if (!data.walkin_venue) ctx.addIssue({ code: "custom", path: ["walkin_venue"], message: "Walk-in venue is required" });
+  }
+  if (data.has_deposit) {
+    if (!data.deposit_amount || data.deposit_amount <= 0) ctx.addIssue({ code: "custom", path: ["deposit_amount"], message: "Enter the deposit amount" });
+    if (!data.deposit_timing) ctx.addIssue({ code: "custom", path: ["deposit_timing"], message: "Choose when the deposit is collected" });
   }
 };
 

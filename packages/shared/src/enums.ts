@@ -43,6 +43,22 @@ export type JobType = (typeof JOB_TYPES)[number];
 export const JOB_STATUSES = ["active", "closed", "expired", "pending_approval"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+// Job post enhancements (migration 0021) — richer, optional listing fields.
+export const WORK_MODES = ["onsite", "wfh", "hybrid"] as const;
+export type WorkMode = (typeof WORK_MODES)[number];
+
+// Salary entered per-month by default; existing pre-0021 rows are 'yearly'.
+export const SALARY_PERIODS = ["monthly", "yearly"] as const;
+export type SalaryPeriod = (typeof SALARY_PERIODS)[number];
+
+// Who the job targets on the experience axis.
+export const EXPERIENCE_LEVELS = ["fresher", "experienced", "both"] as const;
+export type ExperienceLevel = (typeof EXPERIENCE_LEVELS)[number];
+
+// When a security deposit (if any) is collected from the candidate.
+export const DEPOSIT_TIMINGS = ["before_joining", "at_joining", "after_joining"] as const;
+export type DepositTiming = (typeof DEPOSIT_TIMINGS)[number];
+
 export const VERIFICATION_STATUSES = ["pending", "verified", "rejected"] as const;
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
 
