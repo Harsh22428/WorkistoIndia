@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpay";
+import { INDIAN_STATES } from "@/lib/india";
+import { DISTRICTS_BY_STATE } from "@/lib/india-districts";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PriceCard } from "@/components/ui/PriceCard";
@@ -19,6 +21,32 @@ const JOB_TYPES = [
   { v: "internship", l: "Internship" },
   { v: "walk_in", l: "🚶 Walk-in Drive" },
 ];
+
+const WORK_MODES = [
+  { v: "onsite", l: "On-site", icon: "🏢" },
+  { v: "wfh", l: "Work from home", icon: "🏠" },
+  { v: "hybrid", l: "Hybrid", icon: "🔀" },
+];
+
+const EXPERIENCE_TYPES = [
+  { v: "fresher", l: "Fresher" },
+  { v: "experienced", l: "Experienced" },
+  { v: "both", l: "Both" },
+];
+
+const DEPOSIT_TIMINGS = [
+  { v: "before_joining", l: "Before joining" },
+  { v: "at_joining", l: "At the time of joining" },
+  { v: "after_joining", l: "After joining" },
+];
+
+const WEEKLY_OFF_OPTIONS = ["Sunday", "Saturday", "Sunday + alternate Saturday", "Rotational", "No fixed off"];
+
+const BENEFIT_PRESETS = ["Food", "Accommodation / Stay", "Insurance", "Travel allowance", "PF & ESI", "Performance bonus", "Paid leave"];
+const REQUIREMENT_PRESETS = ["Aadhaar card", "PAN card", "Passport photos", "Educational certificates", "Experience letter", "Bank passbook"];
+
+// Vacancy dropdown — single openings up to 10, then a few common bulk steps.
+const VACANCY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 50, 100];
 
 export default function PostJob() {
   const router = useRouter();
@@ -38,14 +66,26 @@ export default function PostJob() {
   });
 
   const [f, setF] = useState<any>({
-    job_title: "", job_description: "", salary_min: 0, salary_max: 0,
-    experience_required: 0, skills_required: [] as string[], location: "", job_type: "full_time",
+    job_title: "", job_description: "",
+    salary_min: 0, salary_max: 0, salary_period: "monthly",
+    experience_type: "experienced",
+    exp_min_years: 0, exp_min_months: 0, exp_max_years: 0, exp_max_months: 0,
+    skills_required: [] as string[],
+    // Precise location
+    area_address: "", city: "", state: "",
+    job_type: "full_time",
+    vacancies: 1, work_mode: "onsite",
+    benefits: [] as string[],
+    shift_start: "", shift_end: "", working_days: "", weekly_off: "",
+    joining_requirements: [] as string[],
+    has_deposit: false, deposit_amount: 0, deposit_reason: "", deposit_timing: "",
     sector_id: null, category_id: null,
     walkin_start_date: "", walkin_end_date: "", walkin_start_time: "",
     walkin_end_time: "", walkin_venue: "", walkin_contact_name: "", walkin_contact_phone: "",
   });
   const [err, setErr] = useState("");
   const [skillInput, setSkillInput] = useState("");
+  const [reqInput, setReqInput] = useState("");
 
   // Add one or more skills as chips. Splitting on commas keeps paste ("a, b, c")
   // working and matches what employers expect from the old comma field.
@@ -60,6 +100,23 @@ export default function PostJob() {
   }
   function removeSkill(s: string) {
     setF((prev: any) => ({ ...prev, skills_required: (prev.skills_required as string[]).filter((x) => x !== s) }));
+  }
+
+  // Generic toggle for chip-style multi-selects (benefits, joining requirements).
+  function toggleInList(key: string, value: string) {
+    setF((prev: any) => {
+      const list: string[] = Array.isArray(prev[key]) ? prev[key] : [];
+      return { ...prev, [key]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] };
+    });
+  }
+  function addRequirement() {
+    const parts = reqInput.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) return;
+    setF((prev: any) => {
+      const existing: string[] = Array.isArray(prev.joining_requirements) ? prev.joining_requirements : [];
+      return { ...prev, joining_requirements: Array.from(new Set([...existing, ...parts])) };
+    });
+    setReqInput("");
   }
 
   // Sector / category / role state
@@ -111,18 +168,39 @@ export default function PostJob() {
     setShowRoleSuggestions(false);
   }
 
+  // Build the API payload from form state: compose the legacy `location` string
+  // (keeps search/geocode working), fold experience years+months into months,
+  // and null-out deposit fields when no deposit is charged.
+  function buildPayload() {
+    const isFresher = f.experience_type === "fresher";
+    const expMinMonths = isFresher ? 0 : Number(f.exp_min_years || 0) * 12 + Number(f.exp_min_months || 0);
+    const expMaxRaw = Number(f.exp_max_years || 0) * 12 + Number(f.exp_max_months || 0);
+    const expMaxMonths = isFresher ? 0 : (expMaxRaw > 0 ? expMaxRaw : null);
+    const location = [f.area_address, f.city, f.state].map((p) => String(p || "").trim()).filter(Boolean).join(", ");
+    return {
+      ...f,
+      location,
+      salary_min: Number(f.salary_min) || 0,
+      salary_max: Number(f.salary_max) || 0,
+      vacancies: Number(f.vacancies) || 1,
+      experience_min_months: expMinMonths,
+      experience_max_months: expMaxMonths,
+      // Legacy years field, derived from the min of the new range (used by search filters).
+      experience_required: Math.min(60, Math.floor(expMinMonths / 12)),
+      has_deposit: !!f.has_deposit,
+      deposit_amount: f.has_deposit ? (Number(f.deposit_amount) || 0) : null,
+      deposit_reason: f.has_deposit ? (f.deposit_reason || null) : null,
+      deposit_timing: f.has_deposit ? (f.deposit_timing || null) : null,
+      skills_required: Array.isArray(f.skills_required)
+        ? f.skills_required
+        : String(f.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean),
+    };
+  }
+
   const post = useMutation({
     mutationFn: () => api("/api/employer/post-job", {
       method: "POST",
-      body: JSON.stringify({
-        ...f,
-        salary_min: Number(f.salary_min),
-        salary_max: Number(f.salary_max),
-        experience_required: Number(f.experience_required),
-        skills_required: Array.isArray(f.skills_required)
-          ? f.skills_required
-          : String(f.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean),
-      }),
+      body: JSON.stringify(buildPayload()),
     }),
     onSuccess: () => router.push("/employer/jobs?posted=1"),
     onError: (e: any) => setErr(apiErrorMessage(e)),
@@ -152,6 +230,31 @@ export default function PostJob() {
     );
   }
 
+  function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!Array.isArray(f.skills_required) || f.skills_required.length === 0) {
+      setErr("Add at least one required skill.");
+      return;
+    }
+    if (!String(f.city).trim() || !String(f.state).trim()) {
+      setErr("Add the job's city and state.");
+      return;
+    }
+    if (f.has_deposit && (!Number(f.deposit_amount) || !f.deposit_timing)) {
+      setErr("For a security deposit, enter the amount and when it's collected.");
+      return;
+    }
+    setErr("");
+    // No posting capacity (no plan / out of posts / expired) → surface the
+    // "Buy a plan" step. The filled form stays intact behind it.
+    if (!canPost) { setShowPlans(true); return; }
+    post.mutate();
+  }
+
+  const salaryUnit = f.salary_period === "yearly" ? "₹/yr" : "₹/month";
+  const benefits: string[] = Array.isArray(f.benefits) ? f.benefits : [];
+  const requirements: string[] = Array.isArray(f.joining_requirements) ? f.joining_requirements : [];
+
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <Card>
@@ -161,18 +264,7 @@ export default function PostJob() {
             ? "Uses 1 job post from your plan. Goes live after admin approval — usually within an hour."
             : "Fill in the details — you'll pick a plan before it publishes. Goes live after admin approval."}
         />
-        <form className="space-y-5" onSubmit={(e) => {
-          e.preventDefault();
-          if (!Array.isArray(f.skills_required) || f.skills_required.length === 0) {
-            setErr("Add at least one required skill.");
-            return;
-          }
-          setErr("");
-          // No posting capacity (no plan / out of posts / expired) → surface the
-          // "Buy a plan" step. The filled form stays intact behind it.
-          if (!canPost) { setShowPlans(true); return; }
-          post.mutate();
-        }}>
+        <form className="space-y-5" onSubmit={onSubmit}>
 
           {/* Sector → Category picker */}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -247,26 +339,113 @@ export default function PostJob() {
             <p className="help">At least 20 characters — describe the role, responsibilities, and ideal candidate.</p>
           </div>
 
+          {/* Openings & work mode */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="field">
-              <label className="label">Salary minimum (₹/yr)</label>
-              <input className="input" type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} />
+              <label className="label">Number of vacancies</label>
+              <select className="select" value={f.vacancies} onChange={(e) => setF({ ...f, vacancies: Number(e.target.value) })}>
+                {VACANCY_OPTIONS.map((n) => (
+                  <option key={n} value={n}>{n === 100 ? "100+" : n}{n === 1 ? " opening" : " openings"}</option>
+                ))}
+              </select>
             </div>
             <div className="field">
-              <label className="label">Salary maximum (₹/yr)</label>
-              <input className="input" type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} />
-            </div>
-            <div className="field">
-              <label className="label">Experience (yrs)</label>
-              <input className="input" type="number" min={0} value={f.experience_required} onChange={(e) => setF({ ...f, experience_required: e.target.value })} />
-            </div>
-            <div className="field">
-              <label className="label">Location <span className="text-danger-600">*</span></label>
-              <div className="relative">
-                <Icon.MapPin className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={16} />
-                <input className="input pl-10" required value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder="City, state" />
+              <label className="label">Work location type</label>
+              <div className="flex flex-wrap gap-2">
+                {WORK_MODES.map((m) => (
+                  <button key={m.v} type="button" onClick={() => setF({ ...f, work_mode: m.v })} className={f.work_mode === m.v ? "chip-active" : "chip"}>
+                    <span className="mr-1">{m.icon}</span>{m.l}
+                  </button>
+                ))}
               </div>
             </div>
+          </div>
+
+          {/* Precise location */}
+          <div className="rounded-2xl border border-ink-100 bg-ink-50/40 p-4 space-y-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink-700">
+              <Icon.MapPin size={16} className="text-brand" /> Job location
+            </div>
+            <div className="field">
+              <label className="label">Area / locality <span className="text-ink-400">(optional)</span></label>
+              <input className="input" value={f.area_address} onChange={(e) => setF({ ...f, area_address: e.target.value })} placeholder="e.g. Sector 18, near Metro Station" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="field">
+                <label className="label">State <span className="text-danger-600">*</span></label>
+                <select className="select" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value, city: "" })} required>
+                  <option value="">— Select state —</option>
+                  {INDIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label className="label">City / District <span className="text-danger-600">*</span></label>
+                <input
+                  className="input"
+                  list="india-districts"
+                  value={f.city}
+                  onChange={(e) => setF({ ...f, city: e.target.value })}
+                  placeholder={f.state ? "Pick a district or type your city" : "Select a state first"}
+                  disabled={!f.state}
+                  required
+                />
+                <datalist id="india-districts">
+                  {(f.state ? (DISTRICTS_BY_STATE[f.state] ?? []) : []).map((c) => <option key={c} value={c} />)}
+                </datalist>
+                {f.state && <p className="help">Districts of {f.state} are listed — or type any specific town/city.</p>}
+              </div>
+            </div>
+          </div>
+
+          {/* Salary (monthly by default) */}
+          <div className="field">
+            <div className="flex items-center justify-between">
+              <label className="label mb-0">Salary</label>
+              <div className="flex gap-1.5">
+                {[{ v: "monthly", l: "Monthly" }, { v: "yearly", l: "Yearly" }].map((p) => (
+                  <button key={p.v} type="button" onClick={() => setF({ ...f, salary_period: p.v })} className={`rounded-full px-3 py-1 text-xs font-semibold ${f.salary_period === p.v ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{p.l}</button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-2 grid gap-4 sm:grid-cols-2">
+              <div className="field">
+                <label className="label">Minimum ({salaryUnit})</label>
+                <input className="input" type="number" min={0} value={f.salary_min} onChange={(e) => setF({ ...f, salary_min: e.target.value })} placeholder="e.g. 18000" />
+              </div>
+              <div className="field">
+                <label className="label">Maximum ({salaryUnit})</label>
+                <input className="input" type="number" min={0} value={f.salary_max} onChange={(e) => setF({ ...f, salary_max: e.target.value })} placeholder="e.g. 25000" />
+              </div>
+            </div>
+            <p className="help">Leave blank if not disclosing. Listings with a salary range get more applicants.</p>
+          </div>
+
+          {/* Experience */}
+          <div className="field">
+            <label className="label">Experience</label>
+            <div className="flex flex-wrap gap-2">
+              {EXPERIENCE_TYPES.map((t) => (
+                <button key={t.v} type="button" onClick={() => setF({ ...f, experience_type: t.v })} className={f.experience_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
+              ))}
+            </div>
+            {f.experience_type !== "fresher" && (
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <div className="field">
+                  <label className="label">Minimum</label>
+                  <div className="flex gap-2">
+                    <input className="input" type="number" min={0} value={f.exp_min_years} onChange={(e) => setF({ ...f, exp_min_years: e.target.value })} placeholder="Years" />
+                    <input className="input" type="number" min={0} max={11} value={f.exp_min_months} onChange={(e) => setF({ ...f, exp_min_months: e.target.value })} placeholder="Months" />
+                  </div>
+                </div>
+                <div className="field">
+                  <label className="label">Maximum <span className="text-ink-400">(optional)</span></label>
+                  <div className="flex gap-2">
+                    <input className="input" type="number" min={0} value={f.exp_max_years} onChange={(e) => setF({ ...f, exp_max_years: e.target.value })} placeholder="Years" />
+                    <input className="input" type="number" min={0} max={11} value={f.exp_max_months} onChange={(e) => setF({ ...f, exp_max_months: e.target.value })} placeholder="Months" />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -291,6 +470,119 @@ export default function PostJob() {
               {(!f.skills_required || f.skills_required.length === 0) && <p className="text-sm text-ink-500">No skills yet — add a few above.</p>}
             </div>
             <p className="help">Press Enter or click Add. 3–8 skills works best for AI matching.</p>
+          </div>
+
+          {/* Job timing & working days */}
+          <div className="rounded-2xl border border-ink-100 bg-ink-50/40 p-4 space-y-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink-700">
+              <Icon.Calendar size={16} className="text-brand" /> Timing & working days <span className="text-ink-400 font-normal">(optional)</span>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="field">
+                <label className="label">Shift starts</label>
+                <input className="input" type="time" value={f.shift_start} onChange={(e) => setF({ ...f, shift_start: e.target.value })} />
+              </div>
+              <div className="field">
+                <label className="label">Shift ends</label>
+                <input className="input" type="time" value={f.shift_end} onChange={(e) => setF({ ...f, shift_end: e.target.value })} />
+              </div>
+              <div className="field">
+                <label className="label">Working days</label>
+                <input className="input" value={f.working_days} onChange={(e) => setF({ ...f, working_days: e.target.value })} placeholder="e.g. Mon – Sat" />
+              </div>
+              <div className="field">
+                <label className="label">Weekly off</label>
+                <select className="select" value={f.weekly_off} onChange={(e) => setF({ ...f, weekly_off: e.target.value })}>
+                  <option value="">— Select —</option>
+                  {WEEKLY_OFF_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Benefits / incentives */}
+          <div className="field">
+            <label className="label">Incentives & benefits <span className="text-ink-400">(optional)</span></label>
+            <div className="flex flex-wrap gap-2">
+              {BENEFIT_PRESETS.map((b) => (
+                <button key={b} type="button" onClick={() => toggleInList("benefits", b)} className={benefits.includes(b) ? "chip-active" : "chip"}>{b}</button>
+              ))}
+            </div>
+            {benefits.filter((b) => !BENEFIT_PRESETS.includes(b)).length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {benefits.filter((b) => !BENEFIT_PRESETS.includes(b)).map((b) => (
+                  <span key={b} className="chip-active">{b}<button type="button" onClick={() => toggleInList("benefits", b)} className="ml-1" aria-label={`Remove ${b}`}><Icon.X size={12} /></button></span>
+                ))}
+              </div>
+            )}
+            <p className="help">Extra perks beyond salary — tap to add. Helps your job stand out.</p>
+          </div>
+
+          {/* Documents / equipment required at joining */}
+          <div className="field">
+            <label className="label">Required at joining <span className="text-ink-400">(optional)</span></label>
+            <div className="flex flex-wrap gap-2">
+              {REQUIREMENT_PRESETS.map((rq) => (
+                <button key={rq} type="button" onClick={() => toggleInList("joining_requirements", rq)} className={requirements.includes(rq) ? "chip-active" : "chip"}>{rq}</button>
+              ))}
+            </div>
+            <div className="mt-3 flex gap-2">
+              <input
+                className="input flex-1"
+                placeholder="Add custom — e.g. Own bike, Driving licence"
+                value={reqInput}
+                onChange={(e) => setReqInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addRequirement(); } }}
+              />
+              <Button type="button" onClick={addRequirement} leftIcon={<Icon.Plus size={14} />}>Add</Button>
+            </div>
+            {requirements.filter((rq) => !REQUIREMENT_PRESETS.includes(rq)).length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {requirements.filter((rq) => !REQUIREMENT_PRESETS.includes(rq)).map((rq) => (
+                  <span key={rq} className="chip-active">{rq}<button type="button" onClick={() => toggleInList("joining_requirements", rq)} className="ml-1" aria-label={`Remove ${rq}`}><Icon.X size={12} /></button></span>
+                ))}
+              </div>
+            )}
+            <p className="help">Documents or equipment the candidate should bring to join.</p>
+          </div>
+
+          {/* Security deposit */}
+          <div className="rounded-2xl border border-warning-200 bg-warning-50/50 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-ink-800">Security deposit</div>
+                <p className="text-xs text-ink-500">Does this job require any deposit (e.g. for a bag, gadget, or equipment)?</p>
+              </div>
+              <div className="flex gap-1.5 shrink-0">
+                {[{ v: false, l: "No" }, { v: true, l: "Yes" }].map((o) => (
+                  <button key={String(o.v)} type="button" onClick={() => setF({ ...f, has_deposit: o.v })} className={`rounded-full px-3 py-1 text-xs font-semibold ${f.has_deposit === o.v ? "bg-brand text-white" : "bg-white text-ink-600 border border-ink-200"}`}>{o.l}</button>
+                ))}
+              </div>
+            </div>
+            {f.has_deposit && (
+              <div className="space-y-3">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="field">
+                    <label className="label">Deposit amount (₹) <span className="text-danger-600">*</span></label>
+                    <input className="input" type="number" min={0} value={f.deposit_amount} onChange={(e) => setF({ ...f, deposit_amount: e.target.value })} placeholder="e.g. 2000" />
+                  </div>
+                  <div className="field">
+                    <label className="label">When is it collected? <span className="text-danger-600">*</span></label>
+                    <select className="select" value={f.deposit_timing} onChange={(e) => setF({ ...f, deposit_timing: e.target.value })}>
+                      <option value="">— Select —</option>
+                      {DEPOSIT_TIMINGS.map((d) => <option key={d.v} value={d.v}>{d.l}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div className="field">
+                  <label className="label">Why are you charging it?</label>
+                  <textarea className="textarea" rows={2} value={f.deposit_reason} onChange={(e) => setF({ ...f, deposit_reason: e.target.value })} placeholder="e.g. Refundable deposit for company-issued delivery bag & device" />
+                </div>
+                <div className="rounded-xl bg-danger-50 p-3 text-xs text-danger-700">
+                  ⚠️ <strong>Anti-fraud rules:</strong> Deposit terms must be genuine and refundable as stated. Demanding money under false pretexts is fraud — any such account will be <strong>permanently banned</strong> and reported as per applicable law. Candidates are advised to verify the employer before paying anything.
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="field">

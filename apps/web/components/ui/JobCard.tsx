@@ -12,6 +12,9 @@ export type JobCardData = {
   job_type?: string;
   salary_min?: number;
   salary_max?: number;
+  salary_period?: string;
+  work_mode?: string;
+  vacancies?: number;
   experience_required?: number;
   skills_required?: string | string[];
   is_featured?: boolean;
@@ -27,12 +30,15 @@ export type JobCardData = {
   walkin_venue?: string;
 };
 
-function fmtSalary(min?: number, max?: number) {
+function fmtSalary(min?: number, max?: number, period?: string) {
   if (!min && !max) return "Salary not disclosed";
   const f = (n: number) => n >= 100000 ? `${(n / 100000).toFixed(1)}L` : `${Math.round(n / 1000)}k`;
-  if (min && max) return `₹${f(min)} – ${f(max)}`;
-  return `₹${f((min ?? max)!)}`;
+  const suffix = period === "yearly" ? "/yr" : "/mo";
+  const range = min && max ? `₹${f(min)} – ${f(max)}` : `₹${f((min ?? max)!)}`;
+  return `${range}${suffix}`;
 }
+
+const WORK_MODE_LABEL: Record<string, string> = { wfh: "Work from home", hybrid: "Hybrid", onsite: "On-site" };
 
 function asSkills(s?: string | string[]) {
   if (!s) return [];
@@ -114,8 +120,10 @@ export function JobCard({ job, compact }: { job: JobCardData; compact?: boolean 
             </span>
           )}
           {!isWalkin && job.job_type && <span className="inline-flex items-center gap-1.5"><Icon.Briefcase size={14} /> {job.job_type.replace(/_/g, " ")}</span>}
-          {(job.salary_min || job.salary_max) && <span className="inline-flex items-center gap-1.5"><Icon.Coins size={14} /> {fmtSalary(job.salary_min, job.salary_max)}</span>}
+          {job.work_mode && job.work_mode !== "onsite" && <span className="inline-flex items-center gap-1.5"><Icon.MapPin size={14} /> {WORK_MODE_LABEL[job.work_mode] ?? job.work_mode}</span>}
+          {(job.salary_min || job.salary_max) && <span className="inline-flex items-center gap-1.5"><Icon.Coins size={14} /> {fmtSalary(job.salary_min, job.salary_max, job.salary_period)}</span>}
           {typeof job.experience_required === "number" && <span className="inline-flex items-center gap-1.5"><Icon.TrendingUp size={14} /> {job.experience_required}+ yrs</span>}
+          {typeof job.vacancies === "number" && job.vacancies > 1 && <span className="inline-flex items-center gap-1.5"><Icon.Users size={14} /> {job.vacancies} openings</span>}
         </div>
 
         {!compact && skills.length > 0 && (

@@ -211,16 +211,31 @@ export async function notifyApplicationStatus(applicationId: number, status: str
   const admin = supabaseAdmin();
   const { data: app } = await admin
     .from("applications")
-    .select("candidate_id, jobs(job_title, employers(company_name))")
+    .select("candidate_id, job_id, jobs(job_title, employer_id, employers(company_name))")
     .eq("id", applicationId)
     .single();
   if (!app) return;
   const jobAny = app.jobs as any;
-  const data = {
+  const data: Record<string, any> = {
     job_title: jobAny?.job_title ?? "",
     company: jobAny?.employers?.company_name ?? "",
     ...extra,
   };
+  // Shortlisted candidates can call the employer for the next round, so include
+  // the employer's registered mobile (employers.user_id → users.mobile). Looked
+  // up separately so a miss here never blocks the notification itself.
+  if (status === "shortlisted") {
+    let phone: string | null = null;
+    const employerId = jobAny?.employer_id;
+    if (employerId) {
+      const { data: emp } = await admin.from("employers").select("user_id").eq("id", employerId).maybeSingle();
+      if (emp?.user_id) {
+        const { data: u } = await admin.from("users").select("mobile").eq("id", emp.user_id).maybeSingle();
+        phone = u?.mobile ?? null;
+      }
+    }
+    data.employer_phone = phone ?? "the number on your applications page";
+  }
   const keyMap: Record<string, string> = {
     viewed: "app_viewed",
     shortlisted: "app_shortlisted",

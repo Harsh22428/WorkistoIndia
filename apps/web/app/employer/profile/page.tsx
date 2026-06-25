@@ -18,9 +18,10 @@ type Form = {
   website: string;
   location: string;
   company_logo: string;
+  poster_designation: string;
 };
 
-const EMPTY: Form = { company_name: "", industry: "", company_description: "", website: "", location: "", company_logo: "" };
+const EMPTY: Form = { company_name: "", industry: "", company_description: "", website: "", location: "", company_logo: "", poster_designation: "" };
 
 export default function EmpProfile() {
   const { data, isLoading, refetch } = useQuery({ queryKey: ["emp-profile"], queryFn: () => api("/api/employer/profile") });
@@ -68,6 +69,13 @@ export default function EmpProfile() {
             <Input label="Industry" value={f.industry} onChange={set("industry")} placeholder="e.g. IT Services" />
             <Input label="Location" value={f.location} onChange={set("location")} placeholder="City, State" />
           </div>
+          <Input
+            label="Your designation (optional)"
+            value={f.poster_designation}
+            onChange={set("poster_designation")}
+            placeholder="e.g. HR Manager, Founder, Recruitment Head"
+            hint="The role of the person posting jobs on behalf of the company. Not shown publicly."
+          />
           <Textarea label="Description" rows={4} value={f.company_description} onChange={set("company_description")} hint="A short pitch about your company." />
           <div className="grid gap-4 md:grid-cols-2">
             <Input label="Website" type="url" value={f.website} onChange={set("website")} placeholder="https://…" />
@@ -94,5 +102,6 @@ function pick(e: any): Partial<Form> {
     website: e.website ?? "",
     location: e.location ?? "",
     company_logo: e.company_logo ?? "",
+    poster_designation: e.poster_designation ?? "",
   };
 }

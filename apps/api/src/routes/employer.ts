@@ -402,7 +402,21 @@ r.post("/schedule-interview", async (req, res, next) => {
       mode: input.mode, location: input.location, link: input.link,
     }).select().single();
     await admin.from("applications").update({ application_status: "shortlisted" }).eq("id", input.application_id);
-    await notifyApplicationStatus(input.application_id, "interview", { date: input.date, mode: input.mode });
+    // Store the full interview details in the notification meta so the candidate
+    // can open it and actually reach the interview (join link / venue / mode).
+    const modeLabel = input.mode === "online" ? "Online" : input.mode === "phone" ? "Phone call" : "In-person";
+    let whenLabel = input.date;
+    try { whenLabel = new Date(input.date).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }); } catch { /* keep raw */ }
+    const details = [modeLabel, input.location, input.link].filter(Boolean).join(" · ");
+    await notifyApplicationStatus(input.application_id, "interview", {
+      date: whenLabel,
+      mode: input.mode,
+      mode_label: modeLabel,
+      location: input.location ?? null,
+      link: input.link ?? null,
+      details,
+      application_id: input.application_id,
+    });
     res.status(201).json({ interview: data });
   } catch (e) { next(e); }
 });
