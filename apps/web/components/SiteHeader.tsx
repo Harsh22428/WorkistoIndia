@@ -72,9 +72,12 @@ export function SiteHeader() {
     <>
       <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/80 backdrop-blur supports-[backdrop-filter]:bg-white/70">
         <div className="container-app flex h-16 items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
+          <Link href="/" className="flex items-center gap-2 font-display font-bold tracking-tight">
             <Logo size={36} priority />
-            <span className="text-brand-700">{t("brand")}</span>
+            <span className="flex flex-col leading-tight">
+              <span className="text-xl text-brand-700">{t("brand")}</span>
+              <span className="text-[11px] font-medium text-ink-500">{t("brandTagline")}</span>
+            </span>
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex">
@@ -163,14 +166,17 @@ export function SiteFooter() {
       <div className="container-app py-10 md:py-14">
         <div className="grid gap-8 md:grid-cols-12">
           <div className="md:col-span-4">
-            <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold">
+            <Link href="/" className="flex items-center gap-2 font-display font-bold">
               <Logo size={36} />
-              {t("brand")}
+              <span className="flex flex-col leading-tight">
+                <span className="text-xl">{t("brand")}</span>
+                <span className="text-[11px] font-medium text-ink-500">{t("brandTagline")}</span>
+              </span>
             </Link>
             <p className="mt-3 max-w-sm text-sm text-ink-600">{t("tagline")}</p>
             <div className="mt-4 flex gap-2">
-              <a className="btn-icon btn-outline" aria-label="Email" href="mailto:hi@workistoindia.com"><Icon.Mail /></a>
-              <a className="btn-icon btn-outline" aria-label="Phone" href="tel:+910000000000"><Icon.Phone /></a>
+              <a className="btn-icon btn-outline" aria-label="Email" href="mailto:support@workistoindia.com"><Icon.Mail /></a>
+              <a className="btn-icon btn-outline" aria-label="Phone" href="tel:+91 9569865556"><Icon.Phone /></a>
               <a className="btn-icon btn-outline" aria-label="Website" href="#"><Icon.Globe /></a>
             </div>
           </div>
