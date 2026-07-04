@@ -8,10 +8,11 @@ import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 import { motion, AnimatePresence } from "framer-motion";
 
-// Launch toggle: while WhatsApp Business verification is pending we verify only
-// email. Set NEXT_PUBLIC_REQUIRE_MOBILE_OTP=true (and REQUIRE_MOBILE_OTP=true on
-// the API) to re-enable mobile OTP within the verification step.
-const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
+// Primary verification channel. When true (default once WhatsApp Business is
+// live) signup verifies over WhatsApp first and only falls back to email OTP if
+// WhatsApp delivery fails or the user has no WhatsApp. Set
+// NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY=false to revert to email-only verification.
+const WHATSAPP_OTP_PRIMARY = process.env.NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY !== "false";
 
 const ERROR_MESSAGES: Record<string, string> = {
   validation_error: "Please check your details and try again.",
@@ -21,13 +22,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   otp_expired: "That code has expired. Request a new one.",
   otp_invalid: "Incorrect code. Please try again.",
   otp_attempts_exceeded: "Too many incorrect attempts. Request a new code.",
+  verification_required: "Please verify your WhatsApp or email to continue.",
   email_token_required: "Email verification expired. Please verify your email again.",
   email_token_expired: "Email verification expired. Please verify your email again.",
   email_token_invalid: "Email verification failed. Please verify your email again.",
   email_token_mismatch: "Email changed. Please verify the new address.",
-  signup_token_required: "Phone verification expired. Please verify your phone again.",
-  signup_token_expired: "Phone verification expired. Please verify your phone again.",
-  signup_token_invalid: "Phone verification failed. Please verify your phone again.",
+  signup_token_required: "Phone verification expired. Please verify your WhatsApp again.",
+  signup_token_expired: "Phone verification expired. Please verify your WhatsApp again.",
+  signup_token_invalid: "Phone verification failed. Please verify your WhatsApp again.",
   signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
 };
 function friendlyError(e: any): string {
@@ -40,7 +42,7 @@ const MAX_PHOTO_BYTES = 600_000; // 600 KB limit
 
 const STEPS = [
   { n: 1, label: "Basic info" },
-  { n: 2, label: REQUIRE_MOBILE_OTP ? "Verify" : "Verify email" },
+  { n: 2, label: "Verify" },
   { n: 3, label: "KYC documents" },
 ];
 
@@ -98,15 +100,16 @@ export default function ArcRegister() {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  // Within step 2: verify email first, then mobile (only when enabled).
-  const [verifyStage, setVerifyStage] = useState<"email" | "mobile">("email");
+  // Within step 2: WhatsApp (primary) first, email OTP as the fallback.
+  const [verifyStage, setVerifyStage] = useState<"whatsapp" | "email">("whatsapp");
+  const [otp, setOtp] = useState("");
+  const [channel, setChannel] = useState<"whatsapp" | "sms" | null>(null);
+  const [signupToken, setSignupToken] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
   const [emailToken, setEmailToken] = useState("");
-  const [otp, setOtp] = useState("");
-  const [channel, setChannel] = useState<"whatsapp" | "voice" | "sms" | null>(null);
-  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "voice">("whatsapp");
+  // True when we landed on the email stage because WhatsApp delivery failed.
+  const [emailWasAutoFallback, setEmailWasAutoFallback] = useState(false);
   const [resendIn, setResendIn] = useState(0);
-  const [signupToken, setSignupToken] = useState("");
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -114,21 +117,86 @@ export default function ArcRegister() {
     return () => clearTimeout(t);
   }, [resendIn]);
 
-  // ── Step 1 → 2: send email OTP ────────────────────────────────────
-  async function sendEmailOtp(e: React.FormEvent) {
+  // ── Step 1 → 2: start verification ────────────────────────────────
+  async function submitDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!agreed) { setErr("Please accept the Terms & Privacy Policy to continue."); return; }
     setErr(""); setLoading(true);
     try {
-      await api("/api/auth/send-email-otp", {
-        method: "POST",
-        body: JSON.stringify({ email: form.email }),
-      });
-      setVerifyStage("email");
+      if (WHATSAPP_OTP_PRIMARY) {
+        await startWhatsApp();
+      } else {
+        await startEmailFallback(false);
+      }
       setStep(2);
-      setEmailOtp("");
+    } catch (e: any) {
+      // WhatsApp delivery failed at the send step → fall back to email.
+      if (WHATSAPP_OTP_PRIMARY) {
+        try { await startEmailFallback(true); setStep(2); }
+        catch (e2: any) { setErr(friendlyError(e2)); }
+      } else {
+        setErr(friendlyError(e));
+      }
+    } finally { setLoading(false); }
+  }
+
+  // ── WhatsApp (primary) ────────────────────────────────────────────
+  async function startWhatsApp() {
+    const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
+      "/api/auth/send-otp",
+      { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: "whatsapp" }) },
+    );
+    setChannel(res.channel === "sms" ? "sms" : "whatsapp");
+    setVerifyStage("whatsapp");
+    setOtp("");
+    setResendIn(RESEND_COOLDOWN);
+  }
+
+  async function resendWhatsApp() {
+    if (resendIn > 0 || loading) return;
+    setErr(""); setLoading(true);
+    try {
+      const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
+        "/api/auth/send-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: "whatsapp" }) },
+      );
+      setChannel(res.channel === "sms" ? "sms" : "whatsapp");
       setResendIn(RESEND_COOLDOWN);
     } catch (e: any) { setErr(friendlyError(e)); }
+    finally { setLoading(false); }
+  }
+
+  async function verifyWhatsApp(e: React.FormEvent) {
+    e.preventDefault(); setErr(""); setLoading(true);
+    try {
+      const { signup_token } = await api<{ verified: true; signup_token: string }>(
+        "/api/auth/verify-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, otp }) },
+      );
+      setSignupToken(signup_token);
+      setEmailToken("");
+      setStep(3);
+    } catch (e: any) { setErr(friendlyError(e)); }
+    finally { setLoading(false); }
+  }
+
+  // ── Email (fallback) ──────────────────────────────────────────────
+  async function startEmailFallback(auto: boolean) {
+    await api("/api/auth/send-email-otp", {
+      method: "POST",
+      body: JSON.stringify({ email: form.email }),
+    });
+    setEmailWasAutoFallback(auto);
+    setVerifyStage("email");
+    setEmailOtp("");
+    setResendIn(RESEND_COOLDOWN);
+  }
+
+  async function switchToEmail() {
+    if (loading) return;
+    setErr(""); setLoading(true);
+    try { await startEmailFallback(false); }
+    catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
   }
 
@@ -142,7 +210,6 @@ export default function ArcRegister() {
     finally { setLoading(false); }
   }
 
-  // ── Step 2 (email): verify email, then mobile (if enabled) or KYC ──
   async function verifyEmail(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setLoading(true);
     try {
@@ -151,45 +218,7 @@ export default function ArcRegister() {
         { method: "POST", body: JSON.stringify({ email: form.email, otp: emailOtp }) },
       );
       setEmailToken(email_token);
-      if (REQUIRE_MOBILE_OTP) {
-        await sendMobileOtp();
-        setVerifyStage("mobile");
-        setResendIn(RESEND_COOLDOWN);
-      } else {
-        setStep(3);
-      }
-    } catch (e: any) { setErr(friendlyError(e)); }
-    finally { setLoading(false); }
-  }
-
-  // ── Mobile OTP (only when REQUIRE_MOBILE_OTP) ──
-  async function sendMobileOtp(channelOverride?: "whatsapp" | "voice") {
-    const useChannel = channelOverride ?? preferredChannel;
-    const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
-      "/api/auth/send-otp",
-      { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: useChannel }) },
-    );
-    setChannel(res.channel);
-    setPreferredChannel(useChannel);
-    setOtp("");
-  }
-
-  async function resendMobile(channelOverride?: "whatsapp" | "voice") {
-    if (resendIn > 0 || loading) return;
-    setErr(""); setLoading(true);
-    try { await sendMobileOtp(channelOverride); setResendIn(RESEND_COOLDOWN); }
-    catch (e: any) { setErr(friendlyError(e)); }
-    finally { setLoading(false); }
-  }
-
-  async function verifyMobile(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setLoading(true);
-    try {
-      const { signup_token } = await api<{ verified: true; signup_token: string }>(
-        "/api/auth/verify-otp",
-        { method: "POST", body: JSON.stringify({ mobile: form.mobile, otp }) },
-      );
-      setSignupToken(signup_token);
+      setSignupToken("");
       setStep(3);
     } catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
@@ -227,8 +256,8 @@ export default function ArcRegister() {
         method: "POST",
         body: JSON.stringify({
           ...form,
-          email_token: emailToken,
           ...(signupToken ? { signup_token: signupToken } : {}),
+          ...(emailToken ? { email_token: emailToken } : {}),
           arc_kyc: {
             center_name: kyc.center_name || form.name,
             address: kyc.address,
@@ -252,7 +281,7 @@ export default function ArcRegister() {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl">
             {step === 1 ? "Create your ARC account" :
-             step === 2 ? (verifyStage === "mobile" ? "Verify your phone" : "Verify your email") :
+             step === 2 ? (verifyStage === "email" ? "Verify your email" : "Verify your WhatsApp") :
              "KYC documents"}
           </h1>
         </div>
@@ -274,7 +303,7 @@ export default function ArcRegister() {
           <motion.div key="step1" variants={slideVariants} initial="enter" animate="center" exit="exit"
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}>
             <div className="card space-y-5">
-              <form onSubmit={sendEmailOtp} className="space-y-4">
+              <form onSubmit={submitDetails} className="space-y-4">
                 <div className="field">
                   <label className="label">Full name</label>
                   <input className="input" placeholder="Your full name"
@@ -326,22 +355,69 @@ export default function ArcRegister() {
 
                 <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                   loading={loading} disabled={!agreed} rightIcon={<Icon.ArrowRight size={16} />}>
-                  Get email verification code
+                  {WHATSAPP_OTP_PRIMARY ? "Get WhatsApp verification code" : "Get email verification code"}
                 </Button>
                 <p className="text-center text-xs text-ink-500">
-                  We'll send a 6-digit code to your email to confirm it's you.
+                  {WHATSAPP_OTP_PRIMARY
+                    ? "We'll send a 6-digit code to your WhatsApp to confirm it's you."
+                    : "We'll send a 6-digit code to your email to confirm it's you."}
                 </p>
               </form>
             </div>
           </motion.div>
         )}
 
-        {/* ── STEP 2: Verify (email, then mobile if enabled) ── */}
+        {/* ── STEP 2: Verify (WhatsApp primary, email fallback) ── */}
         {step === 2 && (
           <motion.div key="step2" variants={slideVariants} initial="enter" animate="center" exit="exit"
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}>
-            {verifyStage === "email" ? (
+            {verifyStage === "whatsapp" ? (
               <>
+                <p className="mb-4 text-sm text-ink-500">
+                  We sent a 6-digit code via {channel === "sms" ? "SMS" : "WhatsApp"} to <span className="font-semibold text-ink-700">{form.mobile}</span>.
+                </p>
+                <div className="card space-y-5">
+                  <form onSubmit={verifyWhatsApp} className="space-y-4">
+                    <div className="field">
+                      <label className="label">WhatsApp verification code</label>
+                      <input className="input text-center text-lg tracking-[0.5em]" inputMode="numeric"
+                        autoComplete="one-time-code" maxLength={6} placeholder="------"
+                        value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        autoFocus required />
+                      <p className="help">
+                        Didn't get it?{" "}
+                        {resendIn > 0 ? <span className="text-ink-400">Resend in {resendIn}s</span> : (
+                          <button type="button" onClick={resendWhatsApp} className="link font-semibold" disabled={loading}>
+                            Resend code
+                          </button>
+                        )}
+                        {" · "}
+                        <button type="button" onClick={switchToEmail} className="link font-semibold" disabled={loading}>
+                          Not on WhatsApp? Get the code by email
+                        </button>
+                      </p>
+                    </div>
+
+                    {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+
+                    <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
+                      loading={loading} disabled={otp.length !== 6} rightIcon={<Icon.ArrowRight size={16} />}>
+                      Verify &amp; continue
+                    </Button>
+                    <button type="button" onClick={() => { setStep(1); setErr(""); }}
+                      className="w-full text-center text-sm text-ink-500 hover:text-ink-700">
+                      ← Edit my details
+                    </button>
+                  </form>
+                </div>
+              </>
+            ) : (
+              <>
+                {emailWasAutoFallback && (
+                  <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+                    We couldn't reach you on WhatsApp, so we emailed your code instead.
+                  </div>
+                )}
                 <p className="mb-4 text-sm text-ink-500">
                   We sent a 6-digit code to <span className="font-semibold text-ink-700">{form.email}</span>. Check your inbox (and spam).
                 </p>
@@ -367,54 +443,11 @@ export default function ArcRegister() {
 
                     <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                       loading={loading} disabled={emailOtp.length !== 6} rightIcon={<Icon.ArrowRight size={16} />}>
-                      {REQUIRE_MOBILE_OTP ? "Verify email & continue" : "Verify & continue"}
+                      Verify &amp; continue
                     </Button>
                     <button type="button" onClick={() => { setStep(1); setErr(""); }}
                       className="w-full text-center text-sm text-ink-500 hover:text-ink-700">
                       ← Edit my details
-                    </button>
-                  </form>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="mb-4 text-sm text-ink-500">
-                  {channel === "voice"
-                    ? <>You'll receive a <span className="font-semibold">phone call</span> on <span className="font-semibold text-ink-700">{form.mobile}</span>.</>
-                    : <>We sent a 6-digit code via {channel === "whatsapp" ? "WhatsApp" : "SMS"} to <span className="font-semibold text-ink-700">{form.mobile}</span>.</>}
-                </p>
-                <div className="card space-y-5">
-                  <form onSubmit={verifyMobile} className="space-y-4">
-                    <div className="field">
-                      <label className="label">Phone verification code</label>
-                      <input className="input text-center text-lg tracking-[0.5em]" inputMode="numeric"
-                        autoComplete="one-time-code" maxLength={6} placeholder="------"
-                        value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                        autoFocus required />
-                      <p className="help">
-                        Didn't get it?{" "}
-                        {resendIn > 0 ? <span className="text-ink-400">Resend in {resendIn}s</span> : (
-                          <button type="button" onClick={() => resendMobile()} className="link font-semibold" disabled={loading}>
-                            Resend code
-                          </button>
-                        )}
-                        {preferredChannel === "whatsapp" && resendIn <= 0 && (
-                          <>{" · "}<button type="button" onClick={() => resendMobile("voice")} className="link font-semibold" disabled={loading}>
-                            Try a phone call
-                          </button></>
-                        )}
-                      </p>
-                    </div>
-
-                    {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
-
-                    <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
-                      loading={loading} disabled={otp.length !== 6} rightIcon={<Icon.ArrowRight size={16} />}>
-                      Verify &amp; continue
-                    </Button>
-                    <button type="button" onClick={() => { setVerifyStage("email"); setErr(""); }}
-                      className="w-full text-center text-sm text-ink-500 hover:text-ink-700">
-                      ← Back
                     </button>
                   </form>
                 </div>

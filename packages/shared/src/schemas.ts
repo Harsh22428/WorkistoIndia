@@ -63,14 +63,17 @@ export const RegisterSchema = z.object({
   // SIGNUP_ROLES excludes "admin" — clients can never self-register as admin.
   role: z.enum(SIGNUP_ROLES).default("candidate"),
   locale: z.enum(LOCALES).optional(),
-  // Mobile OTP proof (JWT from POST /auth/verify-otp). Required only when the
-  // server has REQUIRE_MOBILE_OTP enabled — OFF during the email-only launch
-  // phase while WhatsApp Business verification is pending. When present it is
-  // validated (rejected if expired, tampered, or signed for a different mobile).
+  // Mobile OTP proof (JWT from POST /auth/verify-otp). This is the PRIMARY
+  // signup proof — codes are delivered over WhatsApp (Meta Cloud API). When
+  // present it is validated (rejected if expired, tampered, or signed for a
+  // different mobile).
   signup_token: z.string().min(10).optional(),
   // Email OTP proof (JWT from POST /auth/verify-email-otp, sent via Resend).
-  // Always required — email verification is the primary signup gate at launch.
-  email_token: z.string().min(10),
+  // Used as the FALLBACK when WhatsApp delivery fails or the user has no
+  // WhatsApp. /register requires AT LEAST ONE of signup_token / email_token —
+  // that "at least one" rule is enforced in the route, not the schema, so the
+  // error code can distinguish the two channels.
+  email_token: z.string().min(10).optional(),
   // Present only when role === 'registration_partner'
   arc_kyc: ArcKycSchema.optional(),
   // Optional employer referral code (e.g. "EMP42"). When a new employer signs up

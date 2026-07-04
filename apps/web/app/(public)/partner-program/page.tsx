@@ -3,6 +3,7 @@ import { Container, Section } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
+import { BrandName } from "@/components/ui/BrandName";
 
 const STEPS = [
   { title: "Sign up as a partner", body: "Pick Registration or BD. Submit basic KYC." },
@@ -20,10 +21,10 @@ export default function PartnerProgramPage() {
             <div>
               <Badge tone="success">Partner Program</Badge>
               <h1 className="mt-4 font-display text-4xl font-bold leading-tight md:text-6xl text-balance">
-                Earn with <span className="text-gradient-brand">Workistoindia</span>
+                Earn with <BrandName className="text-brand-300" />
               </h1>
               <p className="mt-4 max-w-xl text-white/70 md:text-lg">
-                Run a cyber café or sell to local businesses? Bring users to Workistoindia and earn commissions on every qualifying event.
+                Run a cyber café or sell to local businesses? Bring users to <BrandName className="text-brand-300" /> and earn commissions on every qualifying event.
               </p>
               <div className="mt-7 flex flex-wrap gap-2">
                 <Button href="/arc/register" size="lg" variant="primary" rightIcon={<Icon.ArrowRight size={16} />}>Become an ARC (Authorized Registration Center)</Button>

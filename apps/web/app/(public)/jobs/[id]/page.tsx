@@ -11,6 +11,7 @@ import { Container, Skeleton } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
+import { BrandName } from "@/components/ui/BrandName";
 
 function fmtSalary(min?: number, max?: number, period?: string) {
   if (!min && !max) return "Salary not disclosed";
@@ -138,7 +139,7 @@ export default function JobDetail() {
             <div className="min-w-0 flex-1">
               <h1 className="text-balance">{j.job_title}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-600">
-                <span className="font-medium text-ink-800">{j.employers?.company_name ?? "Workistoindia"}</span>
+                <span className="font-medium text-ink-800">{j.employers?.company_name ?? <BrandName />}</span>
                 {verified && <Badge tone="success" icon={<Icon.ShieldCheck size={12} />}>Verified</Badge>}
                 <span className="inline-flex items-center gap-1"><Icon.MapPin size={14} /> {j.location}</span>
                 <span className="inline-flex items-center gap-1"><Icon.Briefcase size={14} /> {(j.job_type ?? "").replace("_", " ")}</span>
@@ -265,7 +266,7 @@ export default function JobDetail() {
                         {j.deposit_timing && <span className="font-normal text-ink-600">({DEPOSIT_TIMING_LABEL[j.deposit_timing] ?? j.deposit_timing})</span>}
                       </div>
                       {j.deposit_reason && <p className="mt-1 text-sm text-ink-600">{j.deposit_reason}</p>}
-                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. Workistoindia never asks for money to apply. Report scams to report@workistoindia.com.</p>
+                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. <BrandName /> never asks for money to apply. Report scams to report@workistoindia.com.</p>
                     </div>
                   )}
                 </div>
@@ -331,7 +332,7 @@ export default function JobDetail() {
 
             <div className="card">
               <div className="font-display text-base font-semibold">About the company</div>
-              <p className="mt-2 text-sm text-ink-600">{j.employers?.company_description ?? "Verified employer on Workistoindia."}</p>
+              <p className="mt-2 text-sm text-ink-600">{j.employers?.company_description ?? "Verified employer on "}<BrandName />.</p>
               <div className="mt-3 space-y-2 text-sm">
                 {j.employers?.industry && <div className="flex items-center gap-2 text-ink-600"><Icon.Building size={14} /> {j.employers.industry}</div>}
                 {j.employers?.location && <div className="flex items-center gap-2 text-ink-600"><Icon.MapPin size={14} /> {j.employers.location}</div>}
@@ -343,7 +344,7 @@ export default function JobDetail() {
               <div className="flex items-start gap-3">
                 <Icon.ShieldCheck className="mt-0.5 text-brand-700" />
                 <div className="text-sm text-ink-700">
-                  Workistoindia <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@workistoindia.com">report@workistoindia.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
+                  <BrandName /> <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@workistoindia.com">report@workistoindia.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
                 </div>
               </div>
             </div>

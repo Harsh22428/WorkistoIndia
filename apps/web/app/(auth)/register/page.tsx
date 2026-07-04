@@ -4,6 +4,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
+import { BrandName } from "@/components/ui/BrandName";
 import { dashboardForRole } from "@/lib/roleRoutes";
 import { isValidIndianMobile } from "@workisto/shared";
 import { Button } from "@/components/ui/Button";
@@ -14,10 +15,12 @@ const ROLE_OPTIONS = [
   { value: "employer", label: "Search for candidates", desc: "Hire 3× faster with AI", icon: <Icon.Users /> },
 ];
 
-// Launch toggle: while WhatsApp Business verification is pending we verify only
-// email. Set NEXT_PUBLIC_REQUIRE_MOBILE_OTP=true (and REQUIRE_MOBILE_OTP=true on
-// the API) to re-enable mobile OTP as a second step once WhatsApp/SMS is live.
-const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
+// Primary verification channel. When true (default once WhatsApp Business is
+// live) signup verifies over WhatsApp first and only falls back to email OTP if
+// WhatsApp delivery fails or the user has no WhatsApp. Set
+// NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY=false to revert to email-only verification
+// (instant rollback if the WhatsApp provider has issues at launch).
+const WHATSAPP_OTP_PRIMARY = process.env.NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY !== "false";
 
 // Map the API's raw error codes (see apps/api middleware/error.ts + services/otp.ts
 // + services/emailOtp.ts) to messages a user can act on.
@@ -29,13 +32,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   otp_expired: "That code has expired. Request a new one.",
   otp_invalid: "Incorrect code. Please try again.",
   otp_attempts_exceeded: "Too many incorrect attempts. Request a new code.",
+  verification_required: "Please verify your WhatsApp or email to continue.",
   email_token_required: "Email verification expired. Please verify your email again.",
   email_token_expired: "Email verification expired. Please verify your email again.",
   email_token_invalid: "Email verification failed. Please verify your email again.",
   email_token_mismatch: "Email changed. Please verify the new address.",
-  signup_token_required: "Phone verification expired. Please verify your phone again.",
-  signup_token_expired: "Phone verification expired. Please verify your phone again.",
-  signup_token_invalid: "Phone verification failed. Please verify your phone again.",
+  signup_token_required: "Phone verification expired. Please verify your WhatsApp again.",
+  signup_token_expired: "Phone verification expired. Please verify your WhatsApp again.",
+  signup_token_invalid: "Phone verification failed. Please verify your WhatsApp again.",
   signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
 };
 function friendlyError(e: any): string {
@@ -45,7 +49,8 @@ function friendlyError(e: any): string {
 
 const RESEND_COOLDOWN = 30; // seconds
 
-type Step = "details" | "email_otp" | "mobile_otp";
+// "whatsapp_otp" → primary channel (WhatsApp code). "email_otp" → fallback.
+type Step = "details" | "whatsapp_otp" | "email_otp";
 
 export default function Register() {
   const params = useSearchParams();
@@ -62,14 +67,18 @@ export default function Register() {
   // Must accept Terms & Privacy before registering (single checkbox).
   const [agreed, setAgreed] = useState(false);
 
-  // Multi-step: details → email OTP → (mobile OTP if enabled) → register.
+  // Multi-step: details → WhatsApp OTP (primary) → register.
+  // If WhatsApp delivery fails (or the user taps the email link) we switch to
+  // the email_otp step instead.
   const [step, setStep] = useState<Step>("details");
-  const [emailOtp, setEmailOtp] = useState("");
-  const [emailToken, setEmailToken] = useState("");
-  // Mobile OTP state (only used when REQUIRE_MOBILE_OTP).
+  // WhatsApp (mobile) OTP state.
   const [otp, setOtp] = useState("");
-  const [channel, setChannel] = useState<"whatsapp" | "voice" | "sms" | null>(null);
-  const [preferredChannel, setPreferredChannel] = useState<"whatsapp" | "voice">("whatsapp");
+  const [channel, setChannel] = useState<"whatsapp" | "sms" | null>(null);
+  // Email OTP (fallback) state.
+  const [emailOtp, setEmailOtp] = useState("");
+  // True when we landed on the email step because WhatsApp delivery failed
+  // (vs. the user choosing it) — drives the explanatory banner.
+  const [emailWasAutoFallback, setEmailWasAutoFallback] = useState(false);
   const [resendIn, setResendIn] = useState(0);
 
   // ARC partners have their own portal.
@@ -83,26 +92,91 @@ export default function Register() {
     return () => clearTimeout(t);
   }, [resendIn]);
 
-  // Step 1 → 2: send the email OTP, then reveal the email code screen.
-  async function sendEmailStep(e: React.FormEvent) {
+  // ── Step 1: submit details → start verification ───────────────────
+  async function submitDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!agreed) { setErr("Please accept the Terms & Privacy Policy to continue."); return; }
-    // Validate the mobile up front — it's collected here but only verified by the
-    // server at the final /register call, so catch a bad number before the OTP step.
     if (!isValidIndianMobile(form.mobile)) {
       setErr("Enter a valid 10-digit Indian mobile number (e.g. 9876543210).");
       return;
     }
     setErr(""); setLoading(true);
     try {
-      await api("/api/auth/send-email-otp", {
-        method: "POST",
-        body: JSON.stringify({ email: form.email }),
-      });
-      setStep("email_otp");
-      setEmailOtp("");
+      if (WHATSAPP_OTP_PRIMARY) {
+        await startWhatsApp();
+      } else {
+        await startEmailFallback(false);
+      }
+    } catch (e: any) {
+      // WhatsApp delivery failed at the send step → fall back to email so the
+      // user can still finish signing up. Any other error surfaces as-is.
+      if (WHATSAPP_OTP_PRIMARY) {
+        try { await startEmailFallback(true); }
+        catch (e2: any) { setErr(friendlyError(e2)); }
+      } else {
+        setErr(friendlyError(e));
+      }
+    } finally { setLoading(false); }
+  }
+
+  // ── WhatsApp (primary) ────────────────────────────────────────────
+  async function startWhatsApp() {
+    const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
+      "/api/auth/send-otp",
+      { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: "whatsapp" }) },
+    );
+    setChannel(res.channel === "sms" ? "sms" : "whatsapp");
+    setOtp("");
+    setStep("whatsapp_otp");
+    setResendIn(RESEND_COOLDOWN);
+  }
+
+  async function resendWhatsApp() {
+    if (resendIn > 0 || loading) return;
+    setErr(""); setLoading(true);
+    try {
+      const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
+        "/api/auth/send-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: "whatsapp" }) },
+      );
+      setChannel(res.channel === "sms" ? "sms" : "whatsapp");
       setResendIn(RESEND_COOLDOWN);
     } catch (e: any) { setErr(friendlyError(e)); }
+    finally { setLoading(false); }
+  }
+
+  async function verifyWhatsAppAndRegister(e: React.FormEvent) {
+    e.preventDefault(); setErr(""); setLoading(true);
+    try {
+      const { signup_token } = await api<{ verified: true; signup_token: string }>(
+        "/api/auth/verify-otp",
+        { method: "POST", body: JSON.stringify({ mobile: form.mobile, otp }) },
+      );
+      await doRegister({ signup_token });
+    } catch (e: any) { setErr(friendlyError(e)); }
+    finally { setLoading(false); }
+  }
+
+  // ── Email (fallback) ──────────────────────────────────────────────
+  // auto = true when WhatsApp delivery failed; false when the user chose email.
+  async function startEmailFallback(auto: boolean) {
+    await api("/api/auth/send-email-otp", {
+      method: "POST",
+      body: JSON.stringify({ email: form.email }),
+    });
+    setEmailWasAutoFallback(auto);
+    setEmailOtp("");
+    setStep("email_otp");
+    setResendIn(RESEND_COOLDOWN);
+  }
+
+  // Manual fallback from the WhatsApp screen ("Not on WhatsApp?"). Wrapped so it
+  // can surface its own errors and toggle loading.
+  async function switchToEmail() {
+    if (loading) return;
+    setErr(""); setLoading(true);
+    try { await startEmailFallback(false); }
+    catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
   }
 
@@ -119,65 +193,22 @@ export default function Register() {
     finally { setLoading(false); }
   }
 
-  // Step 2: verify the email OTP. If mobile OTP is enabled, advance to it;
-  // otherwise register straight away.
-  async function verifyEmailStep(e: React.FormEvent) {
+  async function verifyEmailAndRegister(e: React.FormEvent) {
     e.preventDefault(); setErr(""); setLoading(true);
     try {
       const { email_token } = await api<{ verified: true; email_token: string }>(
         "/api/auth/verify-email-otp",
         { method: "POST", body: JSON.stringify({ email: form.email, otp: emailOtp }) },
       );
-      setEmailToken(email_token);
-      if (REQUIRE_MOBILE_OTP) {
-        await sendMobileOtp();
-        setStep("mobile_otp");
-        setResendIn(RESEND_COOLDOWN);
-      } else {
-        await doRegister(email_token);
-      }
+      await doRegister({ email_token });
     } catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
   }
 
-  // ── Mobile OTP (only when REQUIRE_MOBILE_OTP) ──
-  async function sendMobileOtp(channelOverride?: "whatsapp" | "voice") {
-    const useChannel = channelOverride ?? preferredChannel;
-    const res = await api<{ sent: true; channel: "whatsapp" | "voice" | "sms" }>(
-      "/api/auth/send-otp",
-      { method: "POST", body: JSON.stringify({ mobile: form.mobile, channel: useChannel }) },
-    );
-    setChannel(res.channel);
-    setPreferredChannel(useChannel);
-    setOtp("");
-  }
-
-  async function resendMobile(channelOverride?: "whatsapp" | "voice") {
-    if (resendIn > 0 || loading) return;
-    setErr(""); setLoading(true);
-    try {
-      await sendMobileOtp(channelOverride);
-      setResendIn(RESEND_COOLDOWN);
-    } catch (e: any) { setErr(friendlyError(e)); }
-    finally { setLoading(false); }
-  }
-
-  async function verifyMobileAndRegister(e: React.FormEvent) {
-    e.preventDefault(); setErr(""); setLoading(true);
-    try {
-      const { signup_token } = await api<{ verified: true; signup_token: string }>(
-        "/api/auth/verify-otp",
-        { method: "POST", body: JSON.stringify({ mobile: form.mobile, otp }) },
-      );
-      await doRegister(emailToken, signup_token);
-    } catch (e: any) { setErr(friendlyError(e)); }
-    finally { setLoading(false); }
-  }
-
-  async function doRegister(email_token: string, signup_token?: string) {
+  async function doRegister(tokens: { signup_token?: string; email_token?: string }) {
     await api("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ ...form, email_token, ...(signup_token ? { signup_token } : {}) }),
+      body: JSON.stringify({ ...form, ...tokens }),
     });
     router.push(`/login?next=${dashboardForRole(form.role)}`);
   }
@@ -195,8 +226,8 @@ export default function Register() {
 
   const heading =
     step === "details" ? "Create your account"
-    : step === "email_otp" ? "Verify your email"
-    : "Verify your phone";
+    : step === "whatsapp_otp" ? "Verify your WhatsApp"
+    : "Verify your email";
 
   return (
     <div className="space-y-6">
@@ -204,23 +235,74 @@ export default function Register() {
         <h1 className="font-display">{heading}</h1>
         {step === "details" ? (
           <p className="mt-1 text-sm text-ink-500">Already have one? <Link className="link font-semibold" href="/login">Sign in</Link></p>
-        ) : step === "email_otp" ? (
+        ) : step === "whatsapp_otp" ? (
           <p className="mt-1 text-sm text-ink-500">
-            We sent a 6-digit code to <span className="font-semibold text-ink-700">{form.email}</span>. Check your inbox (and spam).
+            We sent a 6-digit code via {channel === "sms" ? "SMS" : "WhatsApp"} to <span className="font-semibold text-ink-700">{form.mobile}</span>.
           </p>
         ) : (
           <p className="mt-1 text-sm text-ink-500">
-            {channel === "voice"
-              ? <>You'll receive a <span className="font-semibold">phone call</span> on <span className="font-semibold text-ink-700">{form.mobile}</span> — listen for the 6-digit code.</>
-              : <>We sent a 6-digit code via {channel === "whatsapp" ? "WhatsApp" : "SMS"} to <span className="font-semibold text-ink-700">{form.mobile}</span>.</>}
+            We sent a 6-digit code to <span className="font-semibold text-ink-700">{form.email}</span>. Check your inbox (and spam).
           </p>
         )}
       </div>
 
-      {/* ── STEP: EMAIL OTP ── */}
-      {step === "email_otp" ? (
+      {/* ── STEP: WHATSAPP OTP (primary) ── */}
+      {step === "whatsapp_otp" ? (
         <div className="card space-y-5">
-          <form onSubmit={verifyEmailStep} className="space-y-4">
+          <form onSubmit={verifyWhatsAppAndRegister} className="space-y-4">
+            <div className="field">
+              <label className="label">WhatsApp verification code</label>
+              <input
+                className="input text-center text-lg tracking-[0.5em]"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                placeholder="------"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                autoFocus
+                required
+              />
+              <p className="help">
+                Didn't get it?{" "}
+                {resendIn > 0 ? (
+                  <span className="text-ink-400">Resend in {resendIn}s</span>
+                ) : (
+                  <button type="button" onClick={resendWhatsApp} className="link font-semibold" disabled={loading}>
+                    Resend code
+                  </button>
+                )}
+                {" · "}
+                <button type="button" onClick={switchToEmail} className="link font-semibold" disabled={loading}>
+                  Not on WhatsApp? Get the code by email
+                </button>
+              </p>
+            </div>
+
+            {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+
+            <Button type="submit" className="w-full" loading={loading} disabled={otp.length !== 6}>
+              Verify &amp; create account
+            </Button>
+            <button
+              type="button"
+              onClick={() => { setStep("details"); setErr(""); }}
+              className="w-full text-center text-sm text-ink-500 hover:text-ink-700"
+            >
+              ← Edit my details
+            </button>
+          </form>
+        </div>
+
+      /* ── STEP: EMAIL OTP (fallback) ── */
+      ) : step === "email_otp" ? (
+        <div className="card space-y-5">
+          {emailWasAutoFallback && (
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+              We couldn't reach you on WhatsApp, so we emailed your code instead.
+            </div>
+          )}
+          <form onSubmit={verifyEmailAndRegister} className="space-y-4">
             <div className="field">
               <label className="label">Email verification code</label>
               <input
@@ -249,7 +331,7 @@ export default function Register() {
             {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
             <Button type="submit" className="w-full" loading={loading} disabled={emailOtp.length !== 6}>
-              {REQUIRE_MOBILE_OTP ? "Verify email & continue" : "Verify & create account"}
+              Verify &amp; create account
             </Button>
             <button
               type="button"
@@ -257,57 +339,6 @@ export default function Register() {
               className="w-full text-center text-sm text-ink-500 hover:text-ink-700"
             >
               ← Edit my details
-            </button>
-          </form>
-        </div>
-
-      /* ── STEP: MOBILE OTP (only when enabled) ── */
-      ) : step === "mobile_otp" ? (
-        <div className="card space-y-5">
-          <form onSubmit={verifyMobileAndRegister} className="space-y-4">
-            <div className="field">
-              <label className="label">Phone verification code</label>
-              <input
-                className="input text-center text-lg tracking-[0.5em]"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                placeholder="------"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                autoFocus
-                required
-              />
-              <p className="help">
-                Didn't get it?{" "}
-                {resendIn > 0 ? (
-                  <span className="text-ink-400">Resend in {resendIn}s</span>
-                ) : (
-                  <button type="button" onClick={() => resendMobile()} className="link font-semibold" disabled={loading}>
-                    Resend code
-                  </button>
-                )}
-                {preferredChannel === "whatsapp" && resendIn <= 0 && (
-                  <>{" · "}
-                    <button type="button" onClick={() => resendMobile("voice")} className="link font-semibold" disabled={loading}>
-                      Try a phone call instead
-                    </button>
-                  </>
-                )}
-              </p>
-            </div>
-
-            {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
-
-            <Button type="submit" className="w-full" loading={loading} disabled={otp.length !== 6}>
-              Verify &amp; create account
-            </Button>
-            <button
-              type="button"
-              onClick={() => { setStep("email_otp"); setErr(""); }}
-              className="w-full text-center text-sm text-ink-500 hover:text-ink-700"
-            >
-              ← Back
             </button>
           </form>
         </div>
@@ -338,7 +369,7 @@ export default function Register() {
           </div>
         </div>
 
-        <form onSubmit={sendEmailStep} className="space-y-4">
+        <form onSubmit={submitDetails} className="space-y-4">
           <div className="field">
             <label className="label">Full name</label>
             <input className="input" placeholder="Your full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -352,7 +383,7 @@ export default function Register() {
               </div>
             </div>
             <div className="field">
-              <label className="label">Mobile</label>
+              <label className="label">Mobile (WhatsApp)</label>
               <div className="relative">
                 <Icon.Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={16} />
                 <input className="input pl-10" placeholder="+91 9xxxx xxxxx" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} required />
@@ -385,15 +416,17 @@ export default function Register() {
           {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
           <p className="rounded-xl bg-success-50 p-3 text-center text-xs text-ink-600">
-            🛡️ Workistoindia never guarantees jobs and never asks candidates to pay for jobs.{" "}
+            🛡️ <BrandName /> never guarantees jobs and never asks candidates to pay for jobs.{" "}
             <Link href="/safety" className="link font-semibold">Learn more</Link>
           </p>
 
           <Button type="submit" className="w-full" loading={loading} disabled={!agreed} rightIcon={<Icon.ArrowRight size={16} />}>
-            Get email verification code
+            {WHATSAPP_OTP_PRIMARY ? "Get WhatsApp verification code" : "Get email verification code"}
           </Button>
           <p className="text-center text-xs text-ink-500">
-            We'll send a 6-digit code to your email to confirm it's you.
+            {WHATSAPP_OTP_PRIMARY
+              ? "We'll send a 6-digit code to your WhatsApp to confirm it's you."
+              : "We'll send a 6-digit code to your email to confirm it's you."}
           </p>
         </form>
 

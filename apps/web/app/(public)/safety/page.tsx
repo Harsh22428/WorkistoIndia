@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Container, Section } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
+import { BrandName } from "@/components/ui/BrandName";
 
 export const metadata = {
   title: "Candidate Safety Center — Workistoindia",
@@ -35,7 +36,7 @@ export default function SafetyCenter() {
           <Badge tone="brand" icon={<Icon.ShieldCheck size={12} />}>Candidate Safety First</Badge>
           <h1 className="mt-4 font-display text-3xl font-bold md:text-4xl">Candidate Safety Center</h1>
           <p className="mt-3 max-w-2xl text-ink-600">
-            Your safety comes first. <span className="font-semibold text-ink-800">Workistoindia never guarantees
+            Your safety comes first. <span className="font-semibold text-ink-800"><BrandName /> never guarantees
             jobs and never asks candidates to pay for a job.</span> Applying is always free. If anyone asks you
             for money for an interview, offer, or joining — it’s a scam. Report it immediately.
           </p>

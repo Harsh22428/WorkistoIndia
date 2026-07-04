@@ -3,6 +3,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Icon } from "./Icon";
 import { Badge } from "./Badge";
+import { BrandName } from "./BrandName";
 
 export type JobCardData = {
   id: number;
@@ -78,7 +79,7 @@ export function JobCard({ job, compact }: { job: JobCardData; compact?: boolean 
             </div>
             <div className="min-w-0">
               <h3 className="truncate font-display text-base font-semibold text-ink-900 group-hover:text-brand-700 transition-colors md:text-lg">{job.job_title}</h3>
-              <div className="mt-0.5 truncate text-sm text-ink-500">{job.company_name ?? "Workistoindia partner"}</div>
+              <div className="mt-0.5 truncate text-sm text-ink-500">{job.company_name ?? <BrandName className="text-brand-700" />}</div>
             </div>
           </div>
           <div className="flex flex-col items-end gap-1">

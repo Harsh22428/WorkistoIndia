@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Logo } from "@/components/ui/Logo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { BrandName } from "@/components/ui/BrandName";
 
 const STATS = [
   { value: "₹10k+", label: "Avg. monthly earn" },
@@ -33,7 +34,7 @@ export default function ArcLayout({ children }: { children: React.ReactNode }) {
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2.5 font-display text-lg font-bold text-white/90 hover:text-white transition-colors">
             <Logo size={34} priority />
-            Workistoindia
+            <BrandName className="text-brand-300" />
           </Link>
 
           {/* Main content */}
@@ -92,7 +93,7 @@ export default function ArcLayout({ children }: { children: React.ReactNode }) {
               <Icon.ShieldCheck size={13} className="text-success-500/70" />
               ARC — Authorized Registration Center
             </div>
-            <div className="text-xs text-white/30">© {new Date().getFullYear()} Workistoindia</div>
+            <div className="text-xs text-white/30">© {new Date().getFullYear()} <BrandName className="text-brand-300" /></div>
           </div>
         </div>
       </aside>
@@ -102,7 +103,7 @@ export default function ArcLayout({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between border-b border-ink-100 p-4 lg:border-0 lg:p-6">
           <Link href="/" className="flex items-center gap-2 font-display text-base font-bold text-ink-900 lg:hidden">
             <Logo size={30} priority />
-            Workistoindia
+            <BrandName />
           </Link>
           <div className="ml-auto"><LanguageSwitcher /></div>
         </div>
