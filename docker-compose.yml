@@ -39,6 +39,8 @@ services:
         NEXT_PUBLIC_SUPABASE_URL: "${NEXT_PUBLIC_SUPABASE_URL:-}"
         NEXT_PUBLIC_SUPABASE_ANON_KEY: "${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}"
         NEXT_PUBLIC_RAZORPAY_KEY_ID: "${NEXT_PUBLIC_RAZORPAY_KEY_ID:-}"
+        # Signup verification flow: WhatsApp-first + email fallback ("false" = email-only).
+        NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY: "${NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY:-true}"
         # Next proxies /api/* here at runtime (server-side, internal network).
         API_PROXY_TARGET: "http://api:4000"
     ports:

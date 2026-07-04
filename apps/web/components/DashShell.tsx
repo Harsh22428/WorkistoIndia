@@ -10,6 +10,7 @@ import { Icon } from "./ui/Icon";
 import { Drawer } from "./ui/Drawer";
 import { Logo } from "./ui/Logo";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { BrandName } from "./ui/BrandName";
 
 export type NavItem = {
   href: string;
@@ -108,7 +109,7 @@ export function DashShell({
       <div className="flex h-16 items-center justify-between px-5 lg:px-6">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold">
           <Logo size={36} priority />
-          <span className="text-brand-700">Workistoindia Staffing</span>
+          <BrandName>Workistoindia Staffing</BrandName>
         </Link>
         <button onClick={() => setDrawer(false)} className="btn-icon btn-ghost lg:hidden" aria-label="Close menu"><Icon.X /></button>
       </div>

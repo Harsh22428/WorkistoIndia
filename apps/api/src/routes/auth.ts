@@ -17,13 +17,6 @@ const SIGNUP_FREE_CREDITS = 5;
 const SIGNUP_FREE_JOB_POSTS = 1;
 const SIGNUP_FREE_UNLOCKS = 3; // combined candidate-database downloads (number + CV)
 
-// Launch toggle: while WhatsApp Business verification is pending we verify only
-// email (Resend). Set REQUIRE_MOBILE_OTP=true to additionally require mobile OTP
-// once the WhatsApp/SMS provider is live — no code change needed.
-function requireMobileOtp(): boolean {
-  return (process.env.REQUIRE_MOBILE_OTP ?? "false").toLowerCase() === "true";
-}
-
 async function grantCandidateSignupBonus(admin: ReturnType<typeof supabaseAdmin>, userId: number) {
   const { data: cp } = await admin
     .from("candidate_profiles")
@@ -83,13 +76,25 @@ async function grantEmployerSignupBonus(
 r.post("/register", async (req, res, next) => {
   try {
     const input = RegisterSchema.parse(req.body);
-    // Gate: caller must have completed EMAIL verification within the last 15
-    // minutes for THIS email. Throws 401 otherwise.
-    assertEmailToken(input.email_token, input.email);
-    // Mobile OTP is an additional gate only when REQUIRE_MOBILE_OTP is enabled
-    // (off during the email-only launch phase).
-    const mobileVerified = requireMobileOtp();
-    if (mobileVerified) assertSignupToken(input.signup_token, input.mobile);
+    // Gate: the caller must have completed at least one verification within the
+    // token's validity window. WhatsApp (mobile) OTP is the primary channel;
+    // email OTP is the fallback used when WhatsApp delivery fails or the user
+    // has no WhatsApp. We validate whichever proof(s) were supplied — each
+    // assert throws 401 if its token is missing/expired/tampered or signed for
+    // a different mobile/email — and require at least one to be present.
+    let mobileVerified = false;
+    let emailVerified = false;
+    if (input.signup_token) {
+      assertSignupToken(input.signup_token, input.mobile);
+      mobileVerified = true;
+    }
+    if (input.email_token) {
+      assertEmailToken(input.email_token, input.email);
+      emailVerified = true;
+    }
+    if (!mobileVerified && !emailVerified) {
+      throw new HttpError(401, "verification_required");
+    }
     const admin = supabaseAdmin();
 
     const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
@@ -107,8 +112,8 @@ r.post("/register", async (req, res, next) => {
         name: input.name,
         email: input.email,
         mobile: input.mobile,
-        email_verified: true,         // email_token is the proof — asserted above
-        mobile_verified: mobileVerified, // true only when REQUIRE_MOBILE_OTP gated it
+        email_verified: emailVerified,   // true only if a valid email_token was supplied
+        mobile_verified: mobileVerified, // true only if a valid signup_token (WhatsApp) was supplied
         role: input.role,
         locale: input.locale ?? "en",
       })

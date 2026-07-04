@@ -60,7 +60,11 @@ export default function PostJob() {
 
   // "Buy a plan for better job posting" interstitial — shown when the employer
   // tries to publish without posting capacity. Form state stays intact behind it.
+  // `plansMode` distinguishes the two entry points: "publish" auto-publishes the
+  // filled job after a plan is acquired; "explore" (the button above the form)
+  // just activates the plan so the employer can buy before filling anything in.
   const [showPlans, setShowPlans] = useState(false);
+  const [plansMode, setPlansMode] = useState<"publish" | "explore">("publish");
   const plansQ = useQuery({
     queryKey: ["emp-plans"], queryFn: () => api("/api/plans?plan_type=employer"), enabled: showPlans,
   });
@@ -206,13 +210,16 @@ export default function PostJob() {
     onError: (e: any) => setErr(apiErrorMessage(e)),
   });
 
-  // After a plan is acquired from the interstitial, refresh entitlements, close
-  // the interstitial, and publish the (still-filled) job automatically.
+  // After a plan is acquired from the interstitial, refresh entitlements and
+  // close it. In "publish" mode we also publish the (still-filled) job right
+  // away; in "explore" mode we just leave the employer on the form with their
+  // freshly-bought plan ready to use.
   async function afterPlanAcquired() {
+    const mode = plansMode;
     await qc.invalidateQueries({ queryKey: ["emp-entitlements"] });
     setShowPlans(false);
     setErr("");
-    post.mutate();
+    if (mode === "publish") post.mutate();
   }
 
   const activateFree = useMutation({
@@ -247,7 +254,7 @@ export default function PostJob() {
     setErr("");
     // No posting capacity (no plan / out of posts / expired) → surface the
     // "Buy a plan" step. The filled form stays intact behind it.
-    if (!canPost) { setShowPlans(true); return; }
+    if (!canPost) { setPlansMode("publish"); setShowPlans(true); return; }
     post.mutate();
   }
 
@@ -257,6 +264,25 @@ export default function PostJob() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      {/* Explore plans — lets employers buy a plan up-front, before filling in
+          the job. Spans both columns so it sits above the form + sidebar. */}
+      <div className="lg:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/60 p-4 md:p-5">
+        <div className="flex items-start gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-white"><Icon.Wallet size={18} /></div>
+          <div>
+            <div className="font-semibold text-ink-900">Buy a plan before you post</div>
+            <p className="text-sm text-ink-600">
+              {canPost
+                ? "You're ready to post. Explore plans anytime to add more posts or upgrade."
+                : "Pick a plan first so your job publishes the moment you hit Publish."}
+            </p>
+          </div>
+        </div>
+        <Button type="button" variant="outline" leftIcon={<Icon.Wallet size={16} />} onClick={() => { setPlansMode("explore"); setShowPlans(true); }}>
+          Explore plans
+        </Button>
+      </div>
+
       <Card>
         <CardHeader
           title="Post a job"
@@ -698,7 +724,11 @@ export default function PostJob() {
             <div className="mb-5 flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-xl font-bold text-ink-900">Buy a plan for better job posting</h2>
-                <p className="mt-1 text-ink-600">Your job details are saved. Pick a plan and we&apos;ll publish it right away.</p>
+                <p className="mt-1 text-ink-600">
+                  {plansMode === "explore"
+                    ? "Pick a plan now — it'll be ready to use when you post your job."
+                    : "Your job details are saved. Pick a plan and we'll publish it right away."}
+                </p>
               </div>
               <button type="button" aria-label="Close" className="text-ink-400 hover:text-ink-700" onClick={() => setShowPlans(false)}>
                 <Icon.X size={20} />
@@ -723,7 +753,7 @@ export default function PostJob() {
                       features={p.features ?? []}
                       highlighted={p.tier === "most_popular"}
                       badge={p.tier === "most_popular" ? "Most popular" : undefined}
-                      cta={p.is_contact_sales ? "Talk to sales" : Number(p.price) === 0 ? "Start free trial" : "Buy & publish"}
+                      cta={p.is_contact_sales ? "Talk to sales" : Number(p.price) === 0 ? "Start free trial" : plansMode === "explore" ? "Buy plan" : "Buy & publish"}
                       onCta={() => buyPlan(p)}
                     />
                   ))}
@@ -731,7 +761,9 @@ export default function PostJob() {
             )}
 
             {(activateFree.isPending || post.isPending) && (
-              <p className="mt-4 text-sm text-ink-600">Activating your plan and publishing your job…</p>
+              <p className="mt-4 text-sm text-ink-600">
+                {plansMode === "explore" ? "Activating your plan…" : "Activating your plan and publishing your job…"}
+              </p>
             )}
           </div>
         </div>
