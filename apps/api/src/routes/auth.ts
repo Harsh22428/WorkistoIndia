@@ -97,13 +97,33 @@ r.post("/register", async (req, res, next) => {
     }
     const admin = supabaseAdmin();
 
+    // Reject duplicates up front with a clear, actionable message. users.email
+    // and users.mobile are both UNIQUE — without this the raw Postgres error
+    // ("duplicate key value violates unique constraint …") would leak to the UI.
+    // Email compared case-insensitively; mobile is already E.164-normalized.
+    const emailNorm = input.email.trim().toLowerCase();
+    const { data: emailHit } = await admin
+      .from("users").select("id").ilike("email", emailNorm).limit(1);
+    if (emailHit && emailHit.length) throw new HttpError(409, "email_already_registered");
+    const { data: mobileHit } = await admin
+      .from("users").select("id").eq("mobile", input.mobile).limit(1);
+    if (mobileHit && mobileHit.length) throw new HttpError(409, "mobile_already_registered");
+
     const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
       email: input.email,
       password: input.password ?? Math.random().toString(36).slice(2) + "Aa1!",
       email_confirm: true,
       user_metadata: { name: input.name, role: input.role, mobile: input.mobile },
     });
-    if (authErr || !authUser.user) throw new HttpError(400, authErr?.message ?? "auth_create_failed");
+    if (authErr || !authUser.user) {
+      // A pre-existing auth user (e.g. orphaned by an earlier failed signup)
+      // surfaces here — map it to the same friendly "already registered" error.
+      const m = authErr?.message ?? "";
+      if (/already|exists|registered|duplicate/i.test(m)) {
+        throw new HttpError(409, "email_already_registered");
+      }
+      throw new HttpError(400, m || "auth_create_failed");
+    }
 
     const { data: userRow, error: uErr } = await admin
       .from("users")
@@ -119,7 +139,17 @@ r.post("/register", async (req, res, next) => {
       })
       .select()
       .single();
-    if (uErr) throw new HttpError(400, uErr.message);
+    if (uErr) {
+      // Roll back the just-created auth user so a failed insert can't orphan it
+      // (which would otherwise block the user from ever retrying this email).
+      await admin.auth.admin.deleteUser(authUser.user.id).catch(() => {});
+      // 23505 = unique_violation — a concurrent signup won the race on email/mobile.
+      if ((uErr as { code?: string }).code === "23505") {
+        const dupField = /mobile/i.test(uErr.message) ? "mobile" : "email";
+        throw new HttpError(409, `${dupField}_already_registered`);
+      }
+      throw new HttpError(400, uErr.message);
+    }
 
     if (input.role === "candidate") {
       await grantCandidateSignupBonus(admin, userRow.id);

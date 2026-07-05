@@ -33,6 +33,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   otp_invalid: "Incorrect code. Please try again.",
   otp_attempts_exceeded: "Too many incorrect attempts. Request a new code.",
   verification_required: "Please verify your WhatsApp or email to continue.",
+  email_already_registered: "This email is already registered. Please sign in instead.",
+  mobile_already_registered: "This mobile number is already registered. Please sign in instead.",
   email_token_required: "Email verification expired. Please verify your email again.",
   email_token_expired: "Email verification expired. Please verify your email again.",
   email_token_invalid: "Email verification failed. Please verify your email again.",

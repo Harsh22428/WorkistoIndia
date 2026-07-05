@@ -165,6 +165,17 @@ r.post("/feature-job", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// List ALL plans (including inactive) for the Career Services admin screen. The
+// public GET /api/plans only returns active plans, so admins couldn't see or
+// re-activate disabled ones. Admin-guarded via the router's authJwt+requireAdmin.
+r.get("/services", async (_req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin().from("plans").select("*").order("price");
+    if (error) throw error;
+    res.json({ plans: data ?? [] });
+  } catch (e) { next(e); }
+});
+
 r.put("/services/:id", async (req, res, next) => {
   try {
     const input = z.object({ price: z.number().optional(), active: z.boolean().optional(), features: z.array(z.string()).optional() }).parse(req.body);
