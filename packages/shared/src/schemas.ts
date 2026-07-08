@@ -55,6 +55,34 @@ export const ArcKycSchema = z.object({
 });
 export type ArcKycInput = z.infer<typeof ArcKycSchema>;
 
+// KYC details collected during BD (Business Development) Partner registration.
+// Required when role === 'bd_partner'. BD partners are field-sales bringing
+// employers in, so identity is proven with Aadhaar + PAN and payout/bank
+// details are captured up front (company/GST optional for individual partners).
+export const BdKycSchema = z.object({
+  area_of_operation: z.string().min(2).max(255),
+  aadhar_number: z.string().length(12).regex(/^\d{12}$/, "Aadhaar must be 12 digits"),
+  aadhar_photo: z.string().optional(), // base64 data-URL
+  pan_number: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),
+  pan_photo: z.string().optional(), // base64 data-URL
+  company_name: z.string().max(255).optional().or(z.literal("")),
+  gst_number: z
+    .string()
+    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
+    .optional()
+    .or(z.literal("")),
+  bank_account_name: z.string().max(255).optional().or(z.literal("")),
+  bank_account_number: z.string().max(34).optional().or(z.literal("")),
+  bank_ifsc: z
+    .string()
+    .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Invalid IFSC code")
+    .optional()
+    .or(z.literal("")),
+});
+export type BdKycInput = z.infer<typeof BdKycSchema>;
+
 export const RegisterSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
@@ -76,6 +104,8 @@ export const RegisterSchema = z.object({
   email_token: z.string().min(10).optional(),
   // Present only when role === 'registration_partner'
   arc_kyc: ArcKycSchema.optional(),
+  // Present only when role === 'bd_partner'
+  bd_kyc: BdKycSchema.optional(),
   // Optional employer referral code (e.g. "EMP42"). When a new employer signs up
   // with another employer's code, the referrer is credited on the new
   // employer's first paid purchase. Ignored for non-employer roles.
@@ -342,6 +372,12 @@ export const PartnerRegisterCandidateSchema = z.object({
   email: z.string().email(),
   skills: z.array(z.string()).default([]),
   location: z.string().optional(),
+  // Password the partner sets for the candidate so they can log in afterwards.
+  password: z.string().min(6),
+  // Proof the candidate's mobile (WhatsApp OTP) or email was verified before the
+  // partner could register them. At least one is required server-side.
+  signup_token: z.string().optional(),
+  email_token: z.string().optional(),
 });
 
 export const PartnerEmployerLeadSchema = z.object({

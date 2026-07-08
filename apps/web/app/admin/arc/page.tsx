@@ -1,0 +1,178 @@
+// Screen — ARC (Authorized Registration Center) review (view-only)
+"use client";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api, apiErrorMessage } from "@/lib/api";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import { Badge } from "@/components/ui/Badge";
+import { Drawer } from "@/components/ui/Drawer";
+import { Icon } from "@/components/ui/Icon";
+
+type ArcUser = { name?: string; email?: string; mobile?: string; status?: string };
+type Arc = {
+  id: number;
+  center_name?: string;
+  address?: string;
+  center_reg_number?: string;
+  gst_number?: string;
+  aadhar_number?: string;
+  center_photo?: string | null;
+  verification_status?: string;
+  rejection_reason?: string;
+  verified_at?: string;
+  created_at?: string;
+  users?: ArcUser;
+};
+
+function statusTone(s?: string) {
+  if (s === "verified") return "success" as const;
+  if (s === "rejected") return "danger" as const;
+  return "warning" as const;
+}
+
+export default function AdminArc() {
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["admin-arc"],
+    queryFn: () => api<{ arcs: Arc[] }>("/api/admin/arc"),
+  });
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  const rows: Arc[] = data?.arcs ?? [];
+
+  const columns: Column<Arc>[] = [
+    { key: "center_name", header: "Centre", sortable: true, render: (r) => r.center_name || r.users?.name || "—" },
+    { key: "hr", header: "Owner", sortable: true, searchValue: (r) => r.users?.name, sortValue: (r) => r.users?.name ?? "", render: (r) => r.users?.name || "—" },
+    { key: "email", header: "Email", sortable: true, searchValue: (r) => r.users?.email, sortValue: (r) => r.users?.email ?? "", render: (r) => r.users?.email || "—" },
+    {
+      key: "mobile",
+      header: "Phone / WhatsApp",
+      sortable: true,
+      searchValue: (r) => r.users?.mobile,
+      sortValue: (r) => r.users?.mobile ?? "",
+      render: (r) => (r.users?.mobile ? <a className="link" href={`tel:${r.users.mobile}`}>{r.users.mobile}</a> : "—"),
+    },
+    {
+      key: "verification_status",
+      header: "Status",
+      sortable: true,
+      render: (r) => <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>,
+    },
+    { key: "created_at", header: "Applied", sortable: true, noSearch: true, sortValue: (r) => (r.created_at ? new Date(r.created_at) : null), render: (r) => (r.created_at ? new Date(r.created_at).toLocaleDateString() : "—") },
+    {
+      key: "actions",
+      header: "",
+      noSearch: true,
+      render: (r) => (
+        <button className="btn-outline btn-sm" onClick={() => setSelectedId(r.id)}>View KYC</button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">ARC Partners</h1>
+        <span className="text-sm text-gray-500">{rows.length} total</span>
+      </div>
+
+      {isError ? (
+        <div className="card space-y-3 py-8 text-center">
+          <p className="text-sm text-danger-700">Couldn&apos;t load ARC partners: {apiErrorMessage(error)}</p>
+          <button className="btn-outline btn-sm" onClick={() => refetch()}>Try again</button>
+        </div>
+      ) : isLoading ? (
+        <div className="card py-10 text-center text-sm text-ink-500">Loading ARC partners…</div>
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={rows}
+          getRowKey={(r) => r.id}
+          initialSort={{ key: "created_at", dir: "desc" }}
+          searchPlaceholder="Search centre, owner, email, phone…"
+          emptyMessage="No ARC partners have registered yet."
+        />
+      )}
+
+      <ArcDetailDrawer id={selectedId} onClose={() => setSelectedId(null)} />
+    </div>
+  );
+}
+
+function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => void }) {
+  const [reveal, setReveal] = useState(false);
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ["admin-arc", id, reveal],
+    queryFn: () => api<{ arc: Arc }>(`/api/admin/arc/${id}${reveal ? "?reveal=1" : ""}`),
+    enabled: id != null,
+  });
+  const arc = data?.arc;
+
+  // Reset the reveal toggle each time a different ARC is opened.
+  function close() {
+    setReveal(false);
+    onClose();
+  }
+
+  return (
+    <Drawer open={id != null} onClose={close} title="ARC KYC details" widthClass="max-w-md">
+      {isLoading ? (
+        <div className="py-10 text-center text-sm text-ink-500">Loading…</div>
+      ) : isError ? (
+        <div className="py-8 text-center text-sm text-danger-700">Couldn&apos;t load details: {apiErrorMessage(error)}</div>
+      ) : !arc ? null : (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="font-display text-lg font-semibold text-ink-900">{arc.center_name || arc.users?.name || "—"}</div>
+              <div className="text-sm text-ink-500">{arc.users?.name}</div>
+            </div>
+            <Badge tone={statusTone(arc.verification_status)}>{arc.verification_status ?? "pending"}</Badge>
+          </div>
+
+          <Field label="Email" value={arc.users?.email} />
+          <Field label="Phone / WhatsApp" value={arc.users?.mobile} />
+          <Field label="Centre address" value={arc.address} />
+          <Field label="Centre registration no." value={arc.center_reg_number || "—"} />
+          <Field label="GSTIN" value={arc.gst_number || "—"} />
+
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">Aadhaar number</div>
+            <div className="mt-1 flex items-center gap-3">
+              <span className="font-mono text-sm text-ink-900">{arc.aadhar_number || "—"}</span>
+              {!reveal ? (
+                <button className="link text-xs font-semibold" onClick={() => setReveal(true)}>Reveal</button>
+              ) : (
+                <button className="link text-xs font-semibold" onClick={() => setReveal(false)}>Hide</button>
+              )}
+            </div>
+            <p className="mt-1 text-2xs text-ink-400">Revealing the full number is recorded in the activity log.</p>
+          </div>
+
+          <div>
+            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-400">Centre photo</div>
+            {arc.center_photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={arc.center_photo} alt="Centre" className="w-full rounded-xl border border-ink-100 object-cover" />
+            ) : (
+              <div className="rounded-xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-400">No photo uploaded</div>
+            )}
+          </div>
+
+          {arc.verification_status === "rejected" && arc.rejection_reason && (
+            <Field label="Rejection reason" value={arc.rejection_reason} />
+          )}
+          <Field label="Applied on" value={arc.created_at ? new Date(arc.created_at).toLocaleString() : "—"} />
+        </div>
+      )}
+    </Drawer>
+  );
+}
+
+function Field({ label, value }: { label: string; value?: string }) {
+  return (
+    <div>
+      <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">{label}</div>
+      <div className="mt-0.5 text-sm text-ink-900">{value || "—"}</div>
+    </div>
+  );
+}

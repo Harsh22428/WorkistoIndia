@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { isValidIndianMobile } from "@workisto/shared";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { MobileInput } from "@/components/ui/MobileInput";
 import { Badge } from "@/components/ui/Badge";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -23,6 +25,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   otp_invalid: "Incorrect code. Please try again.",
   otp_attempts_exceeded: "Too many incorrect attempts. Request a new code.",
   verification_required: "Please verify your WhatsApp or email to continue.",
+  email_already_registered: "This email is already registered. Please sign in instead.",
+  mobile_already_registered: "This mobile number is already registered. Please sign in instead.",
   email_token_required: "Email verification expired. Please verify your email again.",
   email_token_expired: "Email verification expired. Please verify your email again.",
   email_token_invalid: "Email verification failed. Please verify your email again.",
@@ -39,6 +43,11 @@ function friendlyError(e: any): string {
 
 const RESEND_COOLDOWN = 30;
 const MAX_PHOTO_BYTES = 600_000; // 600 KB limit
+
+// The two partner tracks this page can register. ARC = Authorized Registration
+// Center (cyber cafés / Jan Seva Kendras); BD = Business Development (field
+// sales bringing employers). Toggling swaps the DB role + the step-3 KYC form.
+type PartnerType = "arc" | "bd";
 
 const STEPS = [
   { n: 1, label: "Basic info" },
@@ -76,22 +85,48 @@ const slideVariants = {
   exit: { opacity: 0, x: -24 },
 };
 
-export default function ArcRegister() {
+export default function PartnerRegister() {
   const router = useRouter();
+  const params = useSearchParams();
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const bdAadharPhotoRef = useRef<HTMLInputElement>(null);
+  const bdPanPhotoRef = useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState({
-    name: "", email: "", mobile: "", password: "",
-    role: "registration_partner" as const,
-  });
+  // Partner track. Preselect from ?type=bd (used by the "Become a BD Partner"
+  // CTA and the /register?role=bd_partner redirect). Defaults to ARC.
+  const initialType: PartnerType =
+    params.get("type") === "bd" || params.get("role") === "bd_partner" ? "bd" : "arc";
+  const [partnerType, setPartnerType] = useState<PartnerType>(initialType);
+  const isBd = partnerType === "bd";
+  const role = isBd ? "bd_partner" : "registration_partner";
+
+  const [form, setForm] = useState({ name: "", email: "", mobile: "", password: "" });
+
+  // ── ARC KYC ──
   const [kyc, setKyc] = useState({
     center_name: "",
     address: "",
     aadhar_number: "",
     center_reg_number: "",
     gst_number: "",
-    center_photo: "",    // base64 data-URL
+    center_photo: "",      // base64 data-URL
     center_photo_name: "", // filename for display
+  });
+
+  // ── BD KYC ──
+  const [bd, setBd] = useState({
+    area_of_operation: "",
+    aadhar_number: "",
+    aadhar_photo: "",
+    aadhar_photo_name: "",
+    pan_number: "",
+    pan_photo: "",
+    pan_photo_name: "",
+    company_name: "",
+    gst_number: "",
+    bank_account_name: "",
+    bank_account_number: "",
+    bank_ifsc: "",
   });
 
   const [showPwd, setShowPwd] = useState(false);
@@ -107,7 +142,6 @@ export default function ArcRegister() {
   const [signupToken, setSignupToken] = useState("");
   const [emailOtp, setEmailOtp] = useState("");
   const [emailToken, setEmailToken] = useState("");
-  // True when we landed on the email stage because WhatsApp delivery failed.
   const [emailWasAutoFallback, setEmailWasAutoFallback] = useState(false);
   const [resendIn, setResendIn] = useState(0);
 
@@ -121,6 +155,10 @@ export default function ArcRegister() {
   async function submitDetails(e: React.FormEvent) {
     e.preventDefault();
     if (!agreed) { setErr("Please accept the Terms & Privacy Policy to continue."); return; }
+    if (!isValidIndianMobile(form.mobile)) {
+      setErr("Enter a valid 10-digit Indian mobile number (e.g. 9876543210).");
+      return;
+    }
     setErr(""); setLoading(true);
     try {
       if (WHATSAPP_OTP_PRIMARY) {
@@ -130,7 +168,6 @@ export default function ArcRegister() {
       }
       setStep(2);
     } catch (e: any) {
-      // WhatsApp delivery failed at the send step → fall back to email.
       if (WHATSAPP_OTP_PRIMARY) {
         try { await startEmailFallback(true); setStep(2); }
         catch (e2: any) { setErr(friendlyError(e2)); }
@@ -224,26 +261,78 @@ export default function ArcRegister() {
     finally { setLoading(false); }
   }
 
-  // ── Step 3: photo picker ──────────────────────────────────────────
-  function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // ── Photo pickers (shared 600 KB reader) ──────────────────────────
+  function readPhoto(file: File, onDone: (dataUrl: string, name: string) => void) {
     if (file.size > MAX_PHOTO_BYTES) {
       setErr("Photo must be under 600 KB. Resize or compress it first."); return;
     }
     setErr("");
     const reader = new FileReader();
-    reader.onload = () => setKyc((k) => ({
-      ...k,
-      center_photo: reader.result as string,
-      center_photo_name: file.name,
-    }));
+    reader.onload = () => onDone(reader.result as string, file.name);
     reader.readAsDataURL(file);
+  }
+
+  function handleCenterPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, center_photo: d, center_photo_name: n })));
+  }
+  function handleBdAadharPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setBd((b) => ({ ...b, aadhar_photo: d, aadhar_photo_name: n })));
+  }
+  function handleBdPanPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setBd((b) => ({ ...b, pan_photo: d, pan_photo_name: n })));
   }
 
   // ── Step 3 → done: submit registration ───────────────────────────
   async function submitKyc(e: React.FormEvent) {
     e.preventDefault();
+    const tokens = {
+      ...(signupToken ? { signup_token: signupToken } : {}),
+      ...(emailToken ? { email_token: emailToken } : {}),
+    };
+
+    if (isBd) {
+      if (!bd.area_of_operation || bd.area_of_operation.length < 2) {
+        setErr("Please enter your area / city of operation."); return;
+      }
+      if (bd.aadhar_number.length !== 12) {
+        setErr("Please enter your 12-digit Aadhaar number."); return;
+      }
+      if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(bd.pan_number)) {
+        setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
+      }
+      if (bd.gst_number && bd.gst_number.length !== 15) {
+        setErr("GSTIN must be exactly 15 characters, or leave it blank."); return;
+      }
+      setErr(""); setLoading(true);
+      try {
+        await api("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            ...form, role, ...tokens,
+            bd_kyc: {
+              area_of_operation: bd.area_of_operation,
+              aadhar_number: bd.aadhar_number,
+              aadhar_photo: bd.aadhar_photo || undefined,
+              pan_number: bd.pan_number,
+              pan_photo: bd.pan_photo || undefined,
+              company_name: bd.company_name || undefined,
+              gst_number: bd.gst_number || undefined,
+              bank_account_name: bd.bank_account_name || undefined,
+              bank_account_number: bd.bank_account_number || undefined,
+              bank_ifsc: bd.bank_ifsc || undefined,
+            },
+          }),
+        });
+        router.push("/login?registered=1");
+      } catch (e: any) { setErr(friendlyError(e)); }
+      finally { setLoading(false); }
+      return;
+    }
+
+    // ── ARC ──
     if (!kyc.aadhar_number || kyc.aadhar_number.length !== 12) {
       setErr("Please enter your 12-digit Aadhaar number."); return;
     }
@@ -255,9 +344,7 @@ export default function ArcRegister() {
       await api("/api/auth/register", {
         method: "POST",
         body: JSON.stringify({
-          ...form,
-          ...(signupToken ? { signup_token: signupToken } : {}),
-          ...(emailToken ? { email_token: emailToken } : {}),
+          ...form, role, ...tokens,
           arc_kyc: {
             center_name: kyc.center_name || form.name,
             address: kyc.address,
@@ -277,10 +364,12 @@ export default function ArcRegister() {
   return (
     <div className="space-y-5">
       <div>
-        <Badge tone="success" className="mb-3">ARC (Authorized Registration Center)</Badge>
+        <Badge tone={isBd ? "brand" : "success"} className="mb-3">
+          {isBd ? "BD Partner" : "ARC (Authorized Registration Center)"}
+        </Badge>
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl">
-            {step === 1 ? "Create your ARC account" :
+            {step === 1 ? (isBd ? "Create your BD Partner account" : "Create your ARC account") :
              step === 2 ? (verifyStage === "email" ? "Verify your email" : "Verify your WhatsApp") :
              "KYC documents"}
           </h1>
@@ -288,10 +377,37 @@ export default function ArcRegister() {
         {step === 1 && (
           <p className="mt-1 text-sm text-ink-500">
             Already registered?{" "}
-            <Link className="link font-semibold" href="/arc/login">Sign in</Link>
+            <Link className="link font-semibold" href={isBd ? "/login" : "/arc/login"}>Sign in</Link>
           </p>
         )}
       </div>
+
+      {/* Partner type toggle — only on step 1 (locks in once verification starts) */}
+      {step === 1 && (
+        <div className="grid grid-cols-2 gap-2">
+          {([
+            { t: "arc" as const, label: "ARC", desc: "Registration centre", icon: <Icon.Users size={18} /> },
+            { t: "bd" as const, label: "BD Partner", desc: "Field sales / employers", icon: <Icon.Briefcase size={18} /> },
+          ]).map((o) => {
+            const active = partnerType === o.t;
+            return (
+              <button
+                key={o.t}
+                type="button"
+                onClick={() => { setPartnerType(o.t); setErr(""); }}
+                className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 bg-white hover:border-ink-200"}`}
+              >
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${active ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{o.icon}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-semibold text-ink-900">{o.label}</span>
+                  <span className="block text-xs text-ink-500">{o.desc}</span>
+                </span>
+                {active && <Icon.Check size={16} className="shrink-0 text-brand" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Step indicator */}
       <StepBar current={step} />
@@ -319,14 +435,11 @@ export default function ArcRegister() {
                         value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
                     </div>
                   </div>
-                  <div className="field">
-                    <label className="label">Mobile (WhatsApp)</label>
-                    <div className="relative">
-                      <Icon.Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={16} />
-                      <input className="input pl-10" placeholder="+91 9xxxx xxxxx"
-                        value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} required />
-                    </div>
-                  </div>
+                  <MobileInput
+                    value={form.mobile}
+                    onChange={(m) => setForm({ ...form, mobile: m })}
+                    required
+                  />
                 </div>
 
                 <div className="field">
@@ -461,126 +574,237 @@ export default function ArcRegister() {
           <motion.div key="step3" variants={slideVariants} initial="enter" animate="center" exit="exit"
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}>
             <p className="mb-4 text-sm text-ink-500">
-              These details are used to verify your centre. All information is kept confidential.
+              {isBd
+                ? "These details are used to verify you as a BD Partner. All information is kept confidential."
+                : "These details are used to verify your centre. All information is kept confidential."}
             </p>
             <div className="card">
-              <form onSubmit={submitKyc} className="space-y-5">
-
-                {/* Centre name */}
-                <div className="field">
-                  <label className="label">Centre name <span className="text-ink-400 font-normal">(optional — defaults to your name)</span></label>
-                  <input className="input" placeholder="e.g. Sharma Jan Seva Kendra"
-                    value={kyc.center_name}
-                    onChange={(e) => setKyc({ ...kyc, center_name: e.target.value })} />
-                </div>
-
-                {/* Address */}
-                <div className="field">
-                  <label className="label">Centre address <span className="text-danger-600">*</span></label>
-                  <textarea className="input min-h-[80px] resize-none" placeholder="Shop no., street, city, state, PIN"
-                    value={kyc.address}
-                    onChange={(e) => setKyc({ ...kyc, address: e.target.value })}
-                    required minLength={10} rows={3} />
-                  <p className="help">Full address — at least 10 characters.</p>
-                </div>
-
-                {/* Aadhaar */}
-                <div className="field">
-                  <label className="label flex items-center justify-between">
-                    <span>Aadhaar number <span className="text-danger-600">*</span></span>
-                    <button type="button" onClick={() => setAadharVisible((v) => !v)}
-                      className="flex items-center gap-1 text-xs text-ink-400 hover:text-ink-700">
-                      <Icon.Eye size={13} /> {aadharVisible ? "Hide" : "Show"}
-                    </button>
-                  </label>
-                  <div className="relative">
-                    <input
-                      className="input tracking-[0.18em]"
-                      type={aadharVisible ? "text" : "password"}
-                      inputMode="numeric"
-                      placeholder="xxxx xxxx xxxx"
-                      maxLength={12}
-                      value={kyc.aadhar_number}
-                      onChange={(e) => setKyc({ ...kyc, aadhar_number: e.target.value.replace(/\D/g, "").slice(0, 12) })}
-                      required
-                      autoComplete="off"
-                    />
-                    {kyc.aadhar_number.length === 12 && (
-                      <Icon.Check className="absolute right-3 top-1/2 -translate-y-1/2 text-success-600" size={16} />
-                    )}
-                  </div>
-                  <p className="help">12-digit number printed on your Aadhaar card</p>
-                </div>
-
-                {/* Registration number + GST side by side */}
-                <div className="grid gap-4 sm:grid-cols-2">
+              {isBd ? (
+                <form onSubmit={submitKyc} className="space-y-5">
+                  {/* Area of operation */}
                   <div className="field">
-                    <label className="label">Centre registration no. <span className="text-ink-400 font-normal">(optional)</span></label>
-                    <input className="input" placeholder="CSC ID / JSK No. / Shop Reg. No."
-                      value={kyc.center_reg_number}
-                      onChange={(e) => setKyc({ ...kyc, center_reg_number: e.target.value })} />
-                    <p className="help">CSC, Jan Seva Kendra, or Shops &amp; Estab. number</p>
+                    <label className="label">Area / city of operation <span className="text-danger-600">*</span></label>
+                    <input className="input" placeholder="e.g. Pune, Maharashtra"
+                      value={bd.area_of_operation}
+                      onChange={(e) => setBd({ ...bd, area_of_operation: e.target.value })}
+                      required minLength={2} />
+                    <p className="help">Where you plan to bring employers on board.</p>
                   </div>
+
+                  {/* Aadhaar */}
                   <div className="field">
-                    <label className="label">GSTIN <span className="text-ink-400 font-normal">(optional)</span></label>
-                    <input className="input uppercase" placeholder="22AAAAA0000A1Z5"
-                      maxLength={15}
-                      value={kyc.gst_number}
-                      onChange={(e) => setKyc({ ...kyc, gst_number: e.target.value.toUpperCase().slice(0, 15) })} />
-                    <p className="help">Leave blank if not registered for GST</p>
-                  </div>
-                </div>
-
-                {/* Centre photo */}
-                <div className="field">
-                  <label className="label">Centre photo <span className="text-ink-400 font-normal">(optional — max 600 KB)</span></label>
-                  <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp"
-                    className="hidden" onChange={handlePhoto} />
-
-                  {kyc.center_photo ? (
-                    <div className="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50 p-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={kyc.center_photo} alt="Centre" className="h-14 w-14 rounded-lg object-cover" />
-                      <div className="flex-1 min-w-0">
-                        <div className="truncate text-sm font-medium text-ink-900">{kyc.center_photo_name}</div>
-                        <div className="text-xs text-success-700 flex items-center gap-1 mt-0.5">
-                          <Icon.Check size={12} /> Photo uploaded
-                        </div>
-                      </div>
-                      <button type="button" onClick={() => setKyc({ ...kyc, center_photo: "", center_photo_name: "" })}
-                        className="rounded-lg p-1.5 text-ink-400 hover:bg-danger-50 hover:text-danger-600">
-                        <Icon.X size={16} />
+                    <label className="label flex items-center justify-between">
+                      <span>Aadhaar number <span className="text-danger-600">*</span></span>
+                      <button type="button" onClick={() => setAadharVisible((v) => !v)}
+                        className="flex items-center gap-1 text-xs text-ink-400 hover:text-ink-700">
+                        <Icon.Eye size={13} /> {aadharVisible ? "Hide" : "Show"}
                       </button>
+                    </label>
+                    <div className="relative">
+                      <input
+                        className="input tracking-[0.18em]"
+                        type={aadharVisible ? "text" : "password"}
+                        inputMode="numeric"
+                        placeholder="xxxx xxxx xxxx"
+                        maxLength={12}
+                        value={bd.aadhar_number}
+                        onChange={(e) => setBd({ ...bd, aadhar_number: e.target.value.replace(/\D/g, "").slice(0, 12) })}
+                        required
+                        autoComplete="off"
+                      />
+                      {bd.aadhar_number.length === 12 && (
+                        <Icon.Check className="absolute right-3 top-1/2 -translate-y-1/2 text-success-600" size={16} />
+                      )}
                     </div>
-                  ) : (
-                    <button type="button" onClick={() => photoInputRef.current?.click()}
-                      className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-ink-200 p-4 text-left hover:border-success-400 hover:bg-success-50 transition-colors">
-                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink-100 text-ink-400">
-                        <Icon.Upload size={20} />
+                  </div>
+
+                  {/* Aadhaar photo */}
+                  <PhotoField
+                    label="Aadhaar card photo"
+                    optional
+                    dataUrl={bd.aadhar_photo}
+                    name={bd.aadhar_photo_name}
+                    inputRef={bdAadharPhotoRef}
+                    onPick={handleBdAadharPhoto}
+                    onClear={() => setBd({ ...bd, aadhar_photo: "", aadhar_photo_name: "" })}
+                  />
+
+                  {/* PAN number */}
+                  <div className="field">
+                    <label className="label">PAN number <span className="text-danger-600">*</span></label>
+                    <input className="input uppercase tracking-[0.12em]" placeholder="ABCDE1234F"
+                      maxLength={10}
+                      value={bd.pan_number}
+                      onChange={(e) => setBd({ ...bd, pan_number: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) })}
+                      required />
+                    <p className="help">10-character PAN printed on your PAN card.</p>
+                  </div>
+
+                  {/* PAN photo */}
+                  <PhotoField
+                    label="PAN card photo"
+                    optional
+                    dataUrl={bd.pan_photo}
+                    name={bd.pan_photo_name}
+                    inputRef={bdPanPhotoRef}
+                    onPick={handleBdPanPhoto}
+                    onClear={() => setBd({ ...bd, pan_photo: "", pan_photo_name: "" })}
+                  />
+
+                  {/* Company + GST (optional) */}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="field">
+                      <label className="label">Company / firm name <span className="text-ink-400 font-normal">(optional)</span></label>
+                      <input className="input" placeholder="If you operate as an agency"
+                        value={bd.company_name}
+                        onChange={(e) => setBd({ ...bd, company_name: e.target.value })} />
+                    </div>
+                    <div className="field">
+                      <label className="label">GSTIN <span className="text-ink-400 font-normal">(optional)</span></label>
+                      <input className="input uppercase" placeholder="22AAAAA0000A1Z5"
+                        maxLength={15}
+                        value={bd.gst_number}
+                        onChange={(e) => setBd({ ...bd, gst_number: e.target.value.toUpperCase().slice(0, 15) })} />
+                    </div>
+                  </div>
+
+                  {/* Bank details */}
+                  <div className="rounded-xl border border-ink-100 bg-ink-50/50 p-4 space-y-4">
+                    <div className="text-sm font-semibold text-ink-700">Bank details for payouts</div>
+                    <div className="field">
+                      <label className="label">Account holder name</label>
+                      <input className="input" placeholder="As per bank records"
+                        value={bd.bank_account_name}
+                        onChange={(e) => setBd({ ...bd, bank_account_name: e.target.value })} />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="field">
+                        <label className="label">Account number</label>
+                        <input className="input" inputMode="numeric" placeholder="Bank account number"
+                          value={bd.bank_account_number}
+                          onChange={(e) => setBd({ ...bd, bank_account_number: e.target.value.replace(/\s/g, "").slice(0, 34) })} />
                       </div>
-                      <div>
-                        <div className="text-sm font-medium text-ink-700">Upload a photo of your centre</div>
-                        <div className="text-xs text-ink-400">JPG, PNG or WebP · Max 600 KB</div>
+                      <div className="field">
+                        <label className="label">IFSC code</label>
+                        <input className="input uppercase" placeholder="HDFC0001234"
+                          maxLength={11}
+                          value={bd.bank_ifsc}
+                          onChange={(e) => setBd({ ...bd, bank_ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11) })} />
                       </div>
-                    </button>
-                  )}
-                </div>
+                    </div>
+                    <p className="help">You can also add/change bank details later from the Withdraw screen.</p>
+                  </div>
 
-                {/* Verification notice */}
-                <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
-                  <Icon.ShieldCheck size={16} className="shrink-0 mt-0.5 text-amber-600" />
-                  <span>Your account will be reviewed within <strong>24–48 hours</strong>. You'll get a message once approved.</span>
-                </div>
+                  {/* Verification notice */}
+                  <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+                    <Icon.ShieldCheck size={16} className="shrink-0 mt-0.5 text-amber-600" />
+                    <span>Your account will be reviewed within <strong>24–48 hours</strong>. You'll get a message once approved.</span>
+                  </div>
 
-                {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+                  {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
-                <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
-                  loading={loading}
-                  disabled={!kyc.address || kyc.aadhar_number.length !== 12}
-                  rightIcon={<Icon.ArrowRight size={16} />}>
-                  Create ARC account
-                </Button>
-              </form>
+                  <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
+                    loading={loading}
+                    disabled={!bd.area_of_operation || bd.aadhar_number.length !== 12 || bd.pan_number.length !== 10}
+                    rightIcon={<Icon.ArrowRight size={16} />}>
+                    Create BD Partner account
+                  </Button>
+                </form>
+              ) : (
+                <form onSubmit={submitKyc} className="space-y-5">
+                  {/* Centre name */}
+                  <div className="field">
+                    <label className="label">Centre name <span className="text-ink-400 font-normal">(optional — defaults to your name)</span></label>
+                    <input className="input" placeholder="e.g. Sharma Jan Seva Kendra"
+                      value={kyc.center_name}
+                      onChange={(e) => setKyc({ ...kyc, center_name: e.target.value })} />
+                  </div>
+
+                  {/* Address */}
+                  <div className="field">
+                    <label className="label">Centre address <span className="text-danger-600">*</span></label>
+                    <textarea className="input min-h-[80px] resize-none" placeholder="Shop no., street, city, state, PIN"
+                      value={kyc.address}
+                      onChange={(e) => setKyc({ ...kyc, address: e.target.value })}
+                      required minLength={10} rows={3} />
+                    <p className="help">Full address — at least 10 characters.</p>
+                  </div>
+
+                  {/* Aadhaar */}
+                  <div className="field">
+                    <label className="label flex items-center justify-between">
+                      <span>Aadhaar number <span className="text-danger-600">*</span></span>
+                      <button type="button" onClick={() => setAadharVisible((v) => !v)}
+                        className="flex items-center gap-1 text-xs text-ink-400 hover:text-ink-700">
+                        <Icon.Eye size={13} /> {aadharVisible ? "Hide" : "Show"}
+                      </button>
+                    </label>
+                    <div className="relative">
+                      <input
+                        className="input tracking-[0.18em]"
+                        type={aadharVisible ? "text" : "password"}
+                        inputMode="numeric"
+                        placeholder="xxxx xxxx xxxx"
+                        maxLength={12}
+                        value={kyc.aadhar_number}
+                        onChange={(e) => setKyc({ ...kyc, aadhar_number: e.target.value.replace(/\D/g, "").slice(0, 12) })}
+                        required
+                        autoComplete="off"
+                      />
+                      {kyc.aadhar_number.length === 12 && (
+                        <Icon.Check className="absolute right-3 top-1/2 -translate-y-1/2 text-success-600" size={16} />
+                      )}
+                    </div>
+                    <p className="help">12-digit number printed on your Aadhaar card</p>
+                  </div>
+
+                  {/* Registration number + GST side by side */}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="field">
+                      <label className="label">Centre registration no. <span className="text-ink-400 font-normal">(optional)</span></label>
+                      <input className="input" placeholder="CSC ID / JSK No. / Shop Reg. No."
+                        value={kyc.center_reg_number}
+                        onChange={(e) => setKyc({ ...kyc, center_reg_number: e.target.value })} />
+                      <p className="help">CSC, Jan Seva Kendra, or Shops &amp; Estab. number</p>
+                    </div>
+                    <div className="field">
+                      <label className="label">GSTIN <span className="text-ink-400 font-normal">(optional)</span></label>
+                      <input className="input uppercase" placeholder="22AAAAA0000A1Z5"
+                        maxLength={15}
+                        value={kyc.gst_number}
+                        onChange={(e) => setKyc({ ...kyc, gst_number: e.target.value.toUpperCase().slice(0, 15) })} />
+                      <p className="help">Leave blank if not registered for GST</p>
+                    </div>
+                  </div>
+
+                  {/* Centre photo */}
+                  <PhotoField
+                    label="Centre photo"
+                    optional
+                    dataUrl={kyc.center_photo}
+                    name={kyc.center_photo_name}
+                    inputRef={photoInputRef}
+                    onPick={handleCenterPhoto}
+                    onClear={() => setKyc({ ...kyc, center_photo: "", center_photo_name: "" })}
+                    hint="Upload a photo of your centre"
+                  />
+
+                  {/* Verification notice */}
+                  <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+                    <Icon.ShieldCheck size={16} className="shrink-0 mt-0.5 text-amber-600" />
+                    <span>Your account will be reviewed within <strong>24–48 hours</strong>. You'll get a message once approved.</span>
+                  </div>
+
+                  {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+
+                  <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
+                    loading={loading}
+                    disabled={!kyc.address || kyc.aadhar_number.length !== 12}
+                    rightIcon={<Icon.ArrowRight size={16} />}>
+                    Create ARC account
+                  </Button>
+                </form>
+              )}
             </div>
           </motion.div>
         )}
@@ -592,6 +816,55 @@ export default function ArcRegister() {
         <Link href="/terms" className="link">Terms</Link> and{" "}
         <Link href="/privacy" className="link">Privacy Policy</Link>.
       </p>
+    </div>
+  );
+}
+
+// Reusable 600 KB image picker with preview + clear, shared by ARC (centre) and
+// BD (Aadhaar / PAN) KYC steps.
+function PhotoField({
+  label, optional, dataUrl, name, inputRef, onPick, onClear, hint,
+}: {
+  label: string;
+  optional?: boolean;
+  dataUrl: string;
+  name: string;
+  inputRef: React.RefObject<HTMLInputElement>;
+  onPick: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onClear: () => void;
+  hint?: string;
+}) {
+  return (
+    <div className="field">
+      <label className="label">{label} {optional && <span className="text-ink-400 font-normal">(optional — max 600 KB)</span>}</label>
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onPick} />
+      {dataUrl ? (
+        <div className="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50 p-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={dataUrl} alt={label} className="h-14 w-14 rounded-lg object-cover" />
+          <div className="flex-1 min-w-0">
+            <div className="truncate text-sm font-medium text-ink-900">{name}</div>
+            <div className="text-xs text-success-700 flex items-center gap-1 mt-0.5">
+              <Icon.Check size={12} /> Photo uploaded
+            </div>
+          </div>
+          <button type="button" onClick={onClear}
+            className="rounded-lg p-1.5 text-ink-400 hover:bg-danger-50 hover:text-danger-600">
+            <Icon.X size={16} />
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => inputRef.current?.click()}
+          className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-ink-200 p-4 text-left hover:border-success-400 hover:bg-success-50 transition-colors">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink-100 text-ink-400">
+            <Icon.Upload size={20} />
+          </div>
+          <div>
+            <div className="text-sm font-medium text-ink-700">{hint ?? `Upload your ${label.toLowerCase()}`}</div>
+            <div className="text-xs text-ink-400">JPG, PNG or WebP · Max 600 KB</div>
+          </div>
+        </button>
+      )}
     </div>
   );
 }

@@ -5,16 +5,16 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { BrandName } from "@/components/ui/BrandName";
 
 const STATS = [
-  { value: "₹10k+", label: "Avg. monthly earn" },
-  { value: "30%", label: "Top commission tier" },
-  { value: "T+2", label: "Bank payout SLA" },
+  { value: "1 pt", label: "Per candidate onboarded" },
+  { value: "Gifts", label: "Redeem your points" },
+  { value: "3 min", label: "Onboarding time" },
   { value: "24×7", label: "Partner support" },
 ];
 
 const STEPS = [
   { n: "01", title: "Register online", body: "Fill this form — takes under 3 minutes." },
   { n: "02", title: "Onboard candidates", body: "Use your dashboard to register job seekers at your centre." },
-  { n: "03", title: "Earn commissions", body: "Get paid per signup, verified profile, and placement." },
+  { n: "03", title: "Earn points", body: "Collect a point for every candidate you onboard, redeemable for gifts." },
 ];
 
 export default function ArcLayout({ children }: { children: React.ReactNode }) {
@@ -53,7 +53,7 @@ export default function ArcLayout({ children }: { children: React.ReactNode }) {
             </h2>
 
             <p className="mt-4 text-[0.9375rem] leading-relaxed text-white/60">
-              Jan Seva Kendra, cyber café, or CSC — register once and start earning commissions every time a candidate you onboard gets a job.
+              Jan Seva Kendra, cyber café, or CSC — register once and earn points for every candidate you onboard, redeemable for gifts.
             </p>
 
             {/* Stats grid */}

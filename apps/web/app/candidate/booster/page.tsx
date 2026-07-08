@@ -1,7 +1,7 @@
 // Screen 13 — Plan & Profile Highlight (Pricing v2)
 "use client";
 import { useSearchParams } from "next/navigation";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpay";
 import { Card } from "@/components/ui/Card";
@@ -17,19 +17,13 @@ type Plan = {
 };
 
 const TIER_ORDER = ["free", "starter", "pro", "premium", "assisted"];
-const PREMIUM_CREDIT_PRICE = 125;
 
 export default function Booster() {
   const justApplied = useSearchParams().get("applied") === "1";
   const entQ = useQuery({ queryKey: ["cand-entitlements"], queryFn: () => api("/api/candidate/entitlements") });
   const plansQ = useQuery({ queryKey: ["cand-tiers"], queryFn: () => api("/api/plans?plan_type=candidate") });
-  const redeem = useMutation({
-    mutationFn: () => api("/api/candidate/redeem-premium", { method: "POST" }),
-    onSuccess: () => { entQ.refetch(); window.location.reload(); },
-  });
 
   const ent = entQ.data;
-  const credits = ent?.credits ?? 0;
   const tiers: Plan[] = (plansQ.data?.plans ?? [])
     .filter((p: Plan) => p.payment_type === "plan_subscription")
     .sort((a: Plan, b: Plan) => TIER_ORDER.indexOf(a.tier ?? "") - TIER_ORDER.indexOf(b.tier ?? ""));
@@ -52,23 +46,10 @@ export default function Booster() {
         <p className="mt-1 text-ink-600">Highlight your profile, get verified, and reach recruiters first.</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Stat label="Current plan" value={ent?.plan?.name ?? "Free"} icon={<Icon.Sparkles size={18} />} />
-        <Stat label="Credits" value={`${credits}`} icon={<Icon.Wallet size={18} />} />
         <Stat label="Highlight" value={ent?.highlighted ? (expiry ? `Until ${expiry.toLocaleDateString()}` : "Active") : "Off"} icon={<Icon.Rocket size={18} />} />
       </div>
-
-      {credits >= PREMIUM_CREDIT_PRICE && (
-        <Card variant="muted" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="font-semibold text-ink-900">Redeem {PREMIUM_CREDIT_PRICE} credits for Premium</div>
-            <div className="text-sm text-ink-500">You have enough credits to unlock the Premium plan without paying.</div>
-          </div>
-          <button className="btn-primary btn-sm" onClick={() => redeem.mutate()} disabled={redeem.isPending}>
-            {redeem.isPending ? "Redeeming…" : "Redeem now"}
-          </button>
-        </Card>
-      )}
 
       {plansQ.isLoading ? (
         <div className="grid gap-4 md:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-72 rounded-3xl" />)}</div>

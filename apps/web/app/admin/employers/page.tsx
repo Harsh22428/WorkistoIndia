@@ -10,7 +10,10 @@ type Row = {
   company_name?: string;
   credits?: number;
   verification_status?: string;
-  users?: { name?: string; email?: string };
+  job_posts_remaining?: number;
+  unlocks_remaining?: number;
+  created_at?: string;
+  users?: { name?: string; email?: string; mobile?: string };
 };
 
 function verifyTone(s?: string) {
@@ -32,7 +35,23 @@ export default function AdminEmp() {
     { key: "company_name", header: "Company", sortable: true, render: (r) => r.company_name || "—" },
     { key: "hr", header: "HR", sortable: true, searchValue: (r) => r.users?.name, sortValue: (r) => r.users?.name ?? "", render: (r) => r.users?.name || "—" },
     { key: "email", header: "Email", sortable: true, searchValue: (r) => r.users?.email, sortValue: (r) => r.users?.email ?? "", render: (r) => r.users?.email || "—" },
+    {
+      key: "mobile",
+      header: "Phone / WhatsApp",
+      sortable: true,
+      searchValue: (r) => r.users?.mobile,
+      sortValue: (r) => r.users?.mobile ?? "",
+      render: (r) =>
+        r.users?.mobile ? (
+          <a className="link" href={`tel:${r.users.mobile}`}>{r.users.mobile}</a>
+        ) : (
+          "—"
+        ),
+    },
     { key: "credits", header: "Credits", sortable: true, align: "right", noSearch: true, render: (r) => r.credits ?? 0 },
+    { key: "job_posts_remaining", header: "Job posts", sortable: true, align: "right", noSearch: true, render: (r) => r.job_posts_remaining ?? 0 },
+    { key: "unlocks_remaining", header: "Unlocks", sortable: true, align: "right", noSearch: true, render: (r) => r.unlocks_remaining ?? 0 },
+    { key: "created_at", header: "Joined", sortable: true, noSearch: true, sortValue: (r) => (r.created_at ? new Date(r.created_at) : null), render: (r) => (r.created_at ? new Date(r.created_at).toLocaleDateString() : "—") },
     {
       key: "verification_status",
       header: "Verification",

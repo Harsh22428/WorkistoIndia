@@ -11,7 +11,6 @@ import { recommendedJobsForCandidate } from "../services/matching";
 import { generateResumePdf } from "../services/resumeGenerator";
 import { resolveResumeUrl } from "../lib/storage";
 import { HttpError } from "../middleware/error";
-import { grantCandidatePlan } from "../services/paymentActivation";
 import { resolveCandidatePlan, requireCandidateFeature, candidateHasFeature } from "../services/entitlements";
 
 const r = Router();
@@ -232,29 +231,6 @@ r.get("/entitlements", async (req, res, next) => {
       highlight_expiry: profile?.boost_expiry ?? null,
       features: plan?.feature_flags ?? {},
     });
-  } catch (e) { next(e); }
-});
-
-// Pricing v2 — redeem 125 candidate credits for the Premium tier (no cash).
-// Server-enforced: checks balance, deducts atomically, then grants the plan.
-const PREMIUM_CREDIT_PRICE = 125;
-r.post("/redeem-premium", async (req, res, next) => {
-  try {
-    const admin = supabaseAdmin();
-    const { data: profile } = await admin
-      .from("candidate_profiles").select("id, credits").eq("user_id", req.user!.id).single();
-    if (!profile) throw new HttpError(404, "profile_not_found");
-    if (Number(profile.credits ?? 0) < PREMIUM_CREDIT_PRICE) throw new HttpError(402, "insufficient_credits");
-
-    const { data: plan } = await admin.from("plans").select("*").eq("plan_key", "cand_premium_599").eq("active", true).maybeSingle();
-    if (!plan) throw new HttpError(404, "plan_not_found");
-
-    await admin.from("candidate_profiles").update({ credits: Number(profile.credits) - PREMIUM_CREDIT_PRICE }).eq("id", profile.id);
-    await admin.from("candidate_credit_ledger").insert({
-      candidate_id: profile.id, delta: -PREMIUM_CREDIT_PRICE, reason: "redeem_premium",
-    });
-    await grantCandidatePlan(admin, plan, req.user!.id);
-    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

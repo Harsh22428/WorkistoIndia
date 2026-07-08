@@ -29,10 +29,12 @@
     "credits": "Credits",
     "registerCandidate": "Register Candidate",
     "addEmployer": "Add Employer",
-    "commissions": "Commissions",
+    "commissions": "Points",
     "withdraw": "Withdraw",
     "companyProfile": "Company Profile",
     "candidates": "Candidates",
+    "arcPartners": "ARC Partners",
+    "bdPartners": "BD Partners",
     "jobModeration": "Job Moderation",
     "payments": "Payments"
   },
@@ -69,7 +71,7 @@
     "subtitles": {
       "candidate": "Find jobs, manage applications, and grow your profile",
       "employer": "Post jobs, review applicants, and hire faster",
-      "partner": "Bring in candidates and employers, and earn commissions",
+      "partner": "Bring in candidates and employers, and earn points",
       "admin": "Moderate, monitor, and operate the platform"
     }
   },
