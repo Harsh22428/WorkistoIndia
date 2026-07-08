@@ -166,6 +166,21 @@ r.post("/register", async (req, res, next) => {
         center_photo: input.arc_kyc.center_photo ?? null,
       });
       if (arcErr) throw new HttpError(400, arcErr.message);
+    } else if (input.role === "bd_partner" && input.bd_kyc) {
+      const { error: bdErr } = await admin.from("bd_profiles").insert({
+        user_id: userRow.id,
+        area_of_operation: input.bd_kyc.area_of_operation,
+        aadhar_number: input.bd_kyc.aadhar_number,
+        aadhar_photo: input.bd_kyc.aadhar_photo ?? null,
+        pan_number: input.bd_kyc.pan_number,
+        pan_photo: input.bd_kyc.pan_photo ?? null,
+        company_name: input.bd_kyc.company_name || null,
+        gst_number: input.bd_kyc.gst_number || null,
+        bank_account_name: input.bd_kyc.bank_account_name || null,
+        bank_account_number: input.bd_kyc.bank_account_number || null,
+        bank_ifsc: input.bd_kyc.bank_ifsc || null,
+      });
+      if (bdErr) throw new HttpError(400, bdErr.message);
     }
     res.status(201).json({ user: userRow });
   } catch (e) { next(e); }

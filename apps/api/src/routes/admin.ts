@@ -25,6 +25,22 @@ async function logAdmin(adminId: number, action: string, targetType: string, tar
   });
 }
 
+// Aadhaar is sensitive PII — show only the last 4 digits by default. Full number
+// is exposed only via an explicit ?reveal=1 request, which is audit-logged.
+function maskAadhaar(a?: string | null): string | null {
+  if (!a) return a ?? null;
+  const d = a.replace(/\D/g, "");
+  return d.length >= 4 ? `XXXX XXXX ${d.slice(-4)}` : "XXXX";
+}
+
+// PAN is sensitive PII — show only the last 4 chars by default. Full value is
+// exposed only via an explicit ?reveal=1 request, which is audit-logged.
+function maskPan(p?: string | null): string | null {
+  if (!p) return p ?? null;
+  const s = p.trim().toUpperCase();
+  return s.length >= 4 ? `XXXXXX${s.slice(-4)}` : "XXXX";
+}
+
 r.get("/dashboard", async (_req, res, next) => {
   try {
     const admin = supabaseAdmin();
@@ -182,6 +198,86 @@ r.put("/services/:id", async (req, res, next) => {
     const { data } = await supabaseAdmin().from("plans").update(input).eq("id", req.params.id).select().single();
     await logAdmin(req.user!.id, "update_plan", "plan", Number(req.params.id), input);
     res.json({ plan: data });
+  } catch (e) { next(e); }
+});
+
+// ── ARC (Authorized Registration Center) review ──────────────────────────────
+// List all ARC applicants with their KYC + verification status. Aadhaar is
+// masked here; the full number and the centre photo are only fetched via the
+// per-id detail endpoint. View-only for now (no approve/reject).
+r.get("/arc", async (_req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from("arc_profiles")
+      .select("id, user_id, center_name, address, center_reg_number, gst_number, aadhar_number, verification_status, rejection_reason, verified_at, created_at, users(name, email, mobile, status)")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    const arcs = (data ?? []).map((p: any) => ({ ...p, aadhar_number: maskAadhaar(p.aadhar_number) }));
+    res.json({ arcs });
+  } catch (e) { next(e); }
+});
+
+// ARC detail: full KYC incl. the centre photo. Aadhaar stays masked unless
+// ?reveal=1 is passed, in which case the full number is returned AND the reveal
+// is written to the activity log (auditable PII access).
+r.get("/arc/:id", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const reveal = req.query.reveal === "1" || req.query.reveal === "true";
+    const { data: p, error } = await supabaseAdmin()
+      .from("arc_profiles")
+      .select("*, users(name, email, mobile, status)")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!p) throw new HttpError(404, "arc_not_found");
+    if (reveal) await logAdmin(req.user!.id, "reveal_arc_aadhaar", "arc_profile", id);
+    res.json({ arc: { ...p, aadhar_number: reveal ? p.aadhar_number : maskAadhaar(p.aadhar_number) } });
+  } catch (e) { next(e); }
+});
+
+// ── BD (Business Development) Partner review ─────────────────────────────────
+// List all BD applicants with their KYC + verification status. Aadhaar and PAN
+// are masked here; full numbers and document photos are only fetched via the
+// per-id detail endpoint. View-only for now (no approve/reject).
+r.get("/bd", async (_req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from("bd_profiles")
+      .select("id, user_id, area_of_operation, company_name, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, created_at, users(name, email, mobile, status)")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    const bds = (data ?? []).map((p: any) => ({
+      ...p,
+      aadhar_number: maskAadhaar(p.aadhar_number),
+      pan_number: maskPan(p.pan_number),
+    }));
+    res.json({ bds });
+  } catch (e) { next(e); }
+});
+
+// BD detail: full KYC incl. Aadhaar/PAN photos. Aadhaar + PAN stay masked unless
+// ?reveal=1 is passed, in which case the full numbers are returned AND the
+// reveal is written to the activity log (auditable PII access).
+r.get("/bd/:id", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const reveal = req.query.reveal === "1" || req.query.reveal === "true";
+    const { data: p, error } = await supabaseAdmin()
+      .from("bd_profiles")
+      .select("*, users(name, email, mobile, status)")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!p) throw new HttpError(404, "bd_not_found");
+    if (reveal) await logAdmin(req.user!.id, "reveal_bd_kyc", "bd_profile", id);
+    res.json({
+      bd: {
+        ...p,
+        aadhar_number: reveal ? p.aadhar_number : maskAadhaar(p.aadhar_number),
+        pan_number: reveal ? p.pan_number : maskPan(p.pan_number),
+      },
+    });
   } catch (e) { next(e); }
 });
 

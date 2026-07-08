@@ -28,7 +28,7 @@ export default function PartnerProgramPage() {
               </p>
               <div className="mt-7 flex flex-wrap gap-2">
                 <Button href="/arc/register" size="lg" variant="primary" rightIcon={<Icon.ArrowRight size={16} />}>Become an ARC (Authorized Registration Center)</Button>
-                <Button href="/register?role=bd_partner" size="lg" variant="outline" className="!border-white/20 !bg-white/10 !text-white hover:!bg-white/20">Become a BD Partner</Button>
+                <Button href="/arc/register?type=bd" size="lg" variant="outline" className="!border-white/20 !bg-white/10 !text-white hover:!bg-white/20">Become a BD Partner</Button>
               </div>
             </div>
 

@@ -31,9 +31,9 @@ export default function Commissions() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 md:grid-cols-3">
-        <Stat label="Total earned (filtered)" value={`₹${total.toLocaleString("en-IN")}`} />
-        <Stat label="Paid" value={`₹${paid.toLocaleString("en-IN")}`} />
-        <Stat label="Pending" value={`₹${pending.toLocaleString("en-IN")}`} />
+        <Stat label="Total points (filtered)" value={total.toLocaleString("en-IN")} />
+        <Stat label="Paid" value={paid.toLocaleString("en-IN")} />
+        <Stat label="Pending" value={pending.toLocaleString("en-IN")} />
       </div>
 
       <div className="card grid gap-3 md:grid-cols-5">
@@ -65,11 +65,11 @@ export default function Commissions() {
       </div>
 
       <div className="card overflow-x-auto">
-        <h1 className="mb-3 text-xl font-bold">Commission History</h1>
+        <h1 className="mb-3 text-xl font-bold">Points history</h1>
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-gray-500">
-              <th>Event</th><th>Reference</th><th>Amount</th><th>Status</th><th>Date</th>
+              <th>Event</th><th>Reference</th><th>Points</th><th>Status</th><th>Date</th>
             </tr>
           </thead>
           <tbody>
@@ -77,7 +77,7 @@ export default function Commissions() {
               <tr key={c.id} className="border-t">
                 <td className="py-2">{c.event_type}</td>
                 <td>{c.reference_id ?? "—"}</td>
-                <td>₹{Number(c.amount).toLocaleString("en-IN")}</td>
+                <td>{Number(c.amount).toLocaleString("en-IN")}</td>
                 <td>
                   <span className={`rounded px-2 py-0.5 text-xs ${c.status === "paid" ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>
                     {c.status}
@@ -86,7 +86,7 @@ export default function Commissions() {
                 <td>{c.created_at ? new Date(c.created_at).toLocaleDateString() : ""}</td>
               </tr>
             ))}
-            {!filtered.length && <tr><td colSpan={5} className="py-4 text-center text-gray-500">No matching commissions.</td></tr>}
+            {!filtered.length && <tr><td colSpan={5} className="py-4 text-center text-gray-500">No matching points.</td></tr>}
           </tbody>
         </table>
       </div>

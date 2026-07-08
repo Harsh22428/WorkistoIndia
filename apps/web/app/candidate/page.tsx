@@ -18,7 +18,6 @@ export default function CandidateHome() {
 
   const score = profile?.profile?.profile_score ?? 0;
   const boost = profile?.profile?.boost_status;
-  const credits = profile?.profile?.credits ?? 0;
   const appsList = apps?.applications ?? [];
   const recsList = recs?.results ?? [];
 
@@ -65,8 +64,7 @@ export default function CandidateHome() {
       </div>
 
       {/* KPI grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="Credits" value={credits} icon={<Icon.Coins size={16} />} tone="warning" hint={credits > 0 ? "Free trial credits" : "No credits left"} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Applications" value={appsList.length} icon={<Icon.Calendar size={16} />} tone="brand" hint="Last 30 days" />
         <Stat label="AI Matches" value={recsList.length} icon={<Icon.Sparkles size={16} />} tone="accent" hint="Refreshed hourly" />
         <Stat label="Profile views" value={views?.total ?? 0} icon={<Icon.Eye size={16} />} tone="success" hint="By recruiters" />

@@ -4,7 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 const NAV: NavItem[] = [
   { href: "/partner", label: "Dashboard", labelKey: "dashboard", icon: <Icon.Sparkles size={16} />, group: "Main" },
   { href: "/partner/register-candidate", label: "Register Candidate", labelKey: "registerCandidate", icon: <Icon.Users size={16} />, group: "Sourcing" },
-  { href: "/partner/add-employer", label: "Add Employer Lead", labelKey: "addEmployer", icon: <Icon.Building size={16} />, group: "Sourcing" },
+  { href: "/partner/add-employer", label: "Add Employer Lead", labelKey: "addEmployer", icon: <Icon.Building size={16} />, group: "Sourcing", roles: ["bd_partner"] },
   { href: "/partner/commissions", label: "Commissions", labelKey: "commissions", icon: <Icon.Coins size={16} />, group: "Earnings" },
   { href: "/partner/withdraw", label: "Withdraw", labelKey: "withdraw", icon: <Icon.Wallet size={16} />, group: "Earnings" },
   { href: "/partner/profile", label: "Profile", labelKey: "profile", icon: <Icon.Users size={16} />, group: "Account" },

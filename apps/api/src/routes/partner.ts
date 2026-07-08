@@ -7,7 +7,8 @@ import {
   PartnerEmployerLeadSchema,
   PartnerWithdrawSchema,
 } from "@workisto/shared";
-import { recordCommission } from "../services/commission";
+import { assertSignupToken } from "../services/otp";
+import { assertEmailToken } from "../services/emailOtp";
 
 const r = Router();
 r.use(authJwt, requireRole("registration_partner", "bd_partner"));
@@ -30,6 +31,7 @@ r.get("/dashboard", async (req, res, next) => {
       commission_earned: earned,
       pending_balance: pending,
       referral_code: `REF${req.user!.id}`,
+      role: req.user!.role,
     });
   } catch (e) { next(e); }
 });
@@ -37,16 +39,47 @@ r.get("/dashboard", async (req, res, next) => {
 r.post("/register-candidate", async (req, res, next) => {
   try {
     const input = PartnerRegisterCandidateSchema.parse(req.body);
+    // The candidate's mobile (WhatsApp OTP) or email must be verified before a
+    // partner can register them — mirrors the self-signup guard in auth.ts.
+    if (input.signup_token) assertSignupToken(input.signup_token, input.mobile);
+    else if (input.email_token) assertEmailToken(input.email_token, input.email);
+    else throw new HttpError(401, "verification_required");
     const admin = supabaseAdmin();
-    const { data: authUser } = await admin.auth.admin.createUser({
+
+    // Reject duplicates up front with a clear, actionable message. users.email
+    // and users.mobile are UNIQUE — without this the raw Postgres error would
+    // surface as a 500 (internal_error) to the partner.
+    const emailNorm = input.email.trim().toLowerCase();
+    const { data: emailHit } = await admin.from("users").select("id").ilike("email", emailNorm).limit(1);
+    if (emailHit && emailHit.length) throw new HttpError(409, "email_already_registered");
+    const { data: mobileHit } = await admin.from("users").select("id").eq("mobile", input.mobile).limit(1);
+    if (mobileHit && mobileHit.length) throw new HttpError(409, "mobile_already_registered");
+
+    const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
       email: input.email, phone: input.mobile, email_confirm: true,
-      password: Math.random().toString(36).slice(2) + "Aa1!",
+      password: input.password,
       user_metadata: { name: input.name, role: "candidate" },
     });
-    const { data: user } = await admin.from("users").insert({
-      auth_id: authUser.user?.id, name: input.name, email: input.email, mobile: input.mobile,
+    if (authErr || !authUser.user) {
+      const m = authErr?.message ?? "";
+      if (/already|exists|registered|duplicate/i.test(m)) {
+        throw new HttpError(409, /phone|mobile/i.test(m) ? "mobile_already_registered" : "email_already_registered");
+      }
+      throw new HttpError(400, m || "auth_create_failed");
+    }
+
+    const { data: user, error: uErr } = await admin.from("users").insert({
+      auth_id: authUser.user.id, name: input.name, email: input.email, mobile: input.mobile,
       role: "candidate", referred_by: req.user!.id,
     }).select().single();
+    if (uErr || !user) {
+      // Roll back the just-created auth user so a failed insert can't orphan it.
+      await admin.auth.admin.deleteUser(authUser.user.id).catch(() => {});
+      if ((uErr as { code?: string })?.code === "23505") {
+        throw new HttpError(409, /mobile/i.test(uErr!.message) ? "mobile_already_registered" : "email_already_registered");
+      }
+      throw new HttpError(400, uErr?.message || "user_create_failed");
+    }
     const { data: cp } = await admin.from("candidate_profiles").insert({
       user_id: user!.id, skills: input.skills, current_location: input.location, credits: 5,
     }).select("id").single();
@@ -55,7 +88,12 @@ r.post("/register-candidate", async (req, res, next) => {
         candidate_id: cp.id, delta: 5, reason: "signup_bonus",
       });
     }
-    await recordCommission(req.user!.id, "candidate_registration", user!.id);
+    // Reward: 1 point per candidate registration (redeemable for gifts). Points
+    // are tracked in partner_commissions with amount = point count.
+    await admin.from("partner_commissions").insert({
+      partner_id: req.user!.id, event_type: "candidate_registration",
+      reference_id: user!.id, amount: 1, status: "pending",
+    });
     res.status(201).json({ user });
   } catch (e) { next(e); }
 });

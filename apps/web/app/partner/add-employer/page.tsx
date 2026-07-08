@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useState } from "react";
+import { MobileInput } from "@/components/ui/MobileInput";
 
 const INDUSTRIES = ["IT", "Retail", "Manufacturing", "Healthcare", "BFSI", "Education", "Logistics", "Hospitality", "Other"];
 
@@ -41,7 +42,7 @@ export default function AddEmp() {
     if (!f.company_name.trim()) e.company_name = "Required";
     if (!f.hr_name.trim()) e.hr_name = "Required";
     if (!f.mobile.trim()) e.mobile = "Required";
-    else if (!/^\+?\d{10,13}$/.test(f.mobile.trim())) e.mobile = "Enter 10–13 digit number";
+    else if (!/^\d{10}$/.test(f.mobile.trim())) e.mobile = "Enter a 10-digit mobile number";
     if (f.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) e.email = "Invalid email";
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -66,9 +67,8 @@ export default function AddEmp() {
         <Field label="HR / contact name" err={errors.hr_name}>
           <input className="input" value={f.hr_name} onChange={(e) => setF({ ...f, hr_name: e.target.value })} />
         </Field>
-        <Field label="Mobile" err={errors.mobile}>
-          <input className="input" placeholder="+91…" value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value })} />
-        </Field>
+        <MobileInput label="Mobile" value={f.mobile} onChange={(m) => setF({ ...f, mobile: m })} error={errors.mobile} />
+
         <Field label="Email (optional)" err={errors.email}>
           <input className="input" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </Field>

@@ -20,6 +20,13 @@ export type NavItem = {
   icon?: React.ReactNode;
   badge?: string | number;
   group?: string;
+  /**
+   * Restrict this item to specific DB roles (public.users.role). When set, the
+   * item is hidden until /me confirms the user's role is included — e.g. the
+   * employer-lead item shows for `bd_partner` but not `registration_partner`,
+   * even though both share the /partner shell.
+   */
+  roles?: string[];
 };
 
 export function DashShell({
@@ -45,6 +52,7 @@ export function DashShell({
   const shellSubtitle = role && tShell.has(`subtitles.${role}`) ? tShell(`subtitles.${role}`) : subtitle;
   const [drawer, setDrawer] = React.useState(false);
   const [user, setUser] = React.useState<{ email?: string; id?: string } | null>(null);
+  const [dbRole, setDbRole] = React.useState<string | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -73,9 +81,10 @@ export function DashShell({
     api<{ user?: { role?: string } }>("/api/auth/me")
       .then((res) => {
         if (!alive) return;
-        const dbRole = res?.user?.role;
-        if (dbRole && !roleMatchesShell(dbRole, role)) {
-          router.replace(dashboardForRole(dbRole));
+        const role_ = res?.user?.role;
+        if (role_) setDbRole(role_);
+        if (role_ && !roleMatchesShell(role_, role)) {
+          router.replace(dashboardForRole(role_));
         }
       })
       .catch(() => { /* token/profile issues are handled by middleware + api() */ });
@@ -87,15 +96,22 @@ export function DashShell({
     router.push("/");
   }
 
+  // Hide role-restricted items until /me resolves the DB role, so a restricted
+  // item (e.g. employer lead) never flashes for a role that shouldn't see it.
+  const visibleNav = React.useMemo(
+    () => nav.filter((it) => !it.roles || (dbRole !== null && it.roles.includes(dbRole))),
+    [nav, dbRole],
+  );
+
   const groups = React.useMemo(() => {
     const map = new Map<string, NavItem[]>();
-    for (const it of nav) {
+    for (const it of visibleNav) {
       const g = it.group ?? "Main";
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(it);
     }
     return Array.from(map.entries());
-  }, [nav]);
+  }, [visibleNav]);
 
   // Header bell → the role's notifications page, when it has one (candidate,
   // admin). Roles without a notifications page render no bell rather than a
