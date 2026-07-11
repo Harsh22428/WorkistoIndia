@@ -9,12 +9,17 @@ describe("computeProfileScore", () => {
   it("awards each section its point value", () => {
     expect(
       computeProfileScore({
+        dob: "1995-03-15",
+        gender: "male",
+        current_location: "Gurugram",
+        highest_qualification: "B.Tech",
+        candidate_type: "experienced",
+        work_experiences: [{ company_name: "Acme" }],
+        experience_category_ids: [41],
         skills: ["a", "b", "c"],
-        experience_years: 2,
-        education: "B.Tech",
         resume_id: 1,
         expected_salary: 500000,
-        preferred_location: "Pune",
+        photo_url: "user/1/photo.jpg",
       }),
     ).toBe(100);
   });
@@ -23,14 +28,23 @@ describe("computeProfileScore", () => {
     expect(computeProfileScore({ skills: ["a", "b"] })).toBe(0);
   });
 
+  it("does not give experience points for 'experienced' with no work history", () => {
+    expect(computeProfileScore({ candidate_type: "experienced", work_experiences: [] })).toBe(0);
+  });
+
   it("caps at 100", () => {
     const s = computeProfileScore({
+      dob: "1995-03-15",
+      gender: "male",
+      current_location: "Mumbai",
+      highest_qualification: "PhD",
+      candidate_type: "fresher",
       skills: new Array(20).fill("x"),
-      experience_years: 30,
-      education: "PhD",
       resume_id: 9,
       expected_salary: 9_999_999,
-      preferred_location: "Mumbai",
+      photo_url: "user/1/photo.jpg",
+      experience_category_ids: [1, 2, 3],
+      preferred_category_ids: [4, 5],
     });
     expect(s).toBe(100);
   });
