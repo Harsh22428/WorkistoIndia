@@ -5,9 +5,12 @@ import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
 import { dashboardForRole } from "@/lib/roleRoutes";
 
-// Launch toggle: mobile verification is deferred while WhatsApp/SMS is pending.
-// When off, Google sign-ins go straight to their dashboard (no /verify-phone).
-const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
+// Mobile verification is required for every account before the dashboard.
+// Google sign-ins skip /register (where email/password signups verify), so
+// they verify here instead — any user whose mobile isn't yet verified is
+// routed through /verify-phone (WhatsApp OTP) first, regardless of role.
+// Set NEXT_PUBLIC_REQUIRE_MOBILE_OTP=false to revert to ungated sign-in.
+const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP !== "false";
 
 export default function AuthCallback() {
   const router = useRouter();
