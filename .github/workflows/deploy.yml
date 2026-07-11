@@ -1,9 +1,10 @@
 name: Deploy to DigitalOcean
 
 # Auto-deploys production when code lands on `main`.
-# Flow: verify (typecheck + tests) -> build both Docker images -> push to DOCR
-# -> trigger an App Platform deployment (which runs the PRE_DEPLOY db-migrate
-# job, then rolls out web + api). Can also be run manually from the Actions tab.
+# Flow: verify (typecheck + tests) -> build both Docker images -> push to DOCR.
+# The live App Platform app is configured with deploy_on_push, so the registry
+# push itself triggers the rollout and the PRE_DEPLOY db-migrate job.
+# Can also be run manually from the Actions tab.
 #
 # Required GitHub repo secrets (Settings -> Secrets and variables -> Actions):
 #   DIGITALOCEAN_ACCESS_TOKEN      doctl auth + DOCR login
@@ -74,16 +75,17 @@ jobs:
           docker push "$REGISTRY/workisto-api:latest"
           docker push "$REGISTRY/workisto-web:latest"
 
-      # Force a single deterministic deployment and block until it is ACTIVE, so
-      # this job fails loudly if the rollout or the PRE_DEPLOY migration fails.
-      - name: Trigger deployment and wait for it to go live
-        run: doctl apps create-deployment "$APP_ID" --wait
-
       - name: Post-deploy health check
         run: |
           BASE="https://workistoindia-pbxvp.ondigitalocean.app"
-          for path in "/" "/api/jobs?limit=1"; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE$path")
-            echo "$path -> $code"
-            [ "$code" = "200" ] || { echo "Health check failed for $path"; exit 1; }
+          for attempt in $(seq 1 30); do
+            web_code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/")
+            api_code=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/jobs?limit=1")
+            echo "attempt $attempt: / -> $web_code, /api/jobs?limit=1 -> $api_code"
+            if [ "$web_code" = "200" ] && [ "$api_code" = "200" ]; then
+              exit 0
+            fi
+            sleep 20
           done
+          echo "Health check failed after waiting for the deployment to roll out"
+          exit 1
