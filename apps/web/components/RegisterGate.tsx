@@ -5,23 +5,32 @@ import { RegisterForm } from "@/components/auth/RegisterForm";
 import { Logo } from "@/components/ui/Logo";
 import { BrandName } from "@/components/ui/BrandName";
 
-// Hard registration wall for the public site. Visitors cannot see or use the
-// site until they register (or sign in). Unlike a dismissible popup this has NO
-// close button, ignores Escape/backdrop clicks, and never remembers a
-// "dismissed" state — the only ways past it are completing signup or following
-// the "Sign in" link (login lives on the ungated (auth) layout).
+const VISITOR_KEY = "workisto_visitor_mode";
+
+// Gate for the public site: first-time visitors are asked whether they're
+// looking for a job or hiring, then land straight on the registration form
+// pre-filled with that role. "Continue as Visitor" skips both and lets them
+// browse the public site (About Us, Contact, Jobs, etc.) freely for the rest
+// of the browser session — re-opening the site later re-prompts, same as a
+// fresh visit.
 //
 // Signed-in users pass straight through (the gate renders nothing for them).
 export function RegisterGate() {
   // "checking" until we know whether there's a session, so we neither flash the
   // wall at a logged-in user nor flash the site at a logged-out one.
   const [status, setStatus] = useState<"checking" | "locked" | "open">("checking");
+  const [stage, setStage] = useState<"role" | "form">("role");
+  const [role, setRole] = useState<"candidate" | "employer">("candidate");
 
   useEffect(() => {
     let active = true;
     async function resolve() {
       const { data } = await supabase.auth.getSession();
-      if (active) setStatus(data.session ? "open" : "locked");
+      if (!active) return;
+      if (data.session) { setStatus("open"); return; }
+      let visitor = false;
+      try { visitor = sessionStorage.getItem(VISITOR_KEY) === "1"; } catch { visitor = false; }
+      setStatus(visitor ? "open" : "locked");
     }
     resolve();
     // React to login/logout in this or another tab without a reload.
@@ -38,6 +47,16 @@ export function RegisterGate() {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
   }, [status]);
+
+  function continueAsVisitor() {
+    try { sessionStorage.setItem(VISITOR_KEY, "1"); } catch { /* ignore */ }
+    setStatus("open");
+  }
+
+  function pickRole(r: "candidate" | "employer") {
+    setRole(r);
+    setStage("form");
+  }
 
   if (status !== "locked") return null;
 
@@ -57,11 +76,43 @@ export function RegisterGate() {
           <div className="mb-5 flex flex-col items-center text-center">
             <Logo size={44} priority />
             <BrandName className="mt-3 font-display text-lg font-bold text-white">Workistoindia Staffing</BrandName>
-            <p className="mt-1 text-sm text-white/70">Create your free account to continue.</p>
+            <p className="mt-1 text-sm text-white/70">
+              {stage === "role" ? "Tell us who you are to get started." : "Create your free account to continue."}
+            </p>
           </div>
 
           <div className="rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
-            <RegisterForm />
+            {stage === "role" ? (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => pickRole("candidate")}
+                    className="group flex h-full flex-col items-start overflow-hidden rounded-2xl border border-ink-100 bg-white text-left transition hover:border-brand hover:shadow-pop"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/illustrations/job-seeker.svg" alt="" className="w-full" />
+                    <span className="px-4 pt-3 font-display text-base font-bold text-ink-900">I'm looking for a job</span>
+                    <span className="px-4 pb-4 pt-1 text-sm text-ink-600">Find jobs across India</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => pickRole("employer")}
+                    className="group flex h-full flex-col items-start overflow-hidden rounded-2xl border border-ink-100 bg-white text-left transition hover:border-accent hover:shadow-pop"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/illustrations/hiring.svg" alt="" className="w-full" />
+                    <span className="px-4 pt-3 font-display text-base font-bold text-ink-900">I'm hiring</span>
+                    <span className="px-4 pb-4 pt-1 text-sm text-ink-600">Hire 3× faster with AI</span>
+                  </button>
+                </div>
+                <button type="button" onClick={continueAsVisitor} className="w-full text-center text-sm font-semibold text-ink-500 hover:text-ink-700">
+                  Continue as Visitor →
+                </button>
+              </div>
+            ) : (
+              <RegisterForm initialRole={role} />
+            )}
           </div>
         </div>
       </div>

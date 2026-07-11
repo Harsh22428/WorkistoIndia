@@ -20,9 +20,31 @@ export default function CandidateHome() {
   const boost = profile?.profile?.boost_status;
   const appsList = apps?.applications ?? [];
   const recsList = recs?.results ?? [];
+  const stepsDone = profile?.profile?.onboarding_step ?? 0;
+  const TOTAL_STEPS = 5;
+  const nextStep = Math.min(stepsDone + 1, TOTAL_STEPS);
 
   return (
     <div className="space-y-6">
+      {/* Complete Your Profile — first widget, per onboarding flow */}
+      {stepsDone < TOTAL_STEPS && (
+        <Card>
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700"><Icon.Users /></div>
+            <div className="min-w-0 flex-1">
+              <div className="font-display text-base font-semibold text-ink-900">Complete your profile</div>
+              <div className="text-sm text-ink-600">{stepsDone} of {TOTAL_STEPS} sections done — finish it to get better job matches.</div>
+              <div className="mt-2 h-2 w-full max-w-xs overflow-hidden rounded-full bg-ink-100">
+                <div className="h-full rounded-full bg-brand-gradient" style={{ width: `${(stepsDone / TOTAL_STEPS) * 100}%` }} />
+              </div>
+            </div>
+            <Button href={`/candidate/profile?step=${nextStep}`} rightIcon={<Icon.ArrowRight size={14} />}>
+              {stepsDone === 0 ? "Start now" : "Continue"}
+            </Button>
+          </div>
+        </Card>
+      )}
+
       {/* Welcome strip */}
       <div className="relative overflow-hidden rounded-3xl bg-brand-gradient p-6 text-white md:p-8">
         <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/15 blur-2xl" />

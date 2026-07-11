@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <defs>
+    <linearGradient id="jbg" x1="0" y1="0" x2="320" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EEF3FF"/>
+      <stop offset="1" stop-color="#D6E1FF"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" rx="16" fill="url(#jbg)"/>
+  <circle cx="44" cy="166" r="42" fill="#C6D6FF" opacity=".5"/>
+  <circle cx="288" cy="34" r="24" fill="#C6D6FF" opacity=".65"/>
+  <circle cx="150" cy="188" r="12" fill="#C6D6FF" opacity=".4"/>
+
+  <!-- resume card -->
+  <rect x="62" y="50" width="116" height="128" rx="12" fill="#A9C0FF" opacity=".35"/>
+  <rect x="56" y="42" width="116" height="128" rx="12" fill="#FFFFFF"/>
+  <circle cx="86" cy="72" r="14" fill="#1F43F0"/>
+  <circle cx="86" cy="68" r="5" fill="#FFFFFF"/>
+  <path d="M77 84c1.6-4.4 5.4-6.5 9-6.5s7.4 2.1 9 6.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <rect x="108" y="60" width="46" height="8" rx="4" fill="#C6D6FF"/>
+  <rect x="108" y="74" width="30" height="6" rx="3" fill="#E6EBFB"/>
+  <rect x="70" y="100" width="88" height="6" rx="3" fill="#E6EBFB"/>
+  <rect x="70" y="112" width="88" height="6" rx="3" fill="#E6EBFB"/>
+  <rect x="70" y="124" width="60" height="6" rx="3" fill="#E6EBFB"/>
+  <rect x="70" y="142" width="46" height="12" rx="6" fill="#1F43F0"/>
+  <rect x="122" y="142" width="36" height="12" rx="6" fill="#E6EBFB"/>
+
+  <!-- magnifier -->
+  <circle cx="160" cy="98" r="25" fill="#FFFFFF" opacity=".9"/>
+  <circle cx="160" cy="98" r="25" stroke="#1F43F0" stroke-width="7"/>
+  <line x1="178" y1="116" x2="196" y2="134" stroke="#1F43F0" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- person -->
+  <path d="M210 176v-32a27 27 0 0 1 54 0v32Z" fill="#1F43F0"/>
+  <path d="M229 144h18l-9 11Z" fill="#FFFFFF"/>
+  <circle cx="237" cy="106" r="20" fill="#F3CB9F"/>
+  <path d="M217 104a20 20 0 1 1 40 0h-4a16 16 0 1 0-32 0Z" fill="#3B2B27"/>
+  <circle cx="230" cy="107" r="1.7" fill="#3B2B27"/>
+  <circle cx="244" cy="107" r="1.7" fill="#3B2B27"/>
+  <path d="M231 115a6.5 6.5 0 0 0 12 0" stroke="#B0794B" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- briefcase -->
+  <rect x="248" y="134" width="40" height="28" rx="6" fill="#1632C9"/>
+  <path d="M262 134v-6a6 6 0 0 1 12 0v6" stroke="#1632C9" stroke-width="5"/>
+  <line x1="248" y1="146" x2="288" y2="146" stroke="#0E2496" stroke-width="3"/>
+
+  <!-- check badge -->
+  <circle cx="68" cy="156" r="13" fill="#16A34A"/>
+  <path d="M62 156l4.5 4.5L75 151" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

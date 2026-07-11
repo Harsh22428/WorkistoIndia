@@ -62,6 +62,15 @@ export type DepositTiming = (typeof DEPOSIT_TIMINGS)[number];
 export const VERIFICATION_STATUSES = ["pending", "verified", "rejected"] as const;
 export type VerificationStatus = (typeof VERIFICATION_STATUSES)[number];
 
+// Candidate profile wizard (migration 0026).
+export const GENDERS = ["male", "female", "other"] as const;
+export type Gender = (typeof GENDERS)[number];
+
+// Whether the candidate has prior work experience — drives whether the
+// Experience wizard step asks for work history or just a summary.
+export const CANDIDATE_TYPES = ["fresher", "experienced"] as const;
+export type CandidateType = (typeof CANDIDATE_TYPES)[number];
+
 export const PAYMENT_TYPES = [
   "profile_boost",
   "resume_service",

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" fill="none">
+  <defs>
+    <linearGradient id="ebg" x1="0" y1="0" x2="320" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFF4E6"/>
+      <stop offset="1" stop-color="#FFE3C6"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="200" rx="16" fill="url(#ebg)"/>
+  <circle cx="46" cy="168" r="42" fill="#FFD6AB" opacity=".55"/>
+  <circle cx="288" cy="34" r="24" fill="#FFD6AB" opacity=".7"/>
+
+  <!-- clipboard -->
+  <rect x="64" y="52" width="104" height="126" rx="12" fill="#F5B877" opacity=".35"/>
+  <rect x="58" y="44" width="104" height="126" rx="12" fill="#FFFFFF"/>
+  <rect x="92" y="34" width="36" height="16" rx="8" fill="#F97316"/>
+  <rect x="74" y="66" width="52" height="8" rx="4" fill="#FDBA74"/>
+  <rect x="74" y="80" width="34" height="6" rx="3" fill="#FFE7D3"/>
+
+  <!-- candidate rows on clipboard -->
+  <circle cx="84" cy="106" r="9" fill="#F97316"/>
+  <circle cx="84" cy="103" r="3.4" fill="#FFFFFF"/>
+  <rect x="100" y="100" width="44" height="6" rx="3" fill="#FFE7D3"/>
+  <rect x="100" y="110" width="30" height="5" rx="2.5" fill="#FFF1E3"/>
+
+  <circle cx="84" cy="134" r="9" fill="#FDBA74"/>
+  <circle cx="84" cy="131" r="3.4" fill="#FFFFFF"/>
+  <rect x="100" y="128" width="44" height="6" rx="3" fill="#FFE7D3"/>
+  <rect x="100" y="138" width="30" height="5" rx="2.5" fill="#FFF1E3"/>
+
+  <!-- person (recruiter) -->
+  <path d="M206 176v-30a27 27 0 0 1 54 0v30Z" fill="#F97316"/>
+  <path d="M225 146h18l-9 11Z" fill="#FFFFFF"/>
+  <circle cx="233" cy="108" r="20" fill="#F3CB9F"/>
+  <path d="M213 106a20 20 0 1 1 40 0h-4a16 16 0 1 0-32 0Z" fill="#5A4632"/>
+  <circle cx="226" cy="109" r="1.7" fill="#3B2B27"/>
+  <circle cx="240" cy="109" r="1.7" fill="#3B2B27"/>
+  <path d="M227 117a6.5 6.5 0 0 0 12 0" stroke="#B0794B" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- growth badge -->
+  <circle cx="268" cy="52" r="16" fill="#F97316"/>
+  <path d="M261 56l5-6 3.5 3.5 5-7.5" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M269 46h6v6" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- star badge -->
+  <circle cx="58" cy="150" r="13" fill="#16A34A"/>
+  <path d="M58 144l2.2 4.6 4.8.7-3.5 3.4.9 4.8L58 155l-4.4 2.5.9-4.8-3.5-3.4 4.8-.7Z" fill="#FFFFFF"/>
+</svg>

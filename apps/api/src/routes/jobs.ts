@@ -34,6 +34,33 @@ r.get("/sectors", async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// All categories, flat, with their parent sector info. Powers the candidate
+// "job type" picker (job types done previously / wanted) which needs the
+// whole taxonomy up front to group by sector client-side and to hydrate
+// saved category ids back into display names — unlike the employer
+// post-job flow, which drills down sector -> category one request at a time.
+r.get("/categories", async (_req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data, error } = await admin
+      .from("job_categories")
+      .select("id, slug, name_en, name_hi, sort_order, job_sectors!inner(id, slug, name_en, icon)")
+      .order("sort_order");
+    if (error) throw error;
+    const categories = (data ?? []).map((c: any) => ({
+      id: c.id,
+      slug: c.slug,
+      name_en: c.name_en,
+      name_hi: c.name_hi,
+      sector_id: c.job_sectors?.id ?? null,
+      sector_slug: c.job_sectors?.slug ?? null,
+      sector_name: c.job_sectors?.name_en ?? null,
+      sector_icon: c.job_sectors?.icon ?? null,
+    }));
+    res.json({ categories });
+  } catch (e) { next(e); }
+});
+
 // Categories for a sector with live job counts
 r.get("/sectors/:slug/categories", async (req, res, next) => {
   try {
@@ -86,6 +113,55 @@ r.get("/categories/:slug/roles", async (req, res, next) => {
       .eq("category_id", cat.id)
       .order("title_en");
     res.json({ roles: data ?? [] });
+  } catch (e) { next(e); }
+});
+
+// Keyword-driven role suggestions across the WHOLE taxonomy — powers the
+// "type a job title, get matching roles" autocomplete on Post Job, without the
+// employer first picking a sector/category. Each hit carries its parent
+// category + sector so the form can auto-classify the job when one is chosen.
+// The job_roles corpus is small (~100 rows), so a plain ILIKE + in-JS ranking
+// is plenty; no full-text index needed. Matches EN and HI titles (bilingual).
+r.get("/roles/search", async (req, res, next) => {
+  try {
+    const q = String(req.query.q ?? "").trim();
+    if (q.length < 2) { res.json({ roles: [] }); return; }
+
+    const admin = supabaseAdmin();
+    const like = `%${q}%`;
+    const { data, error } = await admin
+      .from("job_roles")
+      .select("id, title_en, title_hi, job_categories!inner(id, slug, name_en, job_sectors!inner(id, slug, name_en))")
+      .or(`title_en.ilike.${like},title_hi.ilike.${like}`)
+      .limit(24);
+    if (error) throw error;
+
+    const needle = q.toLowerCase();
+    const roles = (data ?? [])
+      .map((row: any) => {
+        const cat = row.job_categories;
+        const sec = cat?.job_sectors;
+        return {
+          id: row.id,
+          title_en: row.title_en,
+          title_hi: row.title_hi ?? null,
+          category_id: cat?.id ?? null,
+          category_slug: cat?.slug ?? null,
+          category_name: cat?.name_en ?? null,
+          sector_id: sec?.id ?? null,
+          sector_slug: sec?.slug ?? null,
+          sector_name: sec?.name_en ?? null,
+        };
+      })
+      // Prefix matches rank above mid-string matches; then alphabetical.
+      .sort((a, b) => {
+        const ap = a.title_en.toLowerCase().startsWith(needle) ? 0 : 1;
+        const bp = b.title_en.toLowerCase().startsWith(needle) ? 0 : 1;
+        return ap - bp || a.title_en.localeCompare(b.title_en);
+      })
+      .slice(0, 8);
+
+    res.json({ roles });
   } catch (e) { next(e); }
 });
 

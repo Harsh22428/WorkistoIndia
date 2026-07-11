@@ -209,7 +209,7 @@ r.get("/arc", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
       .from("arc_profiles")
-      .select("id, user_id, center_name, address, center_reg_number, gst_number, aadhar_number, verification_status, rejection_reason, verified_at, created_at, users(name, email, mobile, status)")
+      .select("id, user_id, center_name, address, center_reg_number, gst_number, aadhar_number, verification_status, rejection_reason, verified_at, created_at, users!arc_profiles_user_id_fkey(name, email, mobile, status)")
       .order("created_at", { ascending: false });
     if (error) throw error;
     const arcs = (data ?? []).map((p: any) => ({ ...p, aadhar_number: maskAadhaar(p.aadhar_number) }));
@@ -226,7 +226,7 @@ r.get("/arc/:id", async (req, res, next) => {
     const reveal = req.query.reveal === "1" || req.query.reveal === "true";
     const { data: p, error } = await supabaseAdmin()
       .from("arc_profiles")
-      .select("*, users(name, email, mobile, status)")
+      .select("*, users!arc_profiles_user_id_fkey(name, email, mobile, status)")
       .eq("id", id)
       .maybeSingle();
     if (error) throw error;
@@ -244,7 +244,7 @@ r.get("/bd", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
       .from("bd_profiles")
-      .select("id, user_id, area_of_operation, company_name, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, created_at, users(name, email, mobile, status)")
+      .select("id, user_id, area_of_operation, company_name, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, created_at, users!bd_profiles_user_id_fkey(name, email, mobile, status)")
       .order("created_at", { ascending: false });
     if (error) throw error;
     const bds = (data ?? []).map((p: any) => ({
@@ -265,7 +265,7 @@ r.get("/bd/:id", async (req, res, next) => {
     const reveal = req.query.reveal === "1" || req.query.reveal === "true";
     const { data: p, error } = await supabaseAdmin()
       .from("bd_profiles")
-      .select("*, users(name, email, mobile, status)")
+      .select("*, users!bd_profiles_user_id_fkey(name, email, mobile, status)")
       .eq("id", id)
       .maybeSingle();
     if (error) throw error;

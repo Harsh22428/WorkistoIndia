@@ -4,6 +4,10 @@ export function resumesBucket(): string {
   return process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
 }
 
+export function photosBucket(): string {
+  return process.env.SUPABASE_STORAGE_BUCKET_PHOTOS ?? "candidate-photos";
+}
+
 /**
  * Resolve a stored resume reference into a viewable URL.
  *
@@ -16,5 +20,14 @@ export async function resolveResumeUrl(path: string | null | undefined, expiresS
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path; // legacy public URL
   const { data } = await supabaseAdmin().storage.from(resumesBucket()).createSignedUrl(path, expiresSec);
+  return data?.signedUrl ?? null;
+}
+
+// Same private-bucket + signed-URL pattern as resumes — a candidate's photo
+// is PII, so we never store a public URL.
+export async function resolvePhotoUrl(path: string | null | undefined, expiresSec = 3600): Promise<string | null> {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path; // legacy public URL
+  const { data } = await supabaseAdmin().storage.from(photosBucket()).createSignedUrl(path, expiresSec);
   return data?.signedUrl ?? null;
 }

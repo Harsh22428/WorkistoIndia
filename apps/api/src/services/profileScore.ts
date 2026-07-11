@@ -5,7 +5,11 @@ export async function recalcProfileScore(userId: number) {
   const admin = supabaseAdmin();
   const { data } = await admin
     .from("candidate_profiles")
-    .select("skills, experience_years, education, resume_id, expected_salary, preferred_location")
+    .select(`
+      skills, experience_years, education, resume_id, expected_salary, preferred_location,
+      dob, gender, current_location, photo_url, highest_qualification, candidate_type,
+      work_experiences, experience_category_ids, preferred_category_ids
+    `)
     .eq("user_id", userId)
     .single();
   if (!data) return 0;

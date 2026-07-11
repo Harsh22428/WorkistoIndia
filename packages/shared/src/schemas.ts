@@ -17,6 +17,8 @@ import {
   SALARY_PERIODS,
   EXPERIENCE_LEVELS,
   DEPOSIT_TIMINGS,
+  GENDERS,
+  CANDIDATE_TYPES,
 } from "./enums";
 
 // -------- Auth --------
@@ -169,13 +171,99 @@ export const ResetPasswordSchema = z.object({
 });
 
 // -------- Candidate --------
+
+// Profile completion wizard (migration 0026) — one repeatable entry in
+// "Additional Education" (diploma / certification / professional course).
+export const AdditionalEducationEntrySchema = z.object({
+  course_name: z.string().min(1).max(255),
+  institute_name: z.string().min(1).max(255),
+  completion_year: z.number().int().min(1950).max(2100).optional(),
+});
+export type AdditionalEducationEntry = z.infer<typeof AdditionalEducationEntrySchema>;
+
+// One repeatable entry in the "Experienced" branch of the Experience step.
+export const WorkExperienceEntrySchema = z.object({
+  company_name: z.string().min(1).max(255),
+  job_title: z.string().min(1).max(255),
+  employment_type: z.string().max(50).optional(),
+  is_current: z.boolean().default(false),
+  location: z.string().max(255).optional(),
+  start_date: z.string(), // ISO date
+  end_date: z.string().optional(), // ISO date — omitted/ignored when is_current
+  exp_years: z.number().int().min(0).max(60).optional(),
+  exp_months: z.number().int().min(0).max(11).optional(),
+  description: z.string().max(2000).optional(),
+}).refine((v) => v.is_current || !!v.end_date, {
+  message: "end_date is required unless is_current is true",
+  path: ["end_date"],
+});
+export type WorkExperienceEntry = z.infer<typeof WorkExperienceEntrySchema>;
+
+// Step 1 — Personal Details. name/email/mobile already exist on `users` from
+// registration; this covers the fields collected fresh by the wizard. Photo
+// is uploaded separately via a multipart endpoint, not through this schema.
+export const PersonalDetailsSchema = z.object({
+  name: z.string().min(2).max(255).optional(),
+  dob: z.string().refine((v) => new Date(v) <= new Date(), "Date of birth cannot be in the future"),
+  gender: z.enum(GENDERS),
+  current_location: z.string().min(1),
+});
+export type PersonalDetailsInput = z.infer<typeof PersonalDetailsSchema>;
+
+// Step 2 — Education Details.
+export const EducationDetailsSchema = z.object({
+  highest_qualification: z.string().min(1).max(255),
+  branch_specialization: z.string().max(255).optional(),
+  college_name: z.string().max(255).optional(),
+  additional_education: z.array(AdditionalEducationEntrySchema).max(10).default([]),
+});
+export type EducationDetailsInput = z.infer<typeof EducationDetailsSchema>;
+
+// Step 3 — Professional Summary & Experience. Fresher candidates skip
+// work_experiences entirely; experienced candidates add 1+ entries.
+export const ExperienceDetailsSchema = z.object({
+  candidate_type: z.enum(CANDIDATE_TYPES),
+  professional_summary: z.string().max(2000).optional(),
+  work_experiences: z.array(WorkExperienceEntrySchema).max(15).default([]),
+}).refine((v) => v.candidate_type === "fresher" || v.work_experiences.length > 0, {
+  message: "Add at least one work experience",
+  path: ["work_experiences"],
+});
+export type ExperienceDetailsInput = z.infer<typeof ExperienceDetailsSchema>;
+
+// Generic profile update — backs the single PUT /candidate/profile endpoint
+// that every wizard step (and the legacy flat editor) saves through. All
+// fields optional since each step only sends its own slice.
 export const CandidateProfileSchema = z.object({
+  // name lives on `users`, not `candidate_profiles` — the API route pulls it
+  // out and updates `users` separately. Included here so the wizard's
+  // Personal Details step can save it through the same generic endpoint.
+  name: z.string().min(2).max(255).optional(),
   education: z.string().optional(),
   experience_years: z.number().int().min(0).max(60).optional(),
-  skills: z.array(z.string()).default([]),
+  // optional (NOT .default([])) — this schema backs a partial-update PUT, so a
+  // missing key must mean "leave the column alone", not "wipe it empty".
+  skills: z.array(z.string()).optional(),
   current_location: z.string().optional(),
   preferred_location: z.string().optional(),
   expected_salary: z.number().int().min(0).optional(),
+  // Job Type Preferences — job_categories the candidate has worked in before
+  // vs wants to work in next. Two separate arrays since these can differ.
+  experience_category_ids: z.array(z.number().int()).max(10).optional(),
+  preferred_category_ids: z.array(z.number().int()).max(10).optional(),
+  // Profile completion wizard fields (migration 0026).
+  dob: z.string().optional(),
+  gender: z.enum(GENDERS).optional(),
+  highest_qualification: z.string().optional(),
+  branch_specialization: z.string().optional(),
+  college_name: z.string().optional(),
+  additional_education: z.array(AdditionalEducationEntrySchema).max(10).optional(),
+  candidate_type: z.enum(CANDIDATE_TYPES).optional(),
+  professional_summary: z.string().max(2000).optional(),
+  work_experiences: z.array(WorkExperienceEntrySchema).max(15).optional(),
+  // Count of wizard steps completed: Personal, Education, Experience, Job
+  // Type, Skills (0 = none, 5 = all done).
+  onboarding_step: z.number().int().min(0).max(5).optional(),
 });
 export type CandidateProfileInput = z.infer<typeof CandidateProfileSchema>;
 
