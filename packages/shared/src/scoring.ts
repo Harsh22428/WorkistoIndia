@@ -1,4 +1,10 @@
 // Profile strength score — Section 6.6 (max 100)
+//
+// Rebalanced for the profile completion wizard (migration 0026): each of the
+// four wizard steps (+ Job Type, folded in as step 3.5) now contributes,
+// alongside the pre-existing resume/salary bonuses.
+//   Personal (dob+gender+location) 15 · Education 15 · Experience 15
+//   · Job type 10 · Skills 15 · Resume 10 · Expected salary 10 · Photo 10
 export interface ProfileScoreInput {
   skills?: string[] | null;
   experience_years?: number | null;
@@ -6,16 +12,27 @@ export interface ProfileScoreInput {
   resume_id?: number | null;
   expected_salary?: number | null;
   preferred_location?: string | null;
+  dob?: string | null;
+  gender?: string | null;
+  current_location?: string | null;
+  photo_url?: string | null;
+  highest_qualification?: string | null;
+  candidate_type?: string | null;
+  work_experiences?: unknown[] | null;
+  experience_category_ids?: number[] | null;
+  preferred_category_ids?: number[] | null;
 }
 
 export function computeProfileScore(p: ProfileScoreInput): number {
   let score = 0;
-  if ((p.skills ?? []).length >= 3) score += 20;
-  if ((p.experience_years ?? 0) > 0) score += 20;
-  if (p.education && p.education.trim().length > 0) score += 20;
-  if (p.resume_id) score += 15;
-  if ((p.expected_salary ?? 0) > 0) score += 15;
-  if (p.preferred_location && p.preferred_location.trim().length > 0) score += 10;
+  if (p.dob && p.gender && p.current_location && p.current_location.trim().length > 0) score += 15;
+  if (p.highest_qualification && p.highest_qualification.trim().length > 0) score += 15;
+  if (p.candidate_type === "fresher" || (p.candidate_type === "experienced" && (p.work_experiences ?? []).length > 0)) score += 15;
+  if ((p.experience_category_ids ?? []).length > 0 || (p.preferred_category_ids ?? []).length > 0) score += 10;
+  if ((p.skills ?? []).length >= 3) score += 15;
+  if (p.resume_id) score += 10;
+  if ((p.expected_salary ?? 0) > 0) score += 10;
+  if (p.photo_url) score += 10;
   return Math.min(100, score);
 }
 

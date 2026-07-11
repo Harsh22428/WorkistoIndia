@@ -1,112 +1,136 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
+import { isValidIndianMobile } from "@workisto/shared";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { MobileInput } from "@/components/ui/MobileInput";
 
+const RESEND_COOLDOWN = 30;
+
+// Map API error codes (services/otp.ts) to messages a user can act on.
+const ERROR_MESSAGES: Record<string, string> = {
+  otp_rate_limited: "Too many code requests. Please wait a few minutes before trying again.",
+  otp_delivery_failed: "We couldn't deliver the code. Check the number and try again.",
+  otp_not_found: "No code found. Please request a new one.",
+  otp_expired: "That code has expired. Request a new one.",
+  otp_invalid: "Incorrect code. Please try again.",
+  otp_attempts_exceeded: "Too many incorrect attempts. Request a new code.",
+  mobile_already_registered: "This mobile number is already linked to another account.",
+  signup_token_expired: "Verification expired. Please verify again.",
+  signup_token_invalid: "Verification failed. Please verify again.",
+};
+function friendlyError(e: any): string {
+  const code = e?.message ?? "";
+  return ERROR_MESSAGES[code] ?? (code || "Something went wrong");
+}
+
+// Post-signup mobile verification gate (primarily Google OAuth sign-ins,
+// whose accounts are created without a mobile). Same WhatsApp-first OTP
+// service as /register: /send-otp → /verify-otp → attach the verified
+// number to the logged-in user, then continue to their dashboard.
 export default function VerifyPhonePage() {
   const router = useRouter();
   const next = useSearchParams().get("next") ?? "/candidate";
-  const [hasExistingPhone, setHasExistingPhone] = useState(false);
   const [mobile, setMobile] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
+  const [channel, setChannel] = useState<"whatsapp" | "sms">("whatsapp");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const { data } = await supabase.auth.getUser();
-      const phone = data.user?.phone ?? "";
-      if (phone) {
-        setMobile(`+${phone.replace(/^\+/, "")}`);
-        setHasExistingPhone(true);
-      }
-    })();
-  }, []);
+  const [resendIn, setResendIn] = useState(0);
 
   async function sendOtp() {
+    if (!isValidIndianMobile(mobile)) { setErr("Enter a valid 10-digit Indian mobile number."); return; }
     setErr(""); setLoading(true);
     try {
-      // Google users have no phone on their auth account: use updateUser to attach + send OTP.
-      // Phone-only/password users may already have an unverified phone: same path works (phone_change).
-      const { error } = await supabase.auth.updateUser({ phone: mobile });
-      if (error) throw error;
+      const res = await api<{ sent: true; channel: "whatsapp" | "sms" }>(
+        "/api/auth/send-otp",
+        { method: "POST", body: JSON.stringify({ mobile, channel: "whatsapp" }) },
+      );
+      setChannel(res.channel === "sms" ? "sms" : "whatsapp");
+      setOtp("");
       setOtpSent(true);
+      setResendIn(RESEND_COOLDOWN);
+      // Countdown for the resend button.
+      const t = setInterval(() => setResendIn((s) => { if (s <= 1) { clearInterval(t); return 0; } return s - 1; }), 1000);
     } catch (e: any) {
-      setErr(e?.message ?? "Failed to send OTP");
+      setErr(friendlyError(e));
     } finally { setLoading(false); }
   }
 
   async function verifyOtp() {
     setErr(""); setLoading(true);
     try {
-      const { error } = await supabase.auth.verifyOtp({ phone: mobile, token: otp, type: "phone_change" });
-      if (error) throw error;
-      await api("/api/auth/mark-mobile-verified", { method: "POST", body: JSON.stringify({}) });
+      const { signup_token } = await api<{ verified: true; signup_token: string }>(
+        "/api/auth/verify-otp",
+        { method: "POST", body: JSON.stringify({ mobile, otp }) },
+      );
+      await api("/api/auth/attach-mobile", { method: "POST", body: JSON.stringify({ mobile, signup_token }) });
       router.replace(next);
     } catch (e: any) {
-      setErr(e?.message ?? "Verification failed");
+      setErr(friendlyError(e));
     } finally { setLoading(false); }
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display">Verify your phone</h1>
+        <h1 className="font-display">Verify your mobile</h1>
         <p className="mt-1 text-sm text-ink-500">
-          We require a verified mobile number for every account. We'll send a 6-digit code to your phone.
+          One last step before your dashboard — we verify every account's mobile number over WhatsApp.
         </p>
       </div>
 
       <div className="card space-y-4">
-        <div className="field">
-          <label className="label">Mobile number</label>
-          <div className="relative">
-            <Icon.Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={16} />
-            <input
-              className="input pl-10"
-              placeholder="+91 9xxxx xxxxx"
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-              disabled={otpSent || (hasExistingPhone && !otpSent && !!mobile)}
-            />
-          </div>
-          <p className="help">Include country code (e.g. +91 for India).</p>
-        </div>
+        <MobileInput
+          value={mobile}
+          onChange={(m) => { if (!otpSent) setMobile(m); }}
+          hint="We'll send a 6-digit code to this number on WhatsApp."
+        />
 
         {otpSent && (
           <div className="field">
-            <label className="label">Enter OTP</label>
+            <label className="label">WhatsApp verification code</label>
             <input
-              className="input tracking-[0.4em] text-center"
+              className="input text-center text-lg tracking-[0.5em]"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={6}
+              placeholder="------"
               value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="● ● ● ● ● ●"
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              autoFocus
             />
+            <p className="help">
+              We sent the code via {channel === "sms" ? "SMS" : "WhatsApp"} to <span className="font-semibold text-ink-700">+91 {mobile}</span>.
+              {" "}Didn't get it?{" "}
+              {resendIn > 0 ? (
+                <span className="text-ink-400">Resend in {resendIn}s</span>
+              ) : (
+                <button type="button" onClick={sendOtp} className="link font-semibold" disabled={loading}>Resend code</button>
+              )}
+            </p>
           </div>
         )}
 
         {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
         {!otpSent ? (
-          <Button onClick={sendOtp} loading={loading} className="w-full" disabled={!mobile}>
-            Send OTP
+          <Button onClick={sendOtp} loading={loading} className="w-full" disabled={mobile.length !== 10}>
+            Get WhatsApp verification code
           </Button>
         ) : (
           <div className="space-y-2">
             <Button onClick={verifyOtp} loading={loading} className="w-full" disabled={otp.length !== 6}>
-              Verify & continue
+              Verify &amp; continue
             </Button>
             <button
               type="button"
-              onClick={() => { setOtp(""); setOtpSent(false); }}
+              onClick={() => { setOtp(""); setOtpSent(false); setErr(""); }}
               className="w-full text-xs text-ink-500 hover:text-ink-700"
             >
-              Change number
+              ← Change number
             </button>
           </div>
         )}

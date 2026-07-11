@@ -152,6 +152,33 @@ export default function PostJob() {
     if (rolesData?.roles) setRoleSuggestions(rolesData.roles);
   }, [rolesData]);
 
+  // Keyword-driven role search across the whole taxonomy — active only when the
+  // employer hasn't narrowed to a category yet. Lets them just type a title
+  // ("sales", "driver", "developer") and get matching roles; picking one also
+  // auto-fills the sector + category. Debounced so we don't hit the API on
+  // every keystroke.
+  const [debouncedTitle, setDebouncedTitle] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedTitle(f.job_title.trim()), 300);
+    return () => clearTimeout(t);
+  }, [f.job_title]);
+
+  const keywordSearchEnabled = !selectedCategorySlug && debouncedTitle.length >= 2;
+  const { data: keywordRolesData } = useQuery({
+    queryKey: ["role-search", debouncedTitle],
+    queryFn: () => api(`/api/jobs/roles/search?q=${encodeURIComponent(debouncedTitle)}`),
+    enabled: keywordSearchEnabled,
+  });
+
+  // When no category is picked, drive the dropdown from keyword-search results
+  // and open it so matches are visible as the employer types.
+  useEffect(() => {
+    if (keywordSearchEnabled && keywordRolesData?.roles) {
+      setRoleSuggestions(keywordRolesData.roles);
+      if (keywordRolesData.roles.length > 0) setShowRoleSuggestions(true);
+    }
+  }, [keywordSearchEnabled, keywordRolesData]);
+
   function handleSectorChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const slug = e.target.value;
     const sector = sectors.find((s) => s.slug === slug);
@@ -167,8 +194,19 @@ export default function PostJob() {
     setF({ ...f, category_id: cat?.id ?? null });
   }
 
-  function applyRoleSuggestion(title: string) {
-    setF({ ...f, job_title: title });
+  // Apply a picked role. Keyword-search hits carry their parent sector/category,
+  // so selecting one also classifies the job (sets the Sector + Category
+  // dropdowns and the sector_id/category_id sent to the API). Category-scoped
+  // hits have no sector/category fields, so only the title is filled.
+  function applyRoleSuggestion(role: any) {
+    const next: any = { ...f, job_title: role.title_en };
+    if (role.sector_id && role.category_id) {
+      next.sector_id = role.sector_id;
+      next.category_id = role.category_id;
+    }
+    setF(next);
+    if (role.sector_slug) setSelectedSectorSlug(role.sector_slug);
+    if (role.category_slug) setSelectedCategorySlug(role.category_slug);
     setShowRoleSuggestions(false);
   }
 
@@ -333,23 +371,39 @@ export default function PostJob() {
               onBlur={() => setTimeout(() => setShowRoleSuggestions(false), 150)}
               autoComplete="off"
             />
-            {showRoleSuggestions && roleSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-ink-200 bg-white shadow-pop">
-                {roleSuggestions
-                  .filter((r) => !f.job_title || r.title_en.toLowerCase().includes(f.job_title.toLowerCase()))
-                  .map((r) => (
+            {showRoleSuggestions && (() => {
+              // Two sources feed the same dropdown:
+              //  • keyword mode (no category picked) — results are already
+              //    filtered server-side by the typed text, so show them as-is.
+              //  • category mode — the full category role list is loaded, so
+              //    filter it locally as the employer types.
+              const list = keywordSearchEnabled
+                ? roleSuggestions
+                : roleSuggestions.filter((r) => !f.job_title || r.title_en.toLowerCase().includes(f.job_title.toLowerCase()));
+              if (list.length === 0) return null;
+              return (
+                <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-y-auto rounded-xl border border-ink-200 bg-white shadow-pop">
+                  {list.map((r) => (
                     <button
                       key={r.id}
                       type="button"
-                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm hover:bg-brand-50 hover:text-brand-700"
-                      onMouseDown={() => applyRoleSuggestion(r.title_en)}
+                      className="flex w-full items-start gap-2 px-4 py-2.5 text-left text-sm hover:bg-brand-50 hover:text-brand-700"
+                      onMouseDown={() => applyRoleSuggestion(r)}
                     >
-                      <Icon.Briefcase size={14} className="shrink-0 text-ink-400" />
-                      {r.title_en}
+                      <Icon.Briefcase size={14} className="mt-0.5 shrink-0 text-ink-400" />
+                      <span className="min-w-0">
+                        <span className="block truncate">{r.title_en}</span>
+                        {r.sector_name && r.category_name && (
+                          <span className="block truncate text-xs text-ink-400">
+                            {r.sector_name} › {r.category_name}
+                          </span>
+                        )}
+                      </span>
                     </button>
                   ))}
-              </div>
-            )}
+                </div>
+              );
+            })()}
             {selectedCategorySlug && roleSuggestions.length > 0 && (
               <p className="help">
                 <button type="button" onClick={() => setShowRoleSuggestions(true)} className="link">

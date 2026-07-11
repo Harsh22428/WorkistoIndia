@@ -9,7 +9,7 @@ import { analyzeResumeText } from "@workisto/shared";
 import { recalcProfileScore } from "../services/profileScore";
 import { recommendedJobsForCandidate } from "../services/matching";
 import { generateResumePdf } from "../services/resumeGenerator";
-import { resolveResumeUrl } from "../lib/storage";
+import { resolveResumeUrl, resolvePhotoUrl, photosBucket } from "../lib/storage";
 import { HttpError } from "../middleware/error";
 import { resolveCandidatePlan, requireCandidateFeature, candidateHasFeature } from "../services/entitlements";
 
@@ -21,6 +21,12 @@ const upload = multer({
   // defense against arbitrary file uploads; pdf-parse later rejects spoofed
   // content. Rejected files arrive as no file -> handler returns pdf_required.
   fileFilter: (_req, file, cb) => cb(null, file.mimetype === "application/pdf"),
+});
+const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
+const uploadPhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, IMAGE_MIMES.includes(file.mimetype)),
 });
 
 r.use(authJwt, requireRole("candidate"));
@@ -34,15 +40,33 @@ r.get("/profile", async (req, res, next) => {
       .eq("user_id", req.user!.id)
       .single();
     if (error) throw error;
-    res.json({ profile: data });
+    res.json({ profile: { ...data, photo_url: await resolvePhotoUrl(data.photo_url) } });
   } catch (e) { next(e); }
 });
 
 r.put("/profile", async (req, res, next) => {
   try {
-    const input = CandidateProfileSchema.parse(req.body);
+    const { name, onboarding_step, ...input } = CandidateProfileSchema.parse(req.body);
     const admin = supabaseAdmin();
-    await admin.from("candidate_profiles").update({ ...input, updated_at: new Date().toISOString() }).eq("user_id", req.user!.id);
+
+    // name lives on users, not candidate_profiles — the wizard's Personal
+    // Details step can update it even though the field was collected once at
+    // registration.
+    if (name) {
+      const { error: nameErr } = await admin.from("users").update({ name }).eq("id", req.user!.id);
+      if (nameErr) throw new HttpError(400, nameErr.message);
+    }
+
+    // onboarding_step only ever moves forward: a candidate revisiting an
+    // earlier completed step to tweak details shouldn't rewind their resume
+    // point on the dashboard widget.
+    if (onboarding_step != null) {
+      const { data: current } = await admin.from("candidate_profiles").select("onboarding_step").eq("user_id", req.user!.id).single();
+      (input as Record<string, unknown>).onboarding_step = Math.max(current?.onboarding_step ?? 0, onboarding_step);
+    }
+
+    const { error: updateErr } = await admin.from("candidate_profiles").update({ ...input, updated_at: new Date().toISOString() }).eq("user_id", req.user!.id);
+    if (updateErr) throw new HttpError(400, updateErr.message);
     const score = await recalcProfileScore(req.user!.id);
     res.json({ ok: true, profile_score: score });
   } catch (e) { next(e); }
@@ -93,6 +117,27 @@ r.delete("/resume", async (req, res, next) => {
     await admin.from("candidate_profiles").update({ resume_id: null }).eq("user_id", req.user!.id);
     await admin.from("resumes").delete().eq("user_id", req.user!.id);
     res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// Profile completion wizard — Step 1 photo upload. Same private-bucket +
+// signed-URL pattern as resumes (photo is PII, never a public URL).
+r.post("/photo-upload", uploadPhoto.single("file"), async (req, res, next) => {
+  try {
+    if (!req.file) throw new HttpError(400, "image_required");
+    const admin = supabaseAdmin();
+    const ext = req.file.mimetype === "image/png" ? "png" : req.file.mimetype === "image/webp" ? "webp" : "jpg";
+    const path = `${req.user!.id}/${Date.now()}.${ext}`;
+    const { error: upErr } = await admin.storage.from(photosBucket()).upload(path, req.file.buffer, {
+      contentType: req.file.mimetype, upsert: true,
+    });
+    if (upErr) throw new HttpError(400, upErr.message);
+
+    const { error: photoErr } = await admin.from("candidate_profiles").update({ photo_url: path, updated_at: new Date().toISOString() }).eq("user_id", req.user!.id);
+    if (photoErr) throw new HttpError(400, photoErr.message);
+    await recalcProfileScore(req.user!.id);
+
+    res.status(201).json({ photo_url: await resolvePhotoUrl(path) });
   } catch (e) { next(e); }
 });
 

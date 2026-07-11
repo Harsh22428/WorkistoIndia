@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { supabaseAdmin } from "../lib/supabase";
-import { RegisterSchema, LoginIdentifierSchema, SendOtpSchema, VerifyOtpSchema, SendEmailOtpSchema, VerifyEmailOtpSchema, ResetPasswordSchema, SIGNUP_ROLES, normalizeIndianMobile } from "@workisto/shared";
+import { RegisterSchema, LoginIdentifierSchema, SendOtpSchema, VerifyOtpSchema, SendEmailOtpSchema, VerifyEmailOtpSchema, ResetPasswordSchema, IndianMobileSchema, SIGNUP_ROLES, normalizeIndianMobile } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
 import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
@@ -364,6 +364,35 @@ r.post("/sync", async (req, res, next) => {
       await grantEmployerSignupBonus(admin, userRow.id, name);
     }
     res.status(201).json({ user: userRow, created: true });
+  } catch (e) { next(e); }
+});
+
+// Attach a freshly OTP-verified mobile to the CURRENTLY LOGGED-IN user.
+// This is the Google-signup path: /register never runs for them, so their
+// users row has no mobile until now. The signup_token (from /verify-otp) is
+// the proof that the caller just verified this exact mobile over WhatsApp —
+// without it, anyone could claim any number on their account.
+r.post("/attach-mobile", authJwt, async (req, res, next) => {
+  try {
+    const { mobile, signup_token } = z
+      .object({ mobile: IndianMobileSchema, signup_token: z.string().min(10) })
+      .parse(req.body);
+    assertSignupToken(signup_token, mobile);
+
+    const admin = supabaseAdmin();
+    const { data: updated, error: uErr } = await admin
+      .from("users")
+      .update({ mobile, mobile_verified: true })
+      .eq("id", req.user!.id)
+      .select()
+      .single();
+    if (uErr) {
+      // UNIQUE(users.mobile) violation — this number already belongs to a
+      // different account.
+      if ((uErr as { code?: string }).code === "23505") throw new HttpError(409, "mobile_already_registered");
+      throw new HttpError(400, uErr.message);
+    }
+    res.json({ user: updated });
   } catch (e) { next(e); }
 });
 
