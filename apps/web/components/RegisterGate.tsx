@@ -65,11 +65,11 @@ export function RegisterGate() {
       role="dialog"
       aria-modal="true"
       aria-label="Register to continue"
-      className="fixed inset-0 z-[95] overflow-y-auto bg-ink-900/95 backdrop-blur-md"
+      className="fixed inset-0 z-[95] overflow-y-auto bg-ink-900/50 backdrop-blur-md"
     >
-      {/* Opaque brand backdrop so the site behind stays hidden. */}
-      <div className="absolute inset-0 bg-[radial-gradient(70%_70%_at_30%_20%,rgba(31,67,240,0.35),transparent_60%)]" />
-      <div className="absolute inset-0 bg-grid-faint bg-[size:32px_32px] opacity-10" />
+      {/* The site behind stays visible but blurred + dimmed (frosted glass);
+          a soft brand-blue glow keeps the overlay in the site color scheme. */}
+      <div className="absolute inset-0 bg-[radial-gradient(70%_70%_at_30%_20%,rgba(31,67,240,0.25),transparent_60%)]" />
 
       <div className="relative flex min-h-full items-start justify-center p-4 sm:items-center">
         <div className="w-full max-w-md">
@@ -81,7 +81,7 @@ export function RegisterGate() {
             </p>
           </div>
 
-          <div className="rounded-3xl bg-white p-5 shadow-2xl sm:p-6">
+          <div className="rounded-3xl border border-white/60 bg-white/90 p-5 shadow-2xl backdrop-blur-sm sm:p-6">
             {stage === "role" ? (
               <div className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
