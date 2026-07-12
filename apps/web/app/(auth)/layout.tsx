@@ -56,7 +56,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Logo size={32} priority />
             <BrandName>Workistoindia Staffing</BrandName>
           </Link>
-          <div className="ml-auto"><LanguageSwitcher /></div>
+          <div className="ml-auto flex items-center gap-2">
+            <LanguageSwitcher />
+            <Link href="/login" className="btn btn-outline h-9 shrink-0 whitespace-nowrap px-4 text-sm">Log in</Link>
+          </div>
         </div>
         <div className="flex flex-1 items-start justify-center p-4 sm:p-6 lg:items-center lg:p-10">
           <div className="w-full max-w-md">{children}</div>

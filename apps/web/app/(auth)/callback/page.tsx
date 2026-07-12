@@ -5,12 +5,11 @@ import { supabase } from "@/lib/supabase";
 import { api } from "@/lib/api";
 import { dashboardForRole } from "@/lib/roleRoutes";
 
-// Mobile verification is required for every account before the dashboard.
-// Google sign-ins skip /register (where email/password signups verify), so
-// they verify here instead — any user whose mobile isn't yet verified is
-// routed through /verify-phone (WhatsApp OTP) first, regardless of role.
-// Set NEXT_PUBLIC_REQUIRE_MOBILE_OTP=false to revert to ungated sign-in.
-const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP !== "false";
+// Mobile verification is NOT required at sign-in — users go straight to their
+// dashboard. They can optionally verify their mobile later from their profile
+// (BasicProfileForm shows a "verify" link). To re-enable the forced gate, set
+// NEXT_PUBLIC_REQUIRE_MOBILE_OTP=true.
+const REQUIRE_MOBILE_OTP = process.env.NEXT_PUBLIC_REQUIRE_MOBILE_OTP === "true";
 
 export default function AuthCallback() {
   const router = useRouter();

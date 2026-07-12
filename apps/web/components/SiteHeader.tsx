@@ -62,10 +62,12 @@ export function SiteHeader() {
   }
 
   const links = [
-    { href: "/jobs", label: t("nav.jobs") },
-    { href: "/employers", label: t("nav.employers") },
+    { href: "/", label: t("nav.home") },
     { href: "/services", label: t("nav.services") },
-    { href: "/partner-program", label: t("nav.partnerProgram") },
+    { href: "/candidate", label: t("nav.candidate") },
+    { href: "/employers", label: t("nav.employers") },
+    { href: "/about", label: t("nav.about") },
+    { href: "/contact", label: t("nav.contact") },
   ];
 
   return (
@@ -137,6 +139,13 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="my-5 divider" />
+        <nav className="grid grid-cols-2 gap-2 text-sm">
+          <Link href="/faq" onClick={() => setOpen(false)} className="nav-item">{t("nav.faq")}</Link>
+          <Link href="/help-center" onClick={() => setOpen(false)} className="nav-item">{t("nav.helpCenter")}</Link>
+          <Link href="/privacy" onClick={() => setOpen(false)} className="nav-item">{t("nav.privacy")}</Link>
+          <Link href="/terms" onClick={() => setOpen(false)} className="nav-item">{t("nav.terms")}</Link>
+        </nav>
+        <div className="my-5 divider" />
         <div className="space-y-2">
           {ready && user ? (
             <>
@@ -183,15 +192,16 @@ export function SiteFooter() {
           <div className="md:col-span-2">
             <div className="font-display text-sm font-semibold text-ink-900">{t("footer.forCandidates")}</div>
             <ul className="mt-3 space-y-2 text-sm text-ink-600">
+              <li><Link className="hover:text-ink-900" href="/candidate">{t("footer.candidateHub")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/jobs">{t("footer.findJobs")}</Link></li>
-              <li><Link className="hover:text-ink-900" href="/services">{t("footer.careerServices")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/register">{t("footer.createProfile")}</Link></li>
-              <li><Link className="font-medium text-brand-700 hover:text-brand-800" href="/safety">Candidate Safety</Link></li>
+              <li><Link className="font-medium text-brand-700 hover:text-brand-800" href="/safety">{t("footer.candidateSafety")}</Link></li>
             </ul>
           </div>
           <div className="md:col-span-2">
             <div className="font-display text-sm font-semibold text-ink-900">{t("footer.forEmployers")}</div>
             <ul className="mt-3 space-y-2 text-sm text-ink-600">
+              <li><Link className="hover:text-ink-900" href="/services">{t("footer.services")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/employers">{t("footer.postAJob")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/employers#pricing">{t("footer.pricing")}</Link></li>
             </ul>
@@ -199,9 +209,13 @@ export function SiteFooter() {
           <div className="md:col-span-2">
             <div className="font-display text-sm font-semibold text-ink-900">{t("footer.company")}</div>
             <ul className="mt-3 space-y-2 text-sm text-ink-600">
+              <li><Link className="hover:text-ink-900" href="/about">About Us</Link></li>
               <li><Link className="hover:text-ink-900" href="/partner-program">{t("footer.partnerProgram")}</Link></li>
               <li><Link className="hover:text-ink-900" href="/contact">{t("footer.contact")}</Link></li>
+              <li><Link className="hover:text-ink-900" href="/faq">FAQ</Link></li>
+              <li><Link className="hover:text-ink-900" href="/help-center">Help Center</Link></li>
               <li><Link className="hover:text-ink-900" href="/terms">Terms &amp; Conditions</Link></li>
+              <li><Link className="hover:text-ink-900" href="/privacy">Privacy Policy</Link></li>
               <li><Link className="hover:text-ink-900" href="/refund">Refund Policy</Link></li>
             </ul>
           </div>
