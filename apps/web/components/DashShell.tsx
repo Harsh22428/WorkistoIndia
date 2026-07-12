@@ -188,6 +188,22 @@ export function DashShell({
                 )}
               </div>
 
+              <Link
+                href="/"
+                className="btn btn-outline hidden h-9 items-center gap-1.5 px-3 text-sm sm:inline-flex"
+                aria-label={tShell.has("home") ? tShell("home") : "Home"}
+              >
+                <Icon.Home size={16} />
+                <span className="hidden md:inline">{tShell.has("home") ? tShell("home") : "Home"}</span>
+              </Link>
+              <Link
+                href="/"
+                className="btn-icon btn-outline sm:hidden"
+                aria-label={tShell.has("home") ? tShell("home") : "Home"}
+              >
+                <Icon.Home />
+              </Link>
+
               <div className="relative">
                 <button onClick={() => setMenuOpen((v) => !v)} className="flex items-center gap-2 rounded-2xl border border-ink-100 bg-white p-1.5 pr-3 text-sm font-semibold hover:bg-ink-50">
                   <span className="grid h-7 w-7 place-items-center rounded-xl bg-brand-gradient text-xs font-bold text-white">{(user?.email ?? "U")[0].toUpperCase()}</span>

@@ -363,7 +363,7 @@ export function RegisterForm({
       ) : (
       <div className="card space-y-5">
         <div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2.5">
             {ROLE_OPTIONS.map((r) => {
               const active = form.role === r.value;
               return (
@@ -390,7 +390,7 @@ export function RegisterForm({
             <label className="label">Full name</label>
             <input className="input" placeholder="Your full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2">
             <div className="field">
               <label className="label">Email</label>
               <div className="relative">

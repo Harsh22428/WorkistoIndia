@@ -49,11 +49,11 @@ export function MobileInput({
     <div className="field">
       {label && <label className="label">{label}</label>}
       <div className="flex">
-        <span className="inline-flex select-none items-center gap-1 rounded-l-xl border border-r-0 border-ink-200 bg-ink-50 px-3 text-sm font-medium text-ink-500">
+        <span className="inline-flex shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-l-xl border border-r-0 border-ink-200 bg-ink-50 px-3 text-sm font-medium text-ink-500">
           <Icon.Phone size={14} /> +91
         </span>
         <input
-          className={`input rounded-l-none ${shownError ? "border-danger-500 focus:border-danger-500" : ""} ${className}`}
+          className={`input min-w-0 flex-1 rounded-l-none ${shownError ? "border-danger-500 focus:border-danger-500" : ""} ${className}`}
           inputMode="numeric"
           autoComplete="tel-national"
           placeholder="98765 43210"

@@ -14,6 +14,9 @@ export const Icon = {
   MapPin: ({ size, ...p }: Props) => (
     <svg {...base(size, p)}><path d="M12 22s-7-7.58-7-12a7 7 0 1 1 14 0c0 4.42-7 12-7 12Z"/><circle cx="12" cy="10" r="3"/></svg>
   ),
+  Home: ({ size, ...p }: Props) => (
+    <svg {...base(size, p)}><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg>
+  ),
   Briefcase: ({ size, ...p }: Props) => (
     <svg {...base(size, p)}><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>
   ),
