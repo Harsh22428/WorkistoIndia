@@ -7,9 +7,9 @@ import { Icon } from "@/components/ui/Icon";
 import { BrandName } from "@/components/ui/BrandName";
 
 export const metadata = {
-  title: "Candidate Safety Center — Workistoindia",
+  title: "Candidate Safety Center — WorkistoIndia",
   description:
-    "How to spot and avoid job scams. Workistoindia never asks candidates to pay for a job. Report suspicious jobs here.",
+    "How to spot and avoid job scams. WorkistoIndia never asks candidates to pay for a job. Report suspicious jobs here.",
 };
 
 const AVOID = [

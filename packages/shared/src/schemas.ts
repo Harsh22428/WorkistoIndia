@@ -43,17 +43,27 @@ export const IndianMobileSchema = z
 
 // KYC details collected during ARC (Authorized Registration Center) registration.
 // Required when role === 'registration_partner'.
+// Identity is proven the same way as BD partners (0029): Aadhaar number +
+// card photo and PAN number + card photo, all mandatory at registration.
 export const ArcKycSchema = z.object({
   center_name: z.string().min(2).max(255),
   address: z.string().min(10),
   aadhar_number: z.string().length(12).regex(/^\d{12}$/, "Aadhaar must be 12 digits"),
+  aadhar_photo: z.string().min(1, "Aadhaar card photo is required"), // base64 data-URL
+  pan_number: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),
+  pan_photo: z.string().min(1, "PAN card photo is required"), // base64 data-URL
+  // Image of the centre's business registration document (CSC certificate,
+  // Shops & Estab. licence, etc.). Required — this is what proves the centre
+  // is a real business now that the centre photo was dropped.
+  business_reg_photo: z.string().min(1, "Business registration document is required"), // base64 data-URL
   center_reg_number: z.string().max(100).optional(),
   gst_number: z
     .string()
     .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
     .optional()
     .or(z.literal("")),
-  center_photo: z.string().optional(), // base64 data-URL
 });
 export type ArcKycInput = z.infer<typeof ArcKycSchema>;
 
@@ -64,11 +74,11 @@ export type ArcKycInput = z.infer<typeof ArcKycSchema>;
 export const BdKycSchema = z.object({
   area_of_operation: z.string().min(2).max(255),
   aadhar_number: z.string().length(12).regex(/^\d{12}$/, "Aadhaar must be 12 digits"),
-  aadhar_photo: z.string().optional(), // base64 data-URL
+  aadhar_photo: z.string().min(1, "Aadhaar card photo is required"), // base64 data-URL
   pan_number: z
     .string()
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),
-  pan_photo: z.string().optional(), // base64 data-URL
+  pan_photo: z.string().min(1, "PAN card photo is required"), // base64 data-URL
   company_name: z.string().max(255).optional().or(z.literal("")),
   gst_number: z
     .string()
@@ -199,6 +209,15 @@ export const WorkExperienceEntrySchema = z.object({
 });
 export type WorkExperienceEntry = z.infer<typeof WorkExperienceEntrySchema>;
 
+// One preferred work location — wizard step 6 (Locations). State comes from
+// the strict INDIAN_STATES dropdown; city is suggested from that state's
+// districts but free-typable (same rule as job posts, migration 0021).
+export const PreferredLocationSchema = z.object({
+  state: z.string().trim().min(1).max(120),
+  city: z.string().trim().min(1).max(120),
+});
+export type PreferredLocation = z.infer<typeof PreferredLocationSchema>;
+
 // Step 1 — Personal Details. name/email/mobile already exist on `users` from
 // registration; this covers the fields collected fresh by the wizard. Photo
 // is uploaded separately via a multipart endpoint, not through this schema.
@@ -246,11 +265,18 @@ export const CandidateProfileSchema = z.object({
   skills: z.array(z.string()).optional(),
   current_location: z.string().optional(),
   preferred_location: z.string().optional(),
+  // Up to 3 preferred work locations (wizard step 6). The API derives the
+  // legacy preferred_location display string from this array on save.
+  preferred_locations: z.array(PreferredLocationSchema).max(3).optional(),
   expected_salary: z.number().int().min(0).optional(),
   // Job Type Preferences — job_categories the candidate has worked in before
   // vs wants to work in next. Two separate arrays since these can differ.
+  // Legacy: the wizard now collects free-text preferred_jobs instead, but the
+  // columns remain readable/writable for old clients.
   experience_category_ids: z.array(z.number().int()).max(10).optional(),
   preferred_category_ids: z.array(z.number().int()).max(10).optional(),
+  // Up to 10 free-text preferred job titles (wizard Job type step).
+  preferred_jobs: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
   // Profile completion wizard fields (migration 0026).
   dob: z.string().optional(),
   gender: z.enum(GENDERS).optional(),
@@ -262,8 +288,9 @@ export const CandidateProfileSchema = z.object({
   professional_summary: z.string().max(2000).optional(),
   work_experiences: z.array(WorkExperienceEntrySchema).max(15).optional(),
   // Count of wizard steps completed: Personal, Education, Experience, Job
-  // Type, Skills (0 = none, 5 = all done).
-  onboarding_step: z.number().int().min(0).max(5).optional(),
+  // Type (incl. locations), Skills (0 = none, 5 = all done). Max stays 6 so
+  // legacy clients that still send the old standalone Locations step don't 400.
+  onboarding_step: z.number().int().min(0).max(6).optional(),
 });
 export type CandidateProfileInput = z.infer<typeof CandidateProfileSchema>;
 

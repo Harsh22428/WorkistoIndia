@@ -74,4 +74,79 @@ describe("computeMatch", () => {
     expect(r.skill).toBe(0);
     expect(r.total).toBeLessThanOrEqual(100);
   });
+
+  describe("preferred_locations (wizard step 6)", () => {
+    const noLocationCandidate = { skills: [], experience_years: 0, profile_score: 0 };
+
+    it("awards 20 when a preferred city equals the job's structured city", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_locations: [{ state: "Karnataka", city: "bengaluru" }] },
+        { ...baseJob, location: "Somewhere far away", city: "Bengaluru", state: "Karnataka" },
+      );
+      expect(r.location).toBe(20);
+    });
+
+    it("awards 10 when only the state matches", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_locations: [{ state: "Karnataka", city: "Mysuru" }] },
+        { ...baseJob, location: "Somewhere far away", city: "Bengaluru", state: "Karnataka" },
+      );
+      expect(r.location).toBe(10);
+    });
+
+    it("awards 0 when neither city nor state matches", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_locations: [{ state: "Goa", city: "Panaji" }] },
+        { ...baseJob, city: "Bengaluru", state: "Karnataka" },
+      );
+      expect(r.location).toBe(0);
+    });
+
+    it("matches any of the candidate's preferred locations, not just the first", () => {
+      const r = computeMatch(
+        {
+          ...noLocationCandidate,
+          preferred_locations: [
+            { state: "Goa", city: "Panaji" },
+            { state: "Maharashtra", city: "Pune" },
+            { state: "Karnataka", city: "Bengaluru" },
+          ],
+        },
+        { ...baseJob, city: "Bengaluru", state: "Karnataka" },
+      );
+      expect(r.location).toBe(20);
+    });
+
+    it("falls back to comma-segment equality for jobs without structured city/state", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_locations: [{ state: "Karnataka", city: "Bengaluru" }] },
+        { ...baseJob, location: "Electronic City, Bengaluru, Karnataka" },
+      );
+      expect(r.location).toBe(20);
+    });
+
+    it("does not substring-match a city inside a longer segment", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_locations: [{ state: "Uttar Pradesh", city: "Agra" }] },
+        { ...baseJob, location: "Agra Road, Jaipur, Rajasthan" },
+      );
+      expect(r.location).toBe(0);
+    });
+
+    it("skips malformed entries missing city or state", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_locations: [{ state: "Karnataka" }, { state: "Karnataka", city: "Bengaluru" }] },
+        { ...baseJob, city: "Bengaluru", state: "Karnataka" },
+      );
+      expect(r.location).toBe(20);
+    });
+
+    it("keeps legacy exact-match behavior when preferred_locations is empty", () => {
+      const r = computeMatch(
+        { ...noLocationCandidate, preferred_location: "Bengaluru", preferred_locations: [] },
+        baseJob,
+      );
+      expect(r.location).toBe(20);
+    });
+  });
 });

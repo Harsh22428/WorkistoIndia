@@ -12,11 +12,6 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { MobileInput } from "@/components/ui/MobileInput";
 
-const ROLE_OPTIONS = [
-  { value: "candidate", label: "Search for a job", desc: "Find jobs across India", icon: <Icon.Search /> },
-  { value: "employer", label: "Search for candidates", desc: "Hire 3× faster with AI", icon: <Icon.Users /> },
-];
-
 // Primary verification channel. When true (default once WhatsApp Business is
 // live) signup verifies over WhatsApp first and only falls back to email OTP if
 // WhatsApp delivery fails or the user has no WhatsApp. Set
@@ -45,6 +40,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   signup_token_expired: "Phone verification expired. Please verify your WhatsApp again.",
   signup_token_invalid: "Phone verification failed. Please verify your WhatsApp again.",
   signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
+  arc_code_only_for_candidates: "That ARC referral code can only be used for candidate registration.",
+  bd_code_only_for_employer_or_arc: "That BD Partner code can only be used for employer or ARC registration.",
 };
 function friendlyError(e: any): string {
   const code = e?.message ?? "";
@@ -58,11 +55,15 @@ type Step = "details" | "whatsapp_otp" | "email_otp";
 
 export function RegisterForm({
   initialRole = "candidate",
+  initialReferralCode,
   onClose,
 }: {
   // Preselected role. registration_partner is handled by the caller (ARC has its
   // own portal), so only candidate/employer reach here.
   initialRole?: string;
+  // Optional referral code prefilled from the ?ref= URL param (shared by a
+  // partner's referral link). Optional at registration.
+  initialReferralCode?: string;
   // Provided when rendered inside a modal — lets us close it (e.g. on the
   // Google OAuth redirect, which navigates away anyway).
   onClose?: () => void;
@@ -72,6 +73,7 @@ export function RegisterForm({
   const [form, setForm] = useState({
     name: "", email: "", mobile: "", password: "",
     role: initialRole === "registration_partner" ? "candidate" : initialRole,
+    referral_code: initialReferralCode ?? "",
   });
   const [showPwd, setShowPwd] = useState(false);
   const [err, setErr] = useState("");
@@ -230,8 +232,12 @@ export function RegisterForm({
   }
 
   async function google() {
-    // Persist intended role so /sync picks it up after the OAuth round-trip.
-    if (typeof window !== "undefined") sessionStorage.setItem("pending_role", form.role);
+    // Persist intended role + referral code so /sync picks them up after the
+    // OAuth round-trip (the register route never runs for Google signups).
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("pending_role", form.role);
+      if (form.referral_code) sessionStorage.setItem("pending_referral_code", form.referral_code);
+    }
     const next = dashboardForRole(form.role);
     const redirectTo = `${window.location.origin}/callback?next=${encodeURIComponent(next)}`;
     await supabase.auth.signInWithOAuth({
@@ -362,29 +368,6 @@ export function RegisterForm({
       /* ── STEP: DETAILS ── */
       ) : (
       <div className="card space-y-5">
-        <div>
-          <div className="grid grid-cols-1 gap-2.5">
-            {ROLE_OPTIONS.map((r) => {
-              const active = form.role === r.value;
-              return (
-                <button
-                  key={r.value}
-                  type="button"
-                  onClick={() => setForm({ ...form, role: r.value })}
-                  className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 bg-white hover:border-ink-200"}`}
-                >
-                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${active ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{r.icon}</span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-semibold text-ink-900">{r.label}</span>
-                    <span className="block text-xs text-ink-500">{r.desc}</span>
-                  </span>
-                  {active && <Icon.Check size={16} className="shrink-0 text-brand" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
         <form onSubmit={submitDetails} className="space-y-4">
           <div className="field">
             <label className="label">Full name</label>
@@ -413,6 +396,18 @@ export function RegisterForm({
               </button>
             </div>
             <p className="help">We'll never share your details.</p>
+          </div>
+
+          <div className="field">
+            <label className="label">Referral code <span className="text-ink-400 font-normal">(optional)</span></label>
+            <input
+              className="input font-mono uppercase"
+              placeholder="e.g. SHAR123 or EMP42"
+              maxLength={16}
+              value={form.referral_code}
+              onChange={(e) => setForm({ ...form, referral_code: e.target.value.toUpperCase() })}
+            />
+            <p className="help">Have a referral code from a partner? Enter it here.</p>
           </div>
 
           <label className="flex items-start gap-2.5 text-sm text-ink-600">

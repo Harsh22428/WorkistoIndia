@@ -109,7 +109,7 @@ async function jobAlertCron() {
   if (!newJobs?.length) return { matched: 0 };
 
   const { data: candidates } = await admin.from("candidate_profiles")
-    .select("user_id, skills, experience_years, current_location, preferred_location, expected_salary, profile_score, current_plan_id, current_plan_expiry, users!inner(email, mobile)")
+    .select("user_id, skills, experience_years, current_location, preferred_location, preferred_locations, expected_salary, profile_score, current_plan_id, current_plan_expiry, users!inner(email, mobile)")
     .limit(5000);
 
   // Job Alert is a paid feature: only notify candidates whose active plan

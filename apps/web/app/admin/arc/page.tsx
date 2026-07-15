@@ -16,6 +16,10 @@ type Arc = {
   center_reg_number?: string;
   gst_number?: string;
   aadhar_number?: string;
+  aadhar_photo?: string | null;
+  pan_number?: string | null;
+  pan_photo?: string | null;
+  business_reg_photo?: string | null;
   center_photo?: string | null;
   verification_status?: string;
   rejection_reason?: string;
@@ -149,14 +153,18 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
           </div>
 
           <div>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-400">Centre photo</div>
-            {arc.center_photo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={arc.center_photo} alt="Centre" className="w-full rounded-xl border border-ink-100 object-cover" />
-            ) : (
-              <div className="rounded-xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-400">No photo uploaded</div>
-            )}
+            <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">PAN number</div>
+            <div className="mt-1">
+              <span className="font-mono text-sm text-ink-900">{arc.pan_number || "—"}</span>
+            </div>
+            <p className="mt-1 text-2xs text-ink-400">Revealed together with Aadhaar above.</p>
           </div>
+
+          <PhotoBlock label="Aadhaar card photo" src={arc.aadhar_photo} />
+          <PhotoBlock label="PAN card photo" src={arc.pan_photo} />
+          <PhotoBlock label="Business registration document" src={arc.business_reg_photo} />
+          {/* Legacy: centre photo was collected before PAN/Aadhaar photos replaced it (0029) */}
+          {arc.center_photo && <PhotoBlock label="Centre photo" src={arc.center_photo} />}
 
           {arc.verification_status === "rejected" && arc.rejection_reason && (
             <Field label="Rejection reason" value={arc.rejection_reason} />
@@ -173,6 +181,20 @@ function Field({ label, value }: { label: string; value?: string }) {
     <div>
       <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">{label}</div>
       <div className="mt-0.5 text-sm text-ink-900">{value || "—"}</div>
+    </div>
+  );
+}
+
+function PhotoBlock({ label, src }: { label: string; src?: string | null }) {
+  return (
+    <div>
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-400">{label}</div>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={label} className="w-full rounded-xl border border-ink-100 object-cover" />
+      ) : (
+        <div className="rounded-xl border border-dashed border-ink-200 p-6 text-center text-sm text-ink-400">No photo uploaded</div>
+      )}
     </div>
   );
 }

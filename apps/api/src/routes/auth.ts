@@ -6,6 +6,7 @@ import { HttpError } from "../middleware/error";
 import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
 import { sendEmailOtp as sendEmailOtpService, verifyEmailOtp as verifyEmailOtpService, assertEmailToken } from "../services/emailOtp";
+import { generatePartnerReferralCode, resolvePartnerReferrer } from "../services/partnerReferral";
 
 const r = Router();
 
@@ -136,6 +137,14 @@ r.post("/register", async (req, res, next) => {
         mobile_verified: mobileVerified, // true only if a valid signup_token (WhatsApp) was supplied
         role: input.role,
         locale: input.locale ?? "en",
+        // Partner referral: a partner code (ARC→candidate, BD→employer/arc) links
+        // the new user to the referrer. EMP employer codes are handled separately
+        // in grantEmployerSignupBonus (employers.referred_by_employer), untouched here.
+        referred_by: await resolvePartnerReferrer(
+          admin,
+          input.referral_code,
+          input.role === "candidate" ? "candidate" : input.role === "employer" ? "employer" : "arc",
+        ),
       })
       .select()
       .single();
@@ -161,11 +170,17 @@ r.post("/register", async (req, res, next) => {
         center_name: input.arc_kyc.center_name,
         address: input.arc_kyc.address,
         aadhar_number: input.arc_kyc.aadhar_number,
+        aadhar_photo: input.arc_kyc.aadhar_photo,
+        pan_number: input.arc_kyc.pan_number,
+        pan_photo: input.arc_kyc.pan_photo,
+        business_reg_photo: input.arc_kyc.business_reg_photo,
         center_reg_number: input.arc_kyc.center_reg_number ?? null,
         gst_number: input.arc_kyc.gst_number || null,
-        center_photo: input.arc_kyc.center_photo ?? null,
       });
       if (arcErr) throw new HttpError(400, arcErr.message);
+      // Auto-generate the new ARC's own referral code (NAME + 3 digits).
+      const arcCode = await generatePartnerReferralCode(admin, input.arc_kyc.center_name || input.name);
+      await admin.from("users").update({ referral_code: arcCode }).eq("id", userRow.id);
     } else if (input.role === "bd_partner" && input.bd_kyc) {
       const { error: bdErr } = await admin.from("bd_profiles").insert({
         user_id: userRow.id,
@@ -181,6 +196,9 @@ r.post("/register", async (req, res, next) => {
         bank_ifsc: input.bd_kyc.bank_ifsc || null,
       });
       if (bdErr) throw new HttpError(400, bdErr.message);
+      // Auto-generate the new BD partner's own referral code (NAME + 3 digits).
+      const bdCode = await generatePartnerReferralCode(admin, input.name);
+      await admin.from("users").update({ referral_code: bdCode }).eq("id", userRow.id);
     }
     res.status(201).json({ user: userRow });
   } catch (e) { next(e); }
@@ -353,6 +371,13 @@ r.post("/sync", async (req, res, next) => {
         mobile: authUser.phone ?? null,
         role: requestedRole,
         locale: req.body?.locale ?? "en",
+        // OAuth signup with a partner referral code (?ref=… passed through the
+        // register form's sessionStorage) links the new user to the referrer.
+        referred_by: await resolvePartnerReferrer(
+          admin,
+          req.body?.referral_code,
+          requestedRole === "candidate" ? "candidate" : requestedRole === "employer" ? "employer" : "arc",
+        ),
       })
       .select()
       .single();

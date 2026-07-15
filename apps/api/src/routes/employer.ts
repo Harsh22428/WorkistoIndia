@@ -340,6 +340,7 @@ r.get("/applications/:job_id", async (req, res, next) => {
         education: cp.education ?? null,
         current_location: cp.current_location ?? null,
         preferred_location: cp.preferred_location ?? null,
+        preferred_locations: cp.preferred_locations ?? [],
         expected_salary: cp.expected_salary ?? null,
         profile_score: cp.profile_score ?? null,
         verified: cp.verified ?? false,
@@ -442,7 +443,7 @@ r.get("/search-candidates", async (req, res, next) => {
     // (Free plan promises "Employer visibility") but are de-prioritised AND
     // capped below the paid ones. boost_status is the paid-visible signal — the
     // boost_expiry cron clears it when a plan lapses.
-    const COLUMNS = "id, user_id, education, experience_years, skills, current_location, preferred_location, expected_salary, profile_score, boost_status, verified, users!inner(id, name)";
+    const COLUMNS = "id, user_id, education, experience_years, skills, current_location, preferred_location, preferred_locations, expected_salary, profile_score, boost_status, verified, users!inner(id, name)";
     const withFilters = (base: any) => {
       let q = base;
       if (location) q = q.ilike("current_location", `%${location}%`);

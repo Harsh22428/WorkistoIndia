@@ -8,6 +8,7 @@ import {
 import { HttpError } from "../middleware/error";
 import { refundEmployer } from "../services/entitlements";
 import { notifyWalkinAlert } from "../services/notifications";
+import { awardReferralPointOnProfileComplete } from "../services/partnerReferral";
 
 const r = Router();
 r.use(authJwt, requireAdmin());
@@ -95,8 +96,13 @@ r.get("/payments", async (_req, res, next) => {
 r.post("/verify-employer", async (req, res, next) => {
   try {
     const { employer_id } = VerifyEmployerSchema.parse(req.body);
-    await supabaseAdmin().from("employers").update({ verification_status: "verified" }).eq("id", employer_id);
+    const admin = supabaseAdmin();
+    await admin.from("employers").update({ verification_status: "verified" }).eq("id", employer_id);
     await logAdmin(req.user!.id, "verify_employer", "employer", employer_id);
+    // Employer "profile complete" = admin verified them. Award the BD partner
+    // who referred them (if any). Idempotent; swallowed so it never blocks verify.
+    const { data: emp } = await admin.from("employers").select("user_id").eq("id", employer_id).single();
+    if (emp?.user_id) await awardReferralPointOnProfileComplete(admin, emp.user_id).catch(() => {});
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
@@ -209,10 +215,14 @@ r.get("/arc", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
       .from("arc_profiles")
-      .select("id, user_id, center_name, address, center_reg_number, gst_number, aadhar_number, verification_status, rejection_reason, verified_at, created_at, users!arc_profiles_user_id_fkey(name, email, mobile, status)")
+      .select("id, user_id, center_name, address, center_reg_number, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, created_at, users!arc_profiles_user_id_fkey(name, email, mobile, status)")
       .order("created_at", { ascending: false });
     if (error) throw error;
-    const arcs = (data ?? []).map((p: any) => ({ ...p, aadhar_number: maskAadhaar(p.aadhar_number) }));
+    const arcs = (data ?? []).map((p: any) => ({
+      ...p,
+      aadhar_number: maskAadhaar(p.aadhar_number),
+      pan_number: maskPan(p.pan_number),
+    }));
     res.json({ arcs });
   } catch (e) { next(e); }
 });
@@ -232,7 +242,11 @@ r.get("/arc/:id", async (req, res, next) => {
     if (error) throw error;
     if (!p) throw new HttpError(404, "arc_not_found");
     if (reveal) await logAdmin(req.user!.id, "reveal_arc_aadhaar", "arc_profile", id);
-    res.json({ arc: { ...p, aadhar_number: reveal ? p.aadhar_number : maskAadhaar(p.aadhar_number) } });
+    res.json({ arc: {
+      ...p,
+      aadhar_number: reveal ? p.aadhar_number : maskAadhaar(p.aadhar_number),
+      pan_number: reveal ? p.pan_number : maskPan(p.pan_number),
+    } });
   } catch (e) { next(e); }
 });
 
@@ -278,6 +292,80 @@ r.get("/bd/:id", async (req, res, next) => {
         pan_number: reveal ? p.pan_number : maskPan(p.pan_number),
       },
     });
+  } catch (e) { next(e); }
+});
+
+// ── ARC / BD verification (approve) ──────────────────────────────────────────
+// The list/detail routes above are view-only; these are the approve actions.
+// Approving an ARC's or BD's profile is their "profile complete" signal — it
+// awards the referrer (a BD who referred an ARC) their completion point.
+r.post("/arc/:id/verify", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const admin = supabaseAdmin();
+    const { data: profile } = await admin.from("arc_profiles").select("user_id").eq("id", id).single();
+    await admin.from("arc_profiles").update({
+      verification_status: "verified",
+      verified_at: new Date().toISOString(),
+      verified_by: req.user!.id,
+    }).eq("id", id);
+    await logAdmin(req.user!.id, "verify_arc", "arc_profile", id);
+    if (profile?.user_id) await awardReferralPointOnProfileComplete(admin, profile.user_id).catch(() => {});
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+r.post("/bd/:id/verify", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const admin = supabaseAdmin();
+    await admin.from("bd_profiles").update({
+      verification_status: "verified",
+      verified_at: new Date().toISOString(),
+      verified_by: req.user!.id,
+    }).eq("id", id);
+    await logAdmin(req.user!.id, "verify_bd", "bd_profile", id);
+    // BD can't be referred (BD→BD not allowed), but call for symmetry — it
+    // no-ops when there's no referrer.
+    const { data: profile } = await admin.from("bd_profiles").select("user_id").eq("id", id).single();
+    if (profile?.user_id) await awardReferralPointOnProfileComplete(admin, profile.user_id).catch(() => {});
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// ── Partner referral overview (verify counts + pay out offline) ─────────────
+// Lists every ARC/BD partner with their referral code and their verified /
+// pending completion-point counts so admin can verify and settle payouts.
+r.get("/partner-referrals", async (_req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const { data: partners, error } = await admin
+      .from("users")
+      .select("id, name, email, mobile, role, referral_code, created_at")
+      .in("role", ["registration_partner", "bd_partner"])
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+
+    const enriched = await Promise.all((partners ?? []).map(async (p: any) => {
+      const [candQ, empQ, paidQ, pendQ, payoutQ] = await Promise.all([
+        admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", p.id).eq("role", "candidate"),
+        admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", p.id).eq("role", "employer"),
+        admin.from("partner_commissions").select("amount").eq("partner_id", p.id).eq("event_type", "verified_profile").eq("status", "paid"),
+        admin.from("partner_commissions").select("amount").eq("partner_id", p.id).eq("event_type", "verified_profile").eq("status", "pending"),
+        admin.from("partner_payouts").select("amount").eq("partner_id", p.id),
+      ]);
+      const sum = (rows: any[] | null) => (rows ?? []).reduce((s: number, r: any) => s + Number(r.amount), 0);
+      return {
+        ...p,
+        sourced_candidates: candQ.count ?? 0,
+        sourced_employers: empQ.count ?? 0,
+        verified_points: sum(paidQ.data),
+        pending_points: sum(pendQ.data),
+        total_payout: sum(payoutQ.data),
+      };
+    }));
+
+    res.json({ partners: enriched });
   } catch (e) { next(e); }
 });
 

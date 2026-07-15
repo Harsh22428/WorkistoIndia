@@ -1,5 +1,5 @@
 -- ============================================================
--- Workistoindia — Initial Schema
+-- WorkistoIndia — Initial Schema
 -- All tables from Spec Section 4 plus operational extras.
 -- Works on Supabase Postgres (uses auth.users for Supabase Auth).
 -- ============================================================

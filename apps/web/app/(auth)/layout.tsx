@@ -14,7 +14,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="relative flex h-full flex-col p-10 xl:p-14">
           <Link href="/" className="flex items-center gap-2 font-display text-xl font-bold">
             <Logo size={36} priority />
-            <BrandName className="text-brand-300">Workistoindia Staffing</BrandName>
+            <BrandName className="text-brand-300">WorkistoIndia Staffing</BrandName>
           </Link>
 
           <div className="my-auto max-w-md">
@@ -45,7 +45,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             </div>
           </div>
 
-          <div className="text-xs text-white/50">© {new Date().getFullYear()} <BrandName className="text-brand-300">Workistoindia Staffing</BrandName></div>
+          <div className="text-xs text-white/50">© {new Date().getFullYear()} <BrandName className="text-brand-300">WorkistoIndia Staffing</BrandName></div>
         </div>
       </aside>
 
@@ -54,11 +54,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="flex items-center justify-between border-b border-ink-100 bg-white p-4 lg:border-0 lg:bg-transparent lg:p-6">
           <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold lg:hidden">
             <Logo size={32} priority />
-            <BrandName>Workistoindia Staffing</BrandName>
+            <BrandName>WorkistoIndia Staffing</BrandName>
           </Link>
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
-            <Link href="/login" className="btn btn-outline h-9 shrink-0 whitespace-nowrap px-4 text-sm">Log in</Link>
           </div>
         </div>
         <div className="flex flex-1 items-start justify-center p-4 sm:p-6 lg:items-center lg:p-10">

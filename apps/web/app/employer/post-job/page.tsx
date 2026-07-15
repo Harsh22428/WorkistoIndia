@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
 import { payWithRazorpay } from "@/lib/razorpay";
-import { INDIAN_STATES } from "@/lib/india";
-import { DISTRICTS_BY_STATE } from "@/lib/india-districts";
+import { StateCityFields } from "@/components/StateCityFields";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PriceCard } from "@/components/ui/PriceCard";
@@ -450,31 +449,13 @@ export default function PostJob() {
               <label className="label">Area / locality <span className="text-ink-400">(optional)</span></label>
               <input className="input" value={f.area_address} onChange={(e) => setF({ ...f, area_address: e.target.value })} placeholder="e.g. Sector 18, near Metro Station" />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="field">
-                <label className="label">State <span className="text-danger-600">*</span></label>
-                <select className="select" value={f.state} onChange={(e) => setF({ ...f, state: e.target.value, city: "" })} required>
-                  <option value="">— Select state —</option>
-                  {INDIAN_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </div>
-              <div className="field">
-                <label className="label">City / District <span className="text-danger-600">*</span></label>
-                <input
-                  className="input"
-                  list="india-districts"
-                  value={f.city}
-                  onChange={(e) => setF({ ...f, city: e.target.value })}
-                  placeholder={f.state ? "Pick a district or type your city" : "Select a state first"}
-                  disabled={!f.state}
-                  required
-                />
-                <datalist id="india-districts">
-                  {(f.state ? (DISTRICTS_BY_STATE[f.state] ?? []) : []).map((c) => <option key={c} value={c} />)}
-                </datalist>
-                {f.state && <p className="help">Districts of {f.state} are listed — or type any specific town/city.</p>}
-              </div>
-            </div>
+            <StateCityFields
+              state={f.state}
+              city={f.city}
+              onChange={({ state, city }) => setF({ ...f, state, city })}
+              datalistId="india-districts"
+              required
+            />
           </div>
 
           {/* Salary (monthly by default) */}

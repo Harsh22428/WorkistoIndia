@@ -24,11 +24,16 @@ export default function AuthCallback() {
       let user: any = null;
       try {
         const pendingRole = typeof window !== "undefined" ? sessionStorage.getItem("pending_role") : null;
+        const pendingRef = typeof window !== "undefined" ? sessionStorage.getItem("pending_referral_code") : null;
         const body: Record<string, unknown> = {};
         if (pendingRole) body.role = pendingRole;
+        if (pendingRef) body.referral_code = pendingRef;
         const res = await api<{ user: any }>("/api/auth/sync", { method: "POST", body: JSON.stringify(body) });
         user = res?.user;
-        if (typeof window !== "undefined") sessionStorage.removeItem("pending_role");
+        if (typeof window !== "undefined") {
+          sessionStorage.removeItem("pending_role");
+          sessionStorage.removeItem("pending_referral_code");
+        }
       } catch { /* already provisioned */ }
 
       const dest = next ?? dashboardForRole(user?.role);

@@ -8,7 +8,7 @@ export async function recalcProfileScore(userId: number) {
     .select(`
       skills, experience_years, education, resume_id, expected_salary, preferred_location,
       dob, gender, current_location, photo_url, highest_qualification, candidate_type,
-      work_experiences, experience_category_ids, preferred_category_ids
+      work_experiences, experience_category_ids, preferred_category_ids, preferred_jobs
     `)
     .eq("user_id", userId)
     .single();

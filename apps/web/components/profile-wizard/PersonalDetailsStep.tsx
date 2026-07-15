@@ -1,5 +1,5 @@
 "use client";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiForm } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
@@ -35,6 +35,12 @@ export function PersonalDetailsStep({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const MAX_SIZE = 3 * 1024 * 1024;
+  // Local object-URL preview: shows the picked image immediately and keeps
+  // showing it even if the server round-trip fails to return a usable URL.
+  const [preview, setPreview] = useState<string | null>(null);
+  const [photoErr, setPhotoErr] = useState("");
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const uploadPhoto = useMutation({
     mutationFn: async (file: File) => {
@@ -42,23 +48,40 @@ export function PersonalDetailsStep({
       fd.append("file", file);
       return apiForm<{ photo_url: string }>("/api/candidate/photo-upload", fd);
     },
-    onSuccess: (res) => onPhotoUploaded(res.photo_url),
+    onSuccess: (res) => { if (res.photo_url) onPhotoUploaded(res.photo_url); },
+    onError: (e: any) => {
+      setPreview(null);
+      setPhotoErr(e?.message === "image_required" ? "Please choose a JPG, PNG or WEBP image." : "Photo upload failed. Please try again.");
+    },
   });
 
   function pickPhoto(file?: File | null) {
     if (!file) return;
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) return;
-    if (file.size > MAX_SIZE) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setPhotoErr("Only JPG, PNG or WEBP images are allowed.");
+      return;
+    }
+    if (file.size > MAX_SIZE) {
+      setPhotoErr("Image is too large. Maximum size is 3MB.");
+      return;
+    }
+    setPhotoErr("");
+    setPreview((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return URL.createObjectURL(file);
+    });
     uploadPhoto.mutate(file);
   }
+
+  const shownPhoto = preview ?? form.photo_url;
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
         <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full border border-ink-100 bg-ink-50">
-          {form.photo_url ? (
+          {shownPhoto ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={form.photo_url} alt="Profile" className="h-full w-full object-cover" />
+            <img src={shownPhoto} alt="Profile" className="h-full w-full object-cover" />
           ) : (
             <Icon.Users size={28} className="text-ink-300" />
           )}
@@ -66,9 +89,10 @@ export function PersonalDetailsStep({
         <div>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
           <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()} loading={uploadPhoto.isPending} leftIcon={<Icon.Upload size={14} />}>
-            {form.photo_url ? "Change photo" : "Upload photo"}
+            {shownPhoto ? "Change photo" : "Upload photo"}
           </Button>
           <p className="help mt-1">JPG, PNG or WEBP, up to 3MB. Optional.</p>
+          {photoErr && <p className="mt-1 text-xs font-medium text-danger-600">{photoErr}</p>}
         </div>
       </div>
 
