@@ -21,6 +21,7 @@ export interface ProfileScoreInput {
   work_experiences?: unknown[] | null;
   experience_category_ids?: number[] | null;
   preferred_category_ids?: number[] | null;
+  preferred_jobs?: string[] | null;
 }
 
 export function computeProfileScore(p: ProfileScoreInput): number {
@@ -28,7 +29,7 @@ export function computeProfileScore(p: ProfileScoreInput): number {
   if (p.dob && p.gender && p.current_location && p.current_location.trim().length > 0) score += 15;
   if (p.highest_qualification && p.highest_qualification.trim().length > 0) score += 15;
   if (p.candidate_type === "fresher" || (p.candidate_type === "experienced" && (p.work_experiences ?? []).length > 0)) score += 15;
-  if ((p.experience_category_ids ?? []).length > 0 || (p.preferred_category_ids ?? []).length > 0) score += 10;
+  if ((p.preferred_jobs ?? []).length > 0 || (p.experience_category_ids ?? []).length > 0 || (p.preferred_category_ids ?? []).length > 0) score += 10;
   if ((p.skills ?? []).length >= 3) score += 15;
   if (p.resume_id) score += 10;
   if ((p.expected_salary ?? 0) > 0) score += 10;

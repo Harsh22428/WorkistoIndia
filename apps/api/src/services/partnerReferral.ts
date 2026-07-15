@@ -1,0 +1,109 @@
+// Multi-role partner referral system — shared resolver + award logic.
+//
+// ARC + BD partners each get a stored, unique referral code (NAME + 3 digits,
+// e.g. SHAR123) on users.referral_code. The code is entered optionally on the
+// candidate / employer / ARC register forms. The referrer earns ONE point (a
+// count, not money) per referred person — awarded ONLY when that person
+// completes their profile. Strict role rules:
+//   ARC code (registration_partner) → candidate registration only
+//   BD  code (bd_partner)           → employer or ARC registration only
+//
+// The referred-person→referrer link is the pre-existing users.referred_by
+// column; points are partner_commissions rows (event_type='verified_profile').
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { HttpError } from "../middleware/error";
+
+type Admin = SupabaseClient;
+
+// ---------------------------------------------------------------------------
+// Code generation
+// ---------------------------------------------------------------------------
+
+/** Generate a unique referral code from a name: first 4 A–Z of UPPER(name) +
+ *  a 3-digit zero-padded number. Retries on collision; falls back to 4 digits.
+ *  Names with no latin letters fall back to a "PART" base. */
+export async function generatePartnerReferralCode(admin: Admin, name: string): Promise<string> {
+  let base = (name ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  if (base.length === 0) base = "PART";
+
+  for (let attempts = 0; attempts < 100; attempts++) {
+    const code = `${base}${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const { data } = await admin.from("users").select("id").eq("referral_code", code).maybeSingle();
+    if (!data) return code; // unique
+  }
+  // Extremely unlikely: 4-digit suffix.
+  return `${base}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
+}
+
+// ---------------------------------------------------------------------------
+// Code resolution + strict role-combo validation
+// ---------------------------------------------------------------------------
+
+export type ReferralRoleCombo = "candidate" | "employer" | "arc";
+
+/** Resolve a partner referral code to the referrer's users.id, enforcing the
+ *  strict role rules. Returns null for an empty/unknown code (silently
+ *  ignored). Throws HttpError when the code is valid but the role combo is not
+ *  allowed (ARC→candidate only; BD→employer/arc only). */
+export async function resolvePartnerReferrer(
+  admin: Admin,
+  code: string | undefined,
+  referredRole: ReferralRoleCombo,
+): Promise<number | null> {
+  const trimmed = (code ?? "").trim().toUpperCase();
+  if (!trimmed) return null;
+
+  const { data: referrer } = await admin
+    .from("users")
+    .select("id, role")
+    .eq("referral_code", trimmed)
+    .maybeSingle();
+  if (!referrer) return null;
+
+  if (referrer.role === "registration_partner") {
+    if (referredRole !== "candidate") throw new HttpError(400, "arc_code_only_for_candidates");
+    return referrer.id;
+  }
+  if (referrer.role === "bd_partner") {
+    if (referredRole !== "employer" && referredRole !== "arc") {
+      throw new HttpError(400, "bd_code_only_for_employer_or_arc");
+    }
+    return referrer.id;
+  }
+  // Code belongs to a non-partner — not a valid referral code.
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Point award on profile completion (idempotent)
+// ---------------------------------------------------------------------------
+
+/** Award 1 point to the referrer when the referred person completes their
+ *  profile. Idempotent: partner_commissions has a partial UNIQUE index on
+ *  (reference_id) WHERE event_type='verified_profile', so a referred user can
+ *  only ever award their referrer once — duplicate inserts are swallowed.
+ *  Returns true when a new point was inserted. */
+export async function awardReferralPointOnProfileComplete(admin: Admin, referredUserId: number): Promise<boolean> {
+  const { data: referred } = await admin
+    .from("users")
+    .select("referred_by, role")
+    .eq("id", referredUserId)
+    .maybeSingle();
+  if (!referred?.referred_by) return false;
+
+  const { error } = await admin.from("partner_commissions").insert({
+    partner_id: referred.referred_by,
+    event_type: "verified_profile",
+    reference_id: referredUserId,
+    amount: 1,
+    status: "pending",
+    meta: { referred_role: referred.role },
+  });
+
+  if (error) {
+    // 23505 = unique violation → already awarded for this referred user.
+    if ((error as { code?: string }).code === "23505") return false;
+    throw error;
+  }
+  return true;
+}

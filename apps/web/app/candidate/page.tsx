@@ -20,8 +20,9 @@ export default function CandidateHome() {
   const boost = profile?.profile?.boost_status;
   const appsList = apps?.applications ?? [];
   const recsList = recs?.results ?? [];
-  const stepsDone = profile?.profile?.onboarding_step ?? 0;
+  // Clamp: legacy profiles saved onboarding_step up to 6 (old Locations step).
   const TOTAL_STEPS = 5;
+  const stepsDone = Math.min(profile?.profile?.onboarding_step ?? 0, TOTAL_STEPS);
   const nextStep = Math.min(stepsDone + 1, TOTAL_STEPS);
 
   const quickActions = [
@@ -78,46 +79,6 @@ export default function CandidateHome() {
           </div>
         </Card>
       )}
-
-      {/* Welcome strip */}
-      <div className="relative overflow-hidden rounded-3xl bg-brand-gradient p-6 text-white md:p-8">
-        <div className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/15 blur-2xl" />
-        <div className="relative grid gap-6 md:grid-cols-[1.6fr_1fr] md:items-center">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-white/70">Welcome back</div>
-            <h2 className="mt-1 font-display text-2xl font-bold md:text-3xl">{profile?.user?.name ?? "Candidate"}</h2>
-            <p className="mt-2 max-w-md text-white/80">Your profile is {score}% complete. Top up to unlock more high-quality matches.</p>
-            <div className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-sm font-medium backdrop-blur">
-              <Icon.Eye size={15} />
-              <span>{views?.total ?? 0} {(views?.total ?? 0) === 1 ? "person has" : "people have"} viewed your profile</span>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button href="/candidate/profile" variant="accent">Complete profile</Button>
-              <Button href="/candidate/recommended" variant="outline" className="!border-white/30 !bg-white/10 !text-white hover:!bg-white/20">See recommendations</Button>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur md:p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-white/70">Profile strength</span>
-              <span className="font-display text-2xl font-bold">{score}%</span>
-            </div>
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20">
-              <div className="h-full rounded-full bg-white" style={{ width: `${score}%` }} />
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center text-2xs">
-              {[
-                { l: "Resume", ok: !!profile?.profile?.resume_id },
-                { l: "Skills", ok: (profile?.profile?.skills?.length ?? 0) > 0 },
-                { l: "Salary", ok: !!profile?.profile?.expected_salary },
-              ].map((i) => (
-                <div key={i.l} className={`rounded-lg p-2 ${i.ok ? "bg-success-500/20 text-success-100" : "bg-white/10 text-white/70"}`}>
-                  {i.ok ? "✓ " : "○ "}{i.l}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* KPI grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

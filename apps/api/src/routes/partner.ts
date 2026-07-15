@@ -16,11 +16,12 @@ r.use(authJwt, requireRole("registration_partner", "bd_partner"));
 r.get("/dashboard", async (req, res, next) => {
   try {
     const admin = supabaseAdmin();
-    const [{ count: candidates }, { count: employers }, { count: placements }, commQ] = await Promise.all([
+    const [{ count: candidates }, { count: employers }, { count: placements }, commQ, meQ] = await Promise.all([
       admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "candidate"),
       admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "employer"),
       admin.from("partner_commissions").select("*", { count: "exact", head: true }).eq("partner_id", req.user!.id).eq("event_type", "placement"),
       admin.from("partner_commissions").select("amount, status").eq("partner_id", req.user!.id),
+      admin.from("users").select("referral_code").eq("id", req.user!.id).single(),
     ]);
     const earned = (commQ.data ?? []).reduce((s: number, c: any) => s + Number(c.amount), 0);
     const pending = (commQ.data ?? []).filter((c: any) => c.status === "pending").reduce((s: number, c: any) => s + Number(c.amount), 0);
@@ -30,7 +31,7 @@ r.get("/dashboard", async (req, res, next) => {
       placements,
       commission_earned: earned,
       pending_balance: pending,
-      referral_code: `REF${req.user!.id}`,
+      referral_code: meQ.data?.referral_code ?? null,
       role: req.user!.role,
     });
   } catch (e) { next(e); }

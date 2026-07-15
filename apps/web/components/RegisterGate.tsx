@@ -1,11 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { RegisterForm } from "@/components/auth/RegisterForm";
 import { Logo } from "@/components/ui/Logo";
 import { BrandName } from "@/components/ui/BrandName";
 
 const VISITOR_KEY = "workisto_visitor_mode";
+
+// Legal & safety pages must be readable without an account — the register
+// form itself links to them (Terms checkbox, Safety "Learn more").
+const UNGATED_PATHS = ["/terms", "/privacy", "/refund", "/safety"];
 
 // Gate for the public site: first-time visitors are asked whether they're
 // looking for a job or hiring, then land straight on the registration form
@@ -21,6 +26,7 @@ export function RegisterGate() {
   const [status, setStatus] = useState<"checking" | "locked" | "open">("checking");
   const [stage, setStage] = useState<"role" | "form">("role");
   const [role, setRole] = useState<"candidate" | "employer">("candidate");
+  const pathname = usePathname();
 
   useEffect(() => {
     let active = true;
@@ -40,13 +46,15 @@ export function RegisterGate() {
     return () => { active = false; sub.subscription.unsubscribe(); };
   }, []);
 
+  const ungated = UNGATED_PATHS.some((p) => pathname === p || pathname?.startsWith(`${p}/`));
+
   // Lock page scroll while the wall is up.
   useEffect(() => {
-    if (status !== "locked") return;
+    if (status !== "locked" || ungated) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = prev; };
-  }, [status]);
+  }, [status, ungated]);
 
   function continueAsVisitor() {
     try { sessionStorage.setItem(VISITOR_KEY, "1"); } catch { /* ignore */ }
@@ -58,7 +66,7 @@ export function RegisterGate() {
     setStage("form");
   }
 
-  if (status !== "locked") return null;
+  if (status !== "locked" || ungated) return null;
 
   return (
     <div
@@ -75,7 +83,7 @@ export function RegisterGate() {
         <div className="w-full max-w-md">
           <div className="mb-5 flex flex-col items-center text-center">
             <Logo size={44} priority />
-            <BrandName className="mt-3 font-display text-lg font-bold text-white">Workistoindia Staffing</BrandName>
+            <BrandName className="mt-3 font-display text-lg font-bold text-white">WorkistoIndia Staffing</BrandName>
             <p className="mt-1 text-sm text-white/70">
               {stage === "role" ? "Tell us who you are to get started." : "Create your free account to continue."}
             </p>

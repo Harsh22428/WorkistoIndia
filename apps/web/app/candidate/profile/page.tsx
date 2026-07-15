@@ -9,7 +9,6 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
-import { BasicProfileForm } from "@/components/BasicProfileForm";
 import { PersonalDetailsStep } from "@/components/profile-wizard/PersonalDetailsStep";
 import { EducationStep } from "@/components/profile-wizard/EducationStep";
 import { ExperienceStep } from "@/components/profile-wizard/ExperienceStep";
@@ -31,11 +30,11 @@ const EMPTY_FORM = {
   candidate_type: "" as "" | "fresher" | "experienced",
   professional_summary: "",
   work_experiences: [] as any[],
-  experience_category_ids: [] as number[],
-  preferred_category_ids: [] as number[],
+  preferred_jobs: [] as string[],
   skills: [] as string[],
   expected_salary: 0,
   preferred_location: "",
+  preferred_locations: [] as { state: string; city: string }[],
   experience_years: 0,
   education: "",
 };
@@ -46,20 +45,24 @@ function StepBar({ current, furthestDone, onJump }: { current: number; furthestD
       {STEPS.map((s, i) => {
         const done = s.n <= furthestDone;
         const isCurrent = s.n === current;
+        // A section unlocks only once every section before it is completed.
+        const locked = s.n > furthestDone + 1;
         return (
           <div key={s.n} className="flex items-center">
             <button
               type="button"
               onClick={() => onJump(s.n)}
-              className="flex flex-col items-center gap-1"
-              aria-label={`Go to step ${s.n}: ${s.label}`}
+              disabled={locked}
+              className={`flex flex-col items-center gap-1 ${locked ? "cursor-not-allowed opacity-60" : ""}`}
+              aria-label={locked ? `Step ${s.n} (${s.label}) is locked — complete the previous sections first` : `Go to step ${s.n}: ${s.label}`}
+              title={locked ? "Complete the previous sections to unlock" : undefined}
             >
               <div className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold transition-colors ${
                 isCurrent ? "bg-brand text-white ring-4 ring-brand-100" :
                 done ? "bg-success-600 text-white" :
                 "bg-ink-100 text-ink-400"
               }`}>
-                {done && !isCurrent ? <Icon.Check size={14} /> : s.n}
+                {done && !isCurrent ? <Icon.Check size={14} /> : locked ? <Icon.Lock size={12} /> : s.n}
               </div>
               <span className={`whitespace-nowrap text-[10px] font-medium ${isCurrent ? "text-brand-700" : done ? "text-success-700" : "text-ink-400"}`}>{s.label}</span>
             </button>
@@ -77,8 +80,6 @@ export default function ProfileWizard() {
   const router = useRouter();
   const params = useSearchParams();
   const { data, refetch } = useQuery({ queryKey: ["candidate-profile"], queryFn: () => api("/api/candidate/profile") });
-  const { data: categoriesData } = useQuery({ queryKey: ["job-categories"], queryFn: () => api("/api/jobs/categories") });
-  const categories = categoriesData?.categories ?? [];
 
   const [form, setForm] = useState<typeof EMPTY_FORM>(EMPTY_FORM);
   const [step, setStep] = useState(1);
@@ -105,18 +106,23 @@ export default function ProfileWizard() {
       candidate_type: p.candidate_type ?? "",
       professional_summary: p.professional_summary ?? "",
       work_experiences: p.work_experiences ?? [],
-      experience_category_ids: p.experience_category_ids ?? [],
-      preferred_category_ids: p.preferred_category_ids ?? [],
+      preferred_jobs: p.preferred_jobs ?? [],
       skills: p.skills ?? [],
       expected_salary: p.expected_salary ?? 0,
       preferred_location: p.preferred_location ?? "",
+      // Defensive: JSONB is schemaless — drop hand-edited/blank entries.
+      preferred_locations: (p.preferred_locations ?? []).filter((l: any) => l?.state || l?.city),
       experience_years: p.experience_years ?? 0,
       education: p.education ?? "",
     }));
-    const done = p.onboarding_step ?? 0;
+    // Clamp: legacy profiles saved onboarding_step up to 6 (old Locations step).
+    const done = Math.min(p.onboarding_step ?? 0, STEPS.length);
     setFurthestDone(done);
     const requestedStep = Number(params.get("step"));
-    const startStep = requestedStep >= 1 && requestedStep <= 5 ? requestedStep : Math.min(done + 1, 5);
+    // Deep links can't skip ahead of the first incomplete section either.
+    const startStep = requestedStep >= 1 && requestedStep <= Math.min(done + 1, STEPS.length)
+      ? requestedStep
+      : Math.min(done + 1, STEPS.length);
     setStep(startStep);
     setHydrated(true);
   }, [data, hydrated, params]);
@@ -155,7 +161,21 @@ export default function ProfileWizard() {
             }))
           : [],
       };
-      case 4: return { experience_category_ids: form.experience_category_ids, preferred_category_ids: form.preferred_category_ids };
+      case 4: {
+        // Keep only complete location rows and dedupe case-insensitively (state+city).
+        const seen = new Set<string>();
+        const preferred_locations = form.preferred_locations
+          .filter((l) => l.state && l.city.trim())
+          .map((l) => ({ state: l.state, city: l.city.trim() }))
+          .filter((l) => {
+            const key = `${l.state}|${l.city.toLowerCase()}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .slice(0, 3);
+        return { preferred_jobs: form.preferred_jobs.slice(0, 10), preferred_locations };
+      }
       case 5: return { skills: form.skills };
       default: return {};
     }
@@ -173,6 +193,15 @@ export default function ProfileWizard() {
       if (!form.candidate_type) return "Please select fresher or experienced.";
       if (form.candidate_type === "experienced" && form.work_experiences.length === 0) return "Add at least one work experience.";
     }
+    if (step === 4) {
+      if (form.preferred_jobs.length === 0) return "Add at least one preferred job.";
+      // Locations are optional ("flexible") — but a row with a state picked
+      // and no city would silently drop on save; flag it.
+      for (let i = 0; i < form.preferred_locations.length; i++) {
+        const l = form.preferred_locations[i];
+        if (l.state && !l.city.trim()) return `Pick a city for location ${i + 1}, or remove it.`;
+      }
+    }
     return null;
   }
 
@@ -189,7 +218,7 @@ export default function ProfileWizard() {
       setFurthestDone((d) => Math.max(d, step));
       if (editingDoneSection) {
         setSavedMsg(true);
-      } else if (step < 5) {
+      } else if (step < STEPS.length) {
         setStep(step + 1);
       } else {
         router.push("/candidate/recommended");
@@ -211,9 +240,11 @@ export default function ProfileWizard() {
     }
   }
 
-  // Jump straight to any step — lets a candidate whose profile is already
-  // complete hop in and edit a single section without re-walking the wizard.
+  // Jump to a completed step (or the first incomplete one) — lets a candidate
+  // edit a finished section without re-walking the wizard. Sections after the
+  // first incomplete one stay locked until the ones before them are done.
   function jumpTo(target: number) {
+    if (target > furthestDone + 1) return;
     setErr("");
     setSavedMsg(false);
     setStep(target);
@@ -224,8 +255,6 @@ export default function ProfileWizard() {
 
   return (
     <div className="space-y-6">
-      <BasicProfileForm />
-
       <Card>
         <CardHeader
           title="Complete your profile"
@@ -253,7 +282,7 @@ export default function ProfileWizard() {
             )}
             {step === 2 && <EducationStep form={form} onChange={patch} />}
             {step === 3 && <ExperienceStep form={form} onChange={patch} />}
-            {step === 4 && <JobTypeStep form={form} categories={categories} onChange={patch} />}
+            {step === 4 && <JobTypeStep form={form} onChange={patch} />}
             {step === 5 && <SkillsStep skills={form.skills} onChange={(skills) => patch({ skills })} />}
           </motion.div>
         </AnimatePresence>
@@ -267,7 +296,7 @@ export default function ProfileWizard() {
             <Button type="button" variant="ghost" onClick={saveAndExit} loading={save.isPending}>Save &amp; exit</Button>
           </div>
           <Button type="button" onClick={saveAndContinue} loading={save.isPending} rightIcon={<Icon.ArrowRight size={14} />}>
-            {step < 5 ? "Save & continue" : "Save & finish"}
+            {step < STEPS.length ? "Save & continue" : "Save & finish"}
           </Button>
         </div>
       </Card>

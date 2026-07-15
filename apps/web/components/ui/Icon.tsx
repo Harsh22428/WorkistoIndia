@@ -110,4 +110,7 @@ export const Icon = {
   Edit: ({ size, ...p }: Props) => (
     <svg {...base(size, p)}><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
   ),
+  Lock: ({ size, ...p }: Props) => (
+    <svg {...base(size, p)}><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+  ),
 };

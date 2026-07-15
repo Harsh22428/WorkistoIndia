@@ -39,7 +39,7 @@ export async function payWithRazorpay(input: PayInput, cb: PayCallbacks = {}) {
 
     const rzp = new window.Razorpay({
       key: key_id, order_id: order.id, amount: order.amount, currency: "INR",
-      name: "Workistoindia Staffing",
+      name: "WorkistoIndia Staffing",
       handler: async (resp: any) => {
         // Hand the three Razorpay fields + our own payment row id to the server
         // for HMAC verification. Only the server flips the payment to 'success'.

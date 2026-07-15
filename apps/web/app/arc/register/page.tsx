@@ -35,6 +35,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   signup_token_expired: "Phone verification expired. Please verify your WhatsApp again.",
   signup_token_invalid: "Phone verification failed. Please verify your WhatsApp again.",
   signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
+  arc_code_only_for_candidates: "That ARC referral code can only be used for candidate registration.",
+  bd_code_only_for_employer_or_arc: "That BD Partner code can only be used for employer or ARC registration.",
 };
 function friendlyError(e: any): string {
   const code = e?.message ?? "";
@@ -89,6 +91,8 @@ export default function PartnerRegister() {
   const router = useRouter();
   const params = useSearchParams();
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const arcPanPhotoRef = useRef<HTMLInputElement>(null);
+  const arcBizRegPhotoRef = useRef<HTMLInputElement>(null);
   const bdAadharPhotoRef = useRef<HTMLInputElement>(null);
   const bdPanPhotoRef = useRef<HTMLInputElement>(null);
 
@@ -100,17 +104,22 @@ export default function PartnerRegister() {
   const isBd = partnerType === "bd";
   const role = isBd ? "bd_partner" : "registration_partner";
 
-  const [form, setForm] = useState({ name: "", email: "", mobile: "", password: "" });
+  const [form, setForm] = useState({ name: "", email: "", mobile: "", password: "", referral_code: params.get("ref") ?? "" });
 
   // ── ARC KYC ──
   const [kyc, setKyc] = useState({
     center_name: "",
     address: "",
     aadhar_number: "",
+    aadhar_photo: "",      // base64 data-URL
+    aadhar_photo_name: "", // filename for display
+    pan_number: "",
+    pan_photo: "",
+    pan_photo_name: "",
+    business_reg_photo: "",
+    business_reg_photo_name: "",
     center_reg_number: "",
     gst_number: "",
-    center_photo: "",      // base64 data-URL
-    center_photo_name: "", // filename for display
   });
 
   // ── BD KYC ──
@@ -272,9 +281,17 @@ export default function PartnerRegister() {
     reader.readAsDataURL(file);
   }
 
-  function handleCenterPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleArcAadharPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, center_photo: d, center_photo_name: n })));
+    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, aadhar_photo: d, aadhar_photo_name: n })));
+  }
+  function handleArcPanPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, pan_photo: d, pan_photo_name: n })));
+  }
+  function handleArcBizRegPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, business_reg_photo: d, business_reg_photo_name: n })));
   }
   function handleBdAadharPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -300,8 +317,14 @@ export default function PartnerRegister() {
       if (bd.aadhar_number.length !== 12) {
         setErr("Please enter your 12-digit Aadhaar number."); return;
       }
+      if (!bd.aadhar_photo) {
+        setErr("Please upload a photo of your Aadhaar card."); return;
+      }
       if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(bd.pan_number)) {
         setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
+      }
+      if (!bd.pan_photo) {
+        setErr("Please upload a photo of your PAN card."); return;
       }
       if (bd.gst_number && bd.gst_number.length !== 15) {
         setErr("GSTIN must be exactly 15 characters, or leave it blank."); return;
@@ -315,9 +338,9 @@ export default function PartnerRegister() {
             bd_kyc: {
               area_of_operation: bd.area_of_operation,
               aadhar_number: bd.aadhar_number,
-              aadhar_photo: bd.aadhar_photo || undefined,
+              aadhar_photo: bd.aadhar_photo,
               pan_number: bd.pan_number,
-              pan_photo: bd.pan_photo || undefined,
+              pan_photo: bd.pan_photo,
               company_name: bd.company_name || undefined,
               gst_number: bd.gst_number || undefined,
               bank_account_name: bd.bank_account_name || undefined,
@@ -336,6 +359,18 @@ export default function PartnerRegister() {
     if (!kyc.aadhar_number || kyc.aadhar_number.length !== 12) {
       setErr("Please enter your 12-digit Aadhaar number."); return;
     }
+    if (!kyc.aadhar_photo) {
+      setErr("Please upload a photo of your Aadhaar card."); return;
+    }
+    if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kyc.pan_number)) {
+      setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
+    }
+    if (!kyc.pan_photo) {
+      setErr("Please upload a photo of your PAN card."); return;
+    }
+    if (!kyc.business_reg_photo) {
+      setErr("Please upload your business registration document."); return;
+    }
     if (kyc.gst_number && kyc.gst_number.length > 0 && kyc.gst_number.length !== 15) {
       setErr("GSTIN must be exactly 15 characters, or leave it blank."); return;
     }
@@ -349,9 +384,12 @@ export default function PartnerRegister() {
             center_name: kyc.center_name || form.name,
             address: kyc.address,
             aadhar_number: kyc.aadhar_number,
+            aadhar_photo: kyc.aadhar_photo,
+            pan_number: kyc.pan_number,
+            pan_photo: kyc.pan_photo,
+            business_reg_photo: kyc.business_reg_photo,
             center_reg_number: kyc.center_reg_number || undefined,
             gst_number: kyc.gst_number || undefined,
-            center_photo: kyc.center_photo || undefined,
           },
         }),
       });
@@ -454,6 +492,15 @@ export default function PartnerRegister() {
                       <Icon.Eye size={16} />
                     </button>
                   </div>
+                </div>
+
+                <div className="field">
+                  <label className="label">Referral code <span className="text-ink-400 font-normal">(optional)</span></label>
+                  <input className="input font-mono uppercase" placeholder="BD Partner code"
+                    maxLength={16}
+                    value={form.referral_code}
+                    onChange={(e) => setForm({ ...form, referral_code: e.target.value.toUpperCase() })} />
+                  <p className="help">If a BD Partner referred you, enter their code.</p>
                 </div>
 
                 <label className="flex items-start gap-2.5 text-sm text-ink-600">
@@ -621,12 +668,12 @@ export default function PartnerRegister() {
                   {/* Aadhaar photo */}
                   <PhotoField
                     label="Aadhaar card photo"
-                    optional
                     dataUrl={bd.aadhar_photo}
                     name={bd.aadhar_photo_name}
                     inputRef={bdAadharPhotoRef}
                     onPick={handleBdAadharPhoto}
                     onClear={() => setBd({ ...bd, aadhar_photo: "", aadhar_photo_name: "" })}
+                    hint="Upload a clear photo of your full Aadhaar card"
                   />
 
                   {/* PAN number */}
@@ -643,12 +690,12 @@ export default function PartnerRegister() {
                   {/* PAN photo */}
                   <PhotoField
                     label="PAN card photo"
-                    optional
                     dataUrl={bd.pan_photo}
                     name={bd.pan_photo_name}
                     inputRef={bdPanPhotoRef}
                     onPick={handleBdPanPhoto}
                     onClear={() => setBd({ ...bd, pan_photo: "", pan_photo_name: "" })}
+                    hint="Upload a clear photo of your PAN card"
                   />
 
                   {/* Company + GST (optional) */}
@@ -705,7 +752,7 @@ export default function PartnerRegister() {
 
                   <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                     loading={loading}
-                    disabled={!bd.area_of_operation || bd.aadhar_number.length !== 12 || bd.pan_number.length !== 10}
+                    disabled={!bd.area_of_operation || bd.aadhar_number.length !== 12 || !bd.aadhar_photo || bd.pan_number.length !== 10 || !bd.pan_photo}
                     rightIcon={<Icon.ArrowRight size={16} />}>
                     Create BD Partner account
                   </Button>
@@ -758,6 +805,50 @@ export default function PartnerRegister() {
                     <p className="help">12-digit number printed on your Aadhaar card</p>
                   </div>
 
+                  {/* Aadhaar photo */}
+                  <PhotoField
+                    label="Aadhaar card photo"
+                    dataUrl={kyc.aadhar_photo}
+                    name={kyc.aadhar_photo_name}
+                    inputRef={photoInputRef}
+                    onPick={handleArcAadharPhoto}
+                    onClear={() => setKyc({ ...kyc, aadhar_photo: "", aadhar_photo_name: "" })}
+                    hint="Upload a clear photo of your full Aadhaar card"
+                  />
+
+                  {/* PAN number */}
+                  <div className="field">
+                    <label className="label">PAN number <span className="text-danger-600">*</span></label>
+                    <input className="input uppercase tracking-[0.12em]" placeholder="ABCDE1234F"
+                      maxLength={10}
+                      value={kyc.pan_number}
+                      onChange={(e) => setKyc({ ...kyc, pan_number: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) })}
+                      required />
+                    <p className="help">10-character PAN printed on your PAN card.</p>
+                  </div>
+
+                  {/* PAN photo */}
+                  <PhotoField
+                    label="PAN card photo"
+                    dataUrl={kyc.pan_photo}
+                    name={kyc.pan_photo_name}
+                    inputRef={arcPanPhotoRef}
+                    onPick={handleArcPanPhoto}
+                    onClear={() => setKyc({ ...kyc, pan_photo: "", pan_photo_name: "" })}
+                    hint="Upload a clear photo of your PAN card"
+                  />
+
+                  {/* Business registration document */}
+                  <PhotoField
+                    label="Business registration document"
+                    dataUrl={kyc.business_reg_photo}
+                    name={kyc.business_reg_photo_name}
+                    inputRef={arcBizRegPhotoRef}
+                    onPick={handleArcBizRegPhoto}
+                    onClear={() => setKyc({ ...kyc, business_reg_photo: "", business_reg_photo_name: "" })}
+                    hint="Upload your CSC certificate, Shops & Estab. licence, or similar"
+                  />
+
                   {/* Registration number + GST side by side */}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="field">
@@ -777,18 +868,6 @@ export default function PartnerRegister() {
                     </div>
                   </div>
 
-                  {/* Centre photo */}
-                  <PhotoField
-                    label="Centre photo"
-                    optional
-                    dataUrl={kyc.center_photo}
-                    name={kyc.center_photo_name}
-                    inputRef={photoInputRef}
-                    onPick={handleCenterPhoto}
-                    onClear={() => setKyc({ ...kyc, center_photo: "", center_photo_name: "" })}
-                    hint="Upload a photo of your centre"
-                  />
-
                   {/* Verification notice */}
                   <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
                     <Icon.ShieldCheck size={16} className="shrink-0 mt-0.5 text-amber-600" />
@@ -799,7 +878,7 @@ export default function PartnerRegister() {
 
                   <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                     loading={loading}
-                    disabled={!kyc.address || kyc.aadhar_number.length !== 12}
+                    disabled={!kyc.address || kyc.aadhar_number.length !== 12 || !kyc.aadhar_photo || kyc.pan_number.length !== 10 || !kyc.pan_photo || !kyc.business_reg_photo}
                     rightIcon={<Icon.ArrowRight size={16} />}>
                     Create ARC account
                   </Button>
@@ -836,7 +915,11 @@ function PhotoField({
 }) {
   return (
     <div className="field">
-      <label className="label">{label} {optional && <span className="text-ink-400 font-normal">(optional — max 600 KB)</span>}</label>
+      <label className="label">{label}{" "}
+        {optional
+          ? <span className="text-ink-400 font-normal">(optional — max 600 KB)</span>
+          : <><span className="text-danger-600">*</span> <span className="text-ink-400 font-normal">(max 600 KB)</span></>}
+      </label>
       <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onPick} />
       {dataUrl ? (
         <div className="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50 p-3">

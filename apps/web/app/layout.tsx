@@ -1,5 +1,6 @@
 import "./globals.css";
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Suspense } from "react";
 import { Inter, Sora, Noto_Sans_Devanagari } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
@@ -32,7 +33,7 @@ const notoDeva = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: "Workistoindia Staffing — Jobs for India",
+  title: "WorkistoIndia Staffing — Jobs for India",
   description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
   icons: {
     icon: "/logo.png",
@@ -40,14 +41,14 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Workistoindia Staffing — Jobs for India",
+    title: "WorkistoIndia Staffing — Jobs for India",
     description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
     images: [{ url: "/logo.png" }],
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: "Workistoindia Staffing — Jobs for India",
+    title: "WorkistoIndia Staffing — Jobs for India",
     description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
     images: ["/logo.png"],
   },
@@ -58,6 +59,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const messages = await loadMessages(locale);
   return (
     <html lang={locale} className={`${inter.variable} ${sora.variable} ${notoDeva.variable}`}>
+      <head>
+        {process.env.NODE_ENV === "development" && (
+          <Script
+            src="//unpkg.com/react-grab/dist/index.global.js"
+            crossOrigin="anonymous"
+            strategy="beforeInteractive"
+          />
+        )}
+      </head>
       <body>
         <Suspense fallback={null}>
           <RouteProgress />

@@ -2,7 +2,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
@@ -41,8 +41,29 @@ function fmtExperience(type?: string, minM?: number | null, maxM?: number | null
 export default function JobDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
   const { data, isLoading } = useQuery({ queryKey: ["job", id], queryFn: () => api(`/api/jobs/${id}`) });
+
+  // Has the signed-in candidate already applied to THIS job? Resolves to false
+  // for visitors, non-candidate roles (the applications call 403s), and any
+  // fetch error — the Apply button then behaves normally and the API's
+  // already_applied guard stays the source of truth.
+  const { data: appliedData } = useQuery({
+    queryKey: ["job-applied", id],
+    queryFn: async () => {
+      const { data: s } = await supabase.auth.getSession();
+      if (!s.session) return { applied: false };
+      try {
+        const res = await api<{ applications: any[] }>("/api/candidate/applications");
+        const jobId = Number(id);
+        return { applied: (res.applications ?? []).some((a) => a.job_id === jobId || a.jobs?.id === jobId) };
+      } catch {
+        return { applied: false };
+      }
+    },
+  });
+  const alreadyApplied = appliedData?.applied ?? false;
 
   // api() throws Error(<server error code>). Only a genuine auth failure should
   // bounce to /login — otherwise a logged-in user (e.g. one who already applied)
@@ -58,6 +79,9 @@ export default function JobDetail() {
   function onActionError(e: any) {
     const code = e?.message ?? "";
     if (isAuthErrorCode(code)) { router.push(`/login?next=/jobs/${id}`); return; }
+    // Server says this candidate already applied (e.g. from another tab/device
+    // before this page's applied-check refreshed) — flip the button too.
+    if (code === "already_applied") queryClient.setQueryData(["job-applied", id], { applied: true });
     setToast({ type: "err", msg: ACTION_ERRORS[code] ?? "Something went wrong. Please try again." });
   }
 
@@ -79,7 +103,10 @@ export default function JobDetail() {
     mutationFn: () => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: Number(id) }) }),
     // Applying is always FREE. Right after, send the candidate to the plan
     // comparison so they can choose how to get hired faster (prices shown there).
-    onSuccess: () => router.push("/candidate/booster?applied=1"),
+    onSuccess: () => {
+      queryClient.setQueryData(["job-applied", id], { applied: true });
+      router.push("/candidate/booster?applied=1");
+    },
     onError: onActionError,
   });
   const save = useMutation({
@@ -281,19 +308,6 @@ export default function JobDetail() {
                 </div>
               </div>
             )}
-
-            <div className="card">
-              <h2 className="text-xl">What you'll do</h2>
-              <ul className="mt-3 space-y-2 text-sm text-ink-700">
-                {[
-                  "Own day-to-day execution of the role.",
-                  "Work cross-functionally with peers and leads.",
-                  "Hit defined KRAs and report progress weekly.",
-                ].map((p, i) => (
-                  <li key={i} className="flex gap-2"><Icon.Check className="mt-0.5 text-success-600" size={16} /><span>{p}</span></li>
-                ))}
-              </ul>
-            </div>
           </article>
 
           {/* Sticky sidebar (desktop) */}
@@ -314,7 +328,11 @@ export default function JobDetail() {
                   <div className="mb-3 rounded-xl bg-danger-50 p-2.5 text-center text-xs font-medium text-danger-700">
                     🛡️ Never pay money to apply or join. Applying is always free.
                   </div>
-                  <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+                  {alreadyApplied ? (
+                    <Button className="w-full" size="lg" variant="soft" disabled leftIcon={<Icon.Check size={16} />}>Applied</Button>
+                  ) : (
+                    <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+                  )}
                   <Button onClick={async () => { if (await ensureLoggedIn()) save.mutate(); }} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
                 </>
               )}
@@ -360,6 +378,8 @@ export default function JobDetail() {
             <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex-1">
               <Button className="w-full bg-violet-600 hover:bg-violet-700" leftIcon={<Icon.MapPin size={16} />}>Get Directions</Button>
             </a>
+          ) : alreadyApplied ? (
+            <Button className="flex-1" variant="soft" disabled leftIcon={<Icon.Check size={16} />}>Applied</Button>
           ) : (
             <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
           )}

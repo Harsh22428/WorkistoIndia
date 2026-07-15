@@ -1,4 +1,4 @@
-# Workistoindia
+# WorkistoIndia
 
 Full-stack job portal — candidates, employers, partners, admin. AI-powered matching, ATS resume tools, Razorpay payments, commission-based partner network.
 

@@ -7,6 +7,7 @@ import { supabaseAdmin } from "../lib/supabase";
 import { CandidateProfileSchema } from "@workisto/shared";
 import { analyzeResumeText } from "@workisto/shared";
 import { recalcProfileScore } from "../services/profileScore";
+import { awardReferralPointOnProfileComplete } from "../services/partnerReferral";
 import { recommendedJobsForCandidate } from "../services/matching";
 import { generateResumePdf } from "../services/resumeGenerator";
 import { resolveResumeUrl, resolvePhotoUrl, photosBucket } from "../lib/storage";
@@ -49,6 +50,16 @@ r.put("/profile", async (req, res, next) => {
     const { name, onboarding_step, ...input } = CandidateProfileSchema.parse(req.body);
     const admin = supabaseAdmin();
 
+    // preferred_locations (wizard step 6) is the source of truth for matching;
+    // the legacy free-text preferred_location is kept as a derived display
+    // string so resume templates and employer views stay coherent without
+    // their own changes. Done server-side so no client can bypass it. An
+    // explicit empty array clears the string → resume shows "Flexible".
+    if (input.preferred_locations) {
+      (input as Record<string, unknown>).preferred_location =
+        input.preferred_locations.map((l) => `${l.city}, ${l.state}`).join("; ").slice(0, 250) || null;
+    }
+
     // name lives on users, not candidate_profiles — the wizard's Personal
     // Details step can update it even though the field was collected once at
     // registration.
@@ -68,6 +79,20 @@ r.put("/profile", async (req, res, next) => {
     const { error: updateErr } = await admin.from("candidate_profiles").update({ ...input, updated_at: new Date().toISOString() }).eq("user_id", req.user!.id);
     if (updateErr) throw new HttpError(400, updateErr.message);
     const score = await recalcProfileScore(req.user!.id);
+
+    // Referral point: award the referrer once the candidate's profile is
+    // COMPLETE (all 5 wizard sections done, or a full-strength score). Swallow
+    // errors so a scoring hiccup never breaks the save; the award is idempotent
+    // (partial unique index on partner_commissions for verified_profile).
+    const { data: cp } = await admin
+      .from("candidate_profiles")
+      .select("onboarding_step, profile_score")
+      .eq("user_id", req.user!.id)
+      .single();
+    if ((cp?.onboarding_step ?? 0) >= 5 || (cp?.profile_score ?? 0) >= 100) {
+      await awardReferralPointOnProfileComplete(admin, req.user!.id).catch(() => {});
+    }
+
     res.json({ ok: true, profile_score: score });
   } catch (e) { next(e); }
 });
