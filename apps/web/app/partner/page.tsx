@@ -2,6 +2,7 @@
 "use client";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import { Stat } from "@/components/ui/Stat";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -9,8 +10,12 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
 export default function PartnerHome() {
+  const t = useTranslations("partner");
   const { data } = useQuery({ queryKey: ["partner-dash"], queryFn: () => api("/api/partner/dashboard") });
   const d: any = data ?? {};
+  const isBd = d.role === "bd_partner";
+  const isArc = d.role === "registration_partner";
+
   const [copied, setCopied] = useState(false);
   const refUrl = typeof window !== "undefined" && d.referral_code ? `${window.location.origin}/register?ref=${d.referral_code}` : "";
 
@@ -18,37 +23,80 @@ export default function PartnerHome() {
     <div className="space-y-6">
       {/* KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <Stat label="Candidates" value={d.candidates_registered ?? 0} icon={<Icon.Users size={16}/>} tone="brand" />
-        <Stat label="Employers" value={d.employers_added ?? 0} icon={<Icon.Building size={16}/>} tone="accent" />
-        <Stat label="Placements" value={d.placements ?? 0} icon={<Icon.ShieldCheck size={16}/>} tone="success" />
-        <Stat label="Points earned" value={(d.commission_earned ?? 0).toLocaleString("en-IN")} icon={<Icon.Sparkles size={16}/>} tone="success" />
-        <Stat label="Points pending" value={(d.pending_balance ?? 0).toLocaleString("en-IN")} icon={<Icon.Coins size={16}/>} tone="warning" />
+        {isArc && (
+          <>
+            <Stat label={t("home.stats.candidates")} value={d.candidates_registered ?? 0} icon={<Icon.Users size={16}/>} tone="success" />
+            <Stat label={t("home.stats.placements")} value={d.placements ?? 0} icon={<Icon.ShieldCheck size={16}/>} tone="brand" />
+          </>
+        )}
+        {isBd && (
+          <>
+            <Stat label={t("home.stats.employers")} value={d.employers_added ?? 0} icon={<Icon.Building size={16}/>} tone="accent" />
+            <Stat label={t("home.stats.employerLeads")} value={d.employer_leads_submitted ?? 0} icon={<Icon.Document size={16}/>} tone="accent" />
+            <Stat label={t("home.stats.arcsReferred")} value={d.arcs_referred ?? 0} icon={<Icon.Users size={16}/>} tone="accent" />
+          </>
+        )}
+        <Stat label={t("home.stats.pointsEarned")} value={(d.commission_earned ?? 0).toLocaleString("en-IN")} icon={<Icon.Sparkles size={16}/>} tone="success" />
+        <Stat label={t("home.stats.pointsPending")} value={(d.pending_balance ?? 0).toLocaleString("en-IN")} icon={<Icon.Coins size={16}/>} tone="warning" />
       </div>
 
-      {/* Referral */}
+      {/* Referrals + quick actions */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Your referral link" description="Share this URL — every signup tied to your code earns you points." />
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input value={refUrl} readOnly className="input flex-1 font-mono text-sm" />
-            <Button onClick={() => { navigator.clipboard.writeText(refUrl); setCopied(true); setTimeout(() => setCopied(false), 1500); }} leftIcon={<Icon.Check size={14} />}>
-              {copied ? "Copied" : "Copy link"}
-            </Button>
-          </div>
-          <div className="mt-3 text-sm text-ink-500">Referral code: <span className="font-display text-ink-900">{d.referral_code ?? "—"}</span></div>
+          {isArc && (
+            <>
+              <CardHeader title={t("home.referralLink.title")} description={t("home.referralLink.description")} />
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input value={refUrl} readOnly className="input flex-1 font-mono text-sm" />
+                <Button onClick={() => { navigator.clipboard.writeText(refUrl); setCopied(true); setTimeout(() => setCopied(false), 1500); }} leftIcon={<Icon.Check size={14} />}>
+                  {copied ? t("home.referralLink.copied") : t("home.referralLink.copy")}
+                </Button>
+              </div>
+              <div className="mt-3 text-sm text-ink-500">{t("home.referralLink.codeLabel")} <span className="font-display text-ink-900">{d.referral_code ?? "—"}</span></div>
+            </>
+          )}
+          {isBd && (
+            <>
+              <CardHeader title={t("home.referralsHub.title")} description={t("home.referralsHub.description")} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Button href="/partner/refer-employer" variant="accent" leftIcon={<Icon.Briefcase size={14}/>}>{t("home.referralsHub.referEmployer")}</Button>
+                <Button href="/partner/refer-arc" variant="outline" leftIcon={<Icon.Users size={14}/>}>{t("home.referralsHub.referArc")}</Button>
+              </div>
+            </>
+          )}
         </Card>
 
         <Card>
-          <CardHeader title="Quick actions" />
+          <CardHeader title={t("home.quickActions.title")} />
           <div className="space-y-2">
-            <Button href="/partner/register-candidate" className="w-full" leftIcon={<Icon.Users size={14}/>}>Register a candidate</Button>
-            {d.role === "bd_partner" && (
-              <Button href="/partner/add-employer" variant="outline" className="w-full" leftIcon={<Icon.Building size={14}/>}>Add an employer lead</Button>
+            {isArc && (
+              <Button href="/partner/register-candidate" className="w-full" leftIcon={<Icon.Users size={14}/>}>{t("home.quickActions.registerCandidate")}</Button>
             )}
-            <Button href="/partner/withdraw" variant="soft" className="w-full" leftIcon={<Icon.Wallet size={14}/>}>Withdraw earnings</Button>
+            {isBd && (
+              <>
+                <Button href="/partner/add-employer" variant="primary" className="w-full" leftIcon={<Icon.Building size={14}/>}>{t("home.quickActions.addEmployer")}</Button>
+                <Button href="/partner/refer-employer" variant="accent" className="w-full" leftIcon={<Icon.Briefcase size={14}/>}>{t("home.quickActions.referEmployer")}</Button>
+                <Button href="/partner/refer-arc" variant="outline" className="w-full" leftIcon={<Icon.Users size={14}/>}>{t("home.quickActions.referArc")}</Button>
+              </>
+            )}
+            <Button href="/partner/withdraw" variant="soft" className="w-full" leftIcon={<Icon.Wallet size={14}/>}>{t("home.quickActions.withdraw")}</Button>
           </div>
         </Card>
       </div>
+
+      {/* BD-only referral promo cards */}
+      {isBd && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader title={t("home.referEmployerCard.title")} description={t("home.referEmployerCard.description")} />
+            <Button href="/partner/refer-employer" variant="accent" leftIcon={<Icon.Briefcase size={14}/>}>{t("home.referEmployerCard.action")}</Button>
+          </Card>
+          <Card>
+            <CardHeader title={t("home.referArcCard.title")} description={t("home.referArcCard.description")} />
+            <Button href="/partner/refer-arc" variant="outline" leftIcon={<Icon.Users size={14}/>}>{t("home.referArcCard.action")}</Button>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
