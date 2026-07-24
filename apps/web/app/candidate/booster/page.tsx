@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { payWithRazorpay } from "@/lib/razorpay";
+import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { Card } from "@/components/ui/Card";
 import { Stat } from "@/components/ui/Stat";
 import { EmptyState, Skeleton } from "@/components/ui/Section";
@@ -20,6 +20,7 @@ const TIER_ORDER = ["free", "starter", "pro", "premium", "assisted"];
 
 export default function Booster() {
   const justApplied = useSearchParams().get("applied") === "1";
+  const { pay, qrModal } = usePaymentFlow();
   const entQ = useQuery({ queryKey: ["cand-entitlements"], queryFn: () => api("/api/candidate/entitlements") });
   const plansQ = useQuery({ queryKey: ["cand-tiers"], queryFn: () => api("/api/plans?plan_type=candidate") });
 
@@ -78,13 +79,16 @@ export default function Booster() {
                 onCta={() => {
                   if (p.is_contact_sales) { location.href = "/contact?side=candidate"; return; }
                   if (Number(p.price) === 0) return;
-                  payWithRazorpay({ plan_id: p.id, payment_type: "plan_subscription" });
+                  pay({ plan_id: p.id, payment_type: "plan_subscription" }, {
+                    onSuccess: () => entQ.refetch(),
+                  });
                 }}
               />
             );
           })}
         </div>
       )}
+      {qrModal}
     </div>
   );
 }

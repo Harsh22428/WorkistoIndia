@@ -98,6 +98,9 @@ export const Icon = {
   ArrowRight: ({ size, ...p }: Props) => (
     <svg {...base(size, p)}><path d="M5 12h14M13 5l7 7-7 7"/></svg>
   ),
+  Copy: ({ size, ...p }: Props) => (
+    <svg {...base(size, p)}><rect x="9" y="9" width="10" height="10" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+  ),
   Wallet: ({ size, ...p }: Props) => (
     <svg {...base(size, p)}><path d="M21 7H5a2 2 0 0 0 0 4h16a1 1 0 0 1 1 1v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a4 4 0 0 1 4-4h12"/><circle cx="17" cy="14" r="1.2"/></svg>
   ),

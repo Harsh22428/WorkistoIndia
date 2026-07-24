@@ -19,20 +19,33 @@ type Admin = SupabaseClient;
 // Code generation
 // ---------------------------------------------------------------------------
 
-/** Generate a unique referral code from a name: first 4 A–Z of UPPER(name) +
- *  a 3-digit zero-padded number. Retries on collision; falls back to 4 digits.
- *  Names with no latin letters fall back to a "PART" base. */
-export async function generatePartnerReferralCode(admin: Admin, name: string): Promise<string> {
-  let base = (name ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
-  if (base.length === 0) base = "PART";
+function referralNameBase(name: string): string {
+  const first = (name ?? "").trim().split(/\s+/)[0] ?? "";
+  const cleaned = first.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!cleaned) return "PART";
+  // Keep enough of the first name to leave room for 3 digits + A/B (16 total).
+  return cleaned.slice(0, 12);
+}
+
+/** Generate a unique referral code from a name and partner role:
+ *  first name (uppercase, alphanumeric) + a 3-digit zero-padded number + role
+ *  suffix (A for ARC/registration_partner, B for BD partner). Retries on
+ *  collision. */
+export async function generatePartnerReferralCode(
+  admin: Admin,
+  name: string,
+  role: "registration_partner" | "bd_partner",
+): Promise<string> {
+  const base = referralNameBase(name);
+  const suffix = role === "registration_partner" ? "A" : "B";
 
   for (let attempts = 0; attempts < 100; attempts++) {
-    const code = `${base}${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}`;
+    const code = `${base}${String(Math.floor(Math.random() * 1000)).padStart(3, "0")}${suffix}`;
     const { data } = await admin.from("users").select("id").eq("referral_code", code).maybeSingle();
     if (!data) return code; // unique
   }
   // Extremely unlikely: 4-digit suffix.
-  return `${base}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}`;
+  return `${base}${String(Math.floor(Math.random() * 10000)).padStart(4, "0")}${suffix}`;
 }
 
 // ---------------------------------------------------------------------------
