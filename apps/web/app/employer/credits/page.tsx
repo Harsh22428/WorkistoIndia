@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { payWithRazorpay } from "@/lib/razorpay";
+import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { Card } from "@/components/ui/Card";
 import { Stat } from "@/components/ui/Stat";
 import { Button } from "@/components/ui/Button";
@@ -30,6 +30,7 @@ function formatDate(iso?: string | null) {
 export default function Plans() {
   const qc = useQueryClient();
   const [copied, setCopied] = useState(false);
+  const { pay, qrModal } = usePaymentFlow();
 
   const entQ = useQuery({ queryKey: ["emp-entitlements"], queryFn: () => api("/api/employer/entitlements") });
   const plansQ = useQuery({ queryKey: ["emp-plans"], queryFn: () => api("/api/plans?plan_type=employer") });
@@ -169,13 +170,16 @@ export default function Plans() {
                 onCta={() => {
                   if (p.is_contact_sales) { location.href = "/contact?side=employer"; return; }
                   if (Number(p.price) === 0) { activateFree.mutate(p.id); return; }
-                  payWithRazorpay({ plan_id: p.id, payment_type: "plan_subscription" });
+                  pay({ plan_id: p.id, payment_type: "plan_subscription" }, {
+                    onSuccess: () => qc.invalidateQueries({ queryKey: ["emp-entitlements"] }),
+                  });
                 }}
               />
             );
           })}
         </div>
       )}
+      {qrModal}
     </div>
   );
 }

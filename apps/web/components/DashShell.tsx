@@ -48,12 +48,22 @@ export function DashShell({
   const tShell = useTranslations("shell");
   const label = (n: NavItem) => (n.labelKey && tNav.has(n.labelKey) ? tNav(n.labelKey) : n.label);
   const groupLabel = (g: string) => (tShell.has(`groups.${g}`) ? tShell(`groups.${g}`) : g);
-  const shellTitle = role && tShell.has(`titles.${role}`) ? tShell(`titles.${role}`) : title;
-  const shellSubtitle = role && tShell.has(`subtitles.${role}`) ? tShell(`subtitles.${role}`) : subtitle;
   const [drawer, setDrawer] = React.useState(false);
   const [user, setUser] = React.useState<{ email?: string; id?: string } | null>(null);
   const [dbRole, setDbRole] = React.useState<string | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
+
+  // Role-specific title/subtitle for shared shells (e.g. /partner used by both
+  // registration_partner and bd_partner). Falls back to the generic shell key
+  // and then to the prop so there is never a blank header while /me loads.
+  const roleSpecificTitleKey = role && dbRole ? `titles.${role}_${dbRole}` : null;
+  const roleSpecificSubtitleKey = role && dbRole ? `subtitles.${role}_${dbRole}` : null;
+  const shellTitle =
+    (roleSpecificTitleKey && tShell.has(roleSpecificTitleKey) && tShell(roleSpecificTitleKey)) ||
+    (role && tShell.has(`titles.${role}`) ? tShell(`titles.${role}`) : title);
+  const shellSubtitle =
+    (roleSpecificSubtitleKey && tShell.has(roleSpecificSubtitleKey) && tShell(roleSpecificSubtitleKey)) ||
+    (role && tShell.has(`subtitles.${role}`) ? tShell(`subtitles.${role}`) : subtitle);
 
   React.useEffect(() => {
     let alive = true;

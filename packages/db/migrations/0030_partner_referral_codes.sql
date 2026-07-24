@@ -32,27 +32,33 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_partner_commissions_one_award_per_ref
   WHERE event_type = 'verified_profile';
 
 -- Backfill: generate codes for existing ARC/BD partners that don't have one.
--- Base = first 4 A–Z of UPPER(name) (fallback 'PART'); suffix = 3-digit
--- zero-padded sequence, incremented until the code is free.
+-- Base = first name (uppercase, alphanumeric, max 12 chars; fallback 'PART');
+-- suffix = 3-digit zero-padded sequence + role letter (A for ARC, B for BD),
+-- incremented until the code is free.
 DO $$
 DECLARE
   r         RECORD;
-  base      VARCHAR(8);
+  base      VARCHAR(12);
   seq       INT := 1;
   candidate VARCHAR(16);
+  role_suffix CHAR(1);
+  first_name TEXT;
 BEGIN
   FOR r IN
-    SELECT id, name
+    SELECT id, name, role
     FROM public.users
     WHERE role IN ('registration_partner', 'bd_partner')
       AND referral_code IS NULL
     ORDER BY id
   LOOP
-    base := UPPER(REGEXP_REPLACE(LEFT(COALESCE(r.name, 'PARTNER'), 4), '[^A-Z]', '', 'g'));
+    first_name := SPLIT_PART(COALESCE(r.name, 'PARTNER'), ' ', 1);
+    base := UPPER(REGEXP_REPLACE(first_name, '[^A-Z0-9]', '', 'g'));
     IF LENGTH(base) = 0 THEN base := 'PART'; END IF;
+    IF LENGTH(base) > 12 THEN base := LEFT(base, 12); END IF;
+    role_suffix := CASE WHEN r.role = 'registration_partner' THEN 'A' ELSE 'B' END;
 
     LOOP
-      candidate := base || LPAD(seq::TEXT, 3, '0');
+      candidate := base || LPAD(seq::TEXT, 3, '0') || role_suffix;
       seq := seq + 1;
       EXIT WHEN NOT EXISTS (SELECT 1 FROM public.users WHERE referral_code = candidate);
     END LOOP;

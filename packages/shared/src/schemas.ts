@@ -457,10 +457,13 @@ export const AssistedHiringLeadSchema = z.object({
 export type AssistedHiringLeadInput = z.infer<typeof AssistedHiringLeadSchema>;
 
 // -------- Payment --------
+export const PaymentGatewaySchema = z.enum(["razorpay", "qr_code"]).default("razorpay");
+
 export const CreateOrderSchema = z.object({
   plan_id: z.number().int().optional(),
   payment_type: z.enum(PAYMENT_TYPES),
   meta: z.record(z.any()).optional(),
+  gateway: PaymentGatewaySchema.optional(),
 });
 
 export const VerifyPaymentSchema = z.object({
@@ -468,6 +471,16 @@ export const VerifyPaymentSchema = z.object({
   razorpay_payment_id: z.string(),
   razorpay_signature: z.string(),
   payment_id: z.number().int(),
+});
+
+export const QrSubmitSchema = z.object({
+  payment_id: z.coerce.number().int(),
+  utr: z.string().trim().min(6).max(50),
+  paid_at: z.string().optional(),
+});
+
+export const QrRejectSchema = z.object({
+  rejection_reason: z.string().trim().min(1).max(500),
 });
 
 // -------- Admin --------

@@ -13,6 +13,7 @@ const NAV: NavItem[] = [
   { href: "/admin/services", label: "Career Services", labelKey: "services", icon: <Icon.Sparkles size={16} />, group: "Content" },
   { href: "/admin/leads", label: "Assisted Hiring", labelKey: "leads", icon: <Icon.Phone size={16} />, group: "Revenue" },
   { href: "/admin/payments", label: "Payments", labelKey: "payments", icon: <Icon.Wallet size={16} />, group: "Revenue" },
+  { href: "/admin/qr-payments", label: "QR Payments", labelKey: "qrPayments", icon: <Icon.Wallet size={16} />, group: "Revenue" },
   { href: "/admin/analytics", label: "Analytics", labelKey: "analytics", icon: <Icon.TrendingUp size={16} />, group: "Revenue" },
   { href: "/admin/logs", label: "Activity Logs", labelKey: "activityLogs", icon: <Icon.Document size={16} />, group: "System" },
   { href: "/admin/notifications", label: "Notifications", labelKey: "notifications", icon: <Icon.Bell size={16} />, group: "System" },

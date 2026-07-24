@@ -178,8 +178,8 @@ r.post("/register", async (req, res, next) => {
         gst_number: input.arc_kyc.gst_number || null,
       });
       if (arcErr) throw new HttpError(400, arcErr.message);
-      // Auto-generate the new ARC's own referral code (NAME + 3 digits).
-      const arcCode = await generatePartnerReferralCode(admin, input.arc_kyc.center_name || input.name);
+      // Auto-generate the new ARC's own referral code (NAME + 3 digits + A).
+      const arcCode = await generatePartnerReferralCode(admin, input.arc_kyc.center_name || input.name, "registration_partner");
       await admin.from("users").update({ referral_code: arcCode }).eq("id", userRow.id);
     } else if (input.role === "bd_partner" && input.bd_kyc) {
       const { error: bdErr } = await admin.from("bd_profiles").insert({
@@ -196,8 +196,8 @@ r.post("/register", async (req, res, next) => {
         bank_ifsc: input.bd_kyc.bank_ifsc || null,
       });
       if (bdErr) throw new HttpError(400, bdErr.message);
-      // Auto-generate the new BD partner's own referral code (NAME + 3 digits).
-      const bdCode = await generatePartnerReferralCode(admin, input.name);
+      // Auto-generate the new BD partner's own referral code (NAME + 3 digits + B).
+      const bdCode = await generatePartnerReferralCode(admin, input.name, "bd_partner");
       await admin.from("users").update({ referral_code: bdCode }).eq("id", userRow.id);
     }
     res.status(201).json({ user: userRow });

@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
-import { payWithRazorpay } from "@/lib/razorpay";
+import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { StateCityFields } from "@/components/StateCityFields";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -50,6 +50,7 @@ const VACANCY_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 50, 100]
 export default function PostJob() {
   const router = useRouter();
   const qc = useQueryClient();
+  const { pay, qrModal } = usePaymentFlow();
   const ent = useQuery({ queryKey: ["emp-entitlements"], queryFn: () => api("/api/employer/entitlements") });
   const unlimitedPosts = !!ent.data?.unlimited_posts;
   const jobsLeft = unlimitedPosts ? Infinity : (ent.data?.job_posts_remaining ?? 0);
@@ -268,7 +269,7 @@ export default function PostJob() {
   function buyPlan(p: any) {
     if (p.is_contact_sales) { location.href = "/contact?side=employer"; return; }
     if (Number(p.price) === 0) { activateFree.mutate(p.id); return; }
-    payWithRazorpay(
+    pay(
       { plan_id: p.id, payment_type: "plan_subscription" },
       { onSuccess: () => { afterPlanAcquired(); }, onError: (m) => setErr(m) },
     );
@@ -803,6 +804,7 @@ export default function PostJob() {
           </div>
         </div>
       )}
+      {qrModal}
     </div>
   );
 }

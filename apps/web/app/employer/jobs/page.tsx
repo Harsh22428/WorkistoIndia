@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { payWithRazorpay } from "@/lib/razorpay";
+import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState, Skeleton } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
@@ -31,6 +31,7 @@ export default function EmpJobs() {
   const params = useSearchParams();
   const justPosted = params.get("posted") === "1";
   const justUpdated = params.get("updated") === "1";
+  const { pay, qrModal } = usePaymentFlow();
   const { data, isLoading, refetch } = useQuery({ queryKey: ["emp-jobs"], queryFn: () => api("/api/employer/jobs") });
   // Featured-job plan (homepage) for the "Feature" action — amount comes from the plan, never the client.
   const plansQ = useQuery({ queryKey: ["emp-plans-featured"], queryFn: () => api("/api/plans?plan_type=employer") });
@@ -45,7 +46,9 @@ export default function EmpJobs() {
 
   function feature(jobId: number) {
     if (!featuredPlan) return;
-    payWithRazorpay({ plan_id: featuredPlan.id, payment_type: "featured_job", meta: { job_id: jobId } });
+    pay({ plan_id: featuredPlan.id, payment_type: "featured_job", meta: { job_id: jobId } }, {
+      onSuccess: () => refetch(),
+    });
   }
 
   return (
@@ -125,6 +128,7 @@ export default function EmpJobs() {
         </div>
       )}
     </Card>
+    {qrModal}
     </div>
   );
 }

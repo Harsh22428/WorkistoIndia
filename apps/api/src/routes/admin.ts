@@ -4,9 +4,12 @@ import { authJwt, requireAdmin } from "../middleware/auth";
 import { supabaseAdmin } from "../lib/supabase";
 import {
   VerifyEmployerSchema, BanUserSchema, ApproveJobSchema, FeatureJobSchema,
+  QrRejectSchema,
 } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
 import { refundEmployer } from "../services/entitlements";
+import { activateAfterPayment } from "../services/paymentActivation";
+import { resolvePaymentScreenshotUrl } from "../lib/storage";
 import { notifyWalkinAlert } from "../services/notifications";
 import { awardReferralPointOnProfileComplete } from "../services/partnerReferral";
 
@@ -90,6 +93,223 @@ r.get("/payments", async (_req, res, next) => {
   try {
     const { data } = await supabaseAdmin().from("payments").select("*, users(name, email)").order("created_at", { ascending: false }).limit(500);
     res.json({ payments: data });
+  } catch (e) { next(e); }
+});
+
+// ── QR / UPI payment verification ────────────────────────────────────────────
+
+const QrStatusQuerySchema = z.object({
+  status: z.enum(["pending", "verified", "rejected"]).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
+r.get("/qr-payments", async (req, res, next) => {
+  try {
+    const f = QrStatusQuerySchema.parse(req.query);
+    const limit = f.limit ?? 50;
+    const offset = f.offset ?? 0;
+    const admin = supabaseAdmin();
+
+    // Step 1: fetch QR detail rows with status filter + pagination.
+    let qrQ = admin
+      .from("qr_payment_details")
+      .select("*", { count: "exact" })
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (f.status === "pending") {
+      qrQ = qrQ
+        .not("submitted_at", "is", null)
+        .is("verified_at", null)
+        .is("rejected_at", null);
+    } else if (f.status === "verified") {
+      qrQ = qrQ.not("verified_at", "is", null);
+    } else if (f.status === "rejected") {
+      qrQ = qrQ.not("rejected_at", "is", null);
+    }
+
+    const { data: qrRows, count, error: qrErr } = await qrQ;
+    if (qrErr) {
+      console.error("[admin/qr-payments] qr query error:", qrErr);
+      throw new HttpError(500, "qr_payments_query_failed", { detail: qrErr.message });
+    }
+
+    const qrList = qrRows ?? [];
+    const paymentIds = qrList.map((q: any) => q.payment_id);
+
+    // Step 2: fetch the related payments and users in one go.
+    let paymentRows: any[] = [];
+    if (paymentIds.length) {
+      const { data: payData, error: payErr } = await admin
+        .from("payments")
+        .select("id, user_id, amount, currency, payment_type, payment_status, gateway, plan_id, meta, created_at, users(name, email)")
+        .in("id", paymentIds)
+        .eq("gateway", "qr_code");
+      if (payErr) {
+        console.error("[admin/qr-payments] payment query error:", payErr);
+        throw new HttpError(500, "qr_payments_query_failed", { detail: payErr.message });
+      }
+      paymentRows = payData ?? [];
+    }
+
+    // Step 3: fetch plan names separately (payments.plan_id has no FK).
+    const planIds = Array.from(new Set(paymentRows.map((p: any) => p.plan_id).filter(Boolean)));
+    let planMap = new Map<number, string>();
+    if (planIds.length) {
+      const { data: plansData, error: plansErr } = await admin
+        .from("plans")
+        .select("id, plan_name")
+        .in("id", planIds);
+      if (plansErr) {
+        console.error("[admin/qr-payments] plans query error:", plansErr);
+      } else {
+        planMap = new Map((plansData ?? []).map((p: any) => [p.id, p.plan_name]));
+      }
+    }
+
+    const payMap = new Map(paymentRows.map((p: any) => [p.id, p]));
+
+    const rows = await Promise.all(qrList
+      .filter((qr: any) => payMap.has(qr.payment_id))
+      .map(async (qr: any) => {
+        const payment = payMap.get(qr.payment_id);
+        return {
+          ...payment,
+          plans: { plan_name: planMap.get(payment.plan_id) ?? null },
+          qr: {
+            ...qr,
+            screenshot_url: await resolvePaymentScreenshotUrl(qr.screenshot_path, 3600),
+          },
+        };
+      }));
+
+    res.json({ rows, count: count ?? rows.length, limit, offset });
+  } catch (e) { next(e); }
+});
+
+r.post("/qr-payments/:id/verify", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const admin = supabaseAdmin();
+
+    const { data: pay } = await admin
+      .from("payments")
+      .select("*")
+      .eq("id", id)
+      .eq("gateway", "qr_code")
+      .single();
+    if (!pay) throw new HttpError(404, "payment_not_found");
+
+    const { data: qr } = await admin
+      .from("qr_payment_details")
+      .select("*")
+      .eq("payment_id", pay.id)
+      .single();
+    if (!qr) throw new HttpError(404, "qr_details_not_found");
+
+    if (!qr.submitted_at) throw new HttpError(400, "qr_not_submitted");
+    if (qr.verified_at) throw new HttpError(400, "qr_already_verified");
+    if (qr.rejected_at) throw new HttpError(400, "qr_already_rejected");
+    if (new Date(qr.expiry_at) <= new Date()) throw new HttpError(400, "qr_expired");
+
+    // Confirm this UTR is not already tied to another verified payment.
+    const { data: conflicting } = await admin
+      .from("qr_payment_details")
+      .select("payment_id")
+      .eq("utr_submitted", qr.utr_submitted)
+      .not("verified_at", "is", null)
+      .neq("payment_id", pay.id)
+      .maybeSingle();
+    if (conflicting) throw new HttpError(409, "utr_already_verified");
+
+    const notes = typeof req.body?.admin_notes === "string" ? req.body.admin_notes.trim() : null;
+    const now = new Date().toISOString();
+
+    const { error: payErr } = await admin
+      .from("payments")
+      .update({ payment_status: "success" })
+      .eq("id", pay.id);
+    if (payErr) throw new HttpError(500, "payment_update_failed", { detail: payErr.message });
+
+    const { error: qrErr } = await admin
+      .from("qr_payment_details")
+      .update({ verified_by: req.user!.id, verified_at: now, admin_notes: notes || null })
+      .eq("payment_id", pay.id);
+    if (qrErr) throw new HttpError(500, "qr_update_failed", { detail: qrErr.message });
+
+    pay.payment_status = "success";
+    const activation = await activateAfterPayment(pay);
+
+    await logAdmin(req.user!.id, "verify_qr_payment", "payment", pay.id, {
+      amount: pay.amount,
+      utr: qr.utr_submitted,
+      plan_id: pay.plan_id,
+      activation_status: activation.status,
+    });
+
+    await admin.from("notifications").insert({
+      user_id: pay.user_id,
+      title: "Payment verified",
+      message: "Your UPI payment has been verified and your plan is now active.",
+      notification_type: "system",
+    });
+
+    res.json({ ok: true, activation });
+  } catch (e) { next(e); }
+});
+
+r.post("/qr-payments/:id/reject", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const { rejection_reason } = QrRejectSchema.parse(req.body);
+    const admin = supabaseAdmin();
+
+    const { data: pay } = await admin
+      .from("payments")
+      .select("*")
+      .eq("id", id)
+      .eq("gateway", "qr_code")
+      .single();
+    if (!pay) throw new HttpError(404, "payment_not_found");
+
+    const { data: qr } = await admin
+      .from("qr_payment_details")
+      .select("*")
+      .eq("payment_id", pay.id)
+      .single();
+    if (!qr) throw new HttpError(404, "qr_details_not_found");
+
+    if (qr.verified_at) throw new HttpError(400, "qr_already_verified");
+    if (qr.rejected_at) throw new HttpError(400, "qr_already_rejected");
+
+    const now = new Date().toISOString();
+    const { error: payErr } = await admin
+      .from("payments")
+      .update({ payment_status: "failed" })
+      .eq("id", pay.id);
+    if (payErr) throw new HttpError(500, "payment_update_failed", { detail: payErr.message });
+
+    const { error: qrErr } = await admin
+      .from("qr_payment_details")
+      .update({ rejected_at: now, rejection_reason })
+      .eq("payment_id", pay.id);
+    if (qrErr) throw new HttpError(500, "qr_update_failed", { detail: qrErr.message });
+
+    await logAdmin(req.user!.id, "reject_qr_payment", "payment", pay.id, {
+      amount: pay.amount,
+      utr: qr.utr_submitted,
+      rejection_reason,
+    });
+
+    await admin.from("notifications").insert({
+      user_id: pay.user_id,
+      title: "Payment not verified",
+      message: `We could not verify your UPI payment. Reason: ${rejection_reason}. Please retry or contact support.`,
+      notification_type: "system",
+    });
+
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

@@ -31,3 +31,22 @@ export async function resolvePhotoUrl(path: string | null | undefined, expiresSe
   const { data } = await supabaseAdmin().storage.from(photosBucket()).createSignedUrl(path, expiresSec);
   return data?.signedUrl ?? null;
 }
+
+export function paymentScreenshotsBucket(): string {
+  return process.env.SUPABASE_STORAGE_BUCKET_PAYMENT_SCREEN ?? "payment-screenshots";
+}
+
+/**
+ * Resolve a stored payment-screenshot path into a short-lived signed URL.
+ * Screenshots may contain sensitive transaction details, so they live in a
+ * private bucket and are only exposed to the owning user or admins.
+ */
+export async function resolvePaymentScreenshotUrl(
+  path: string | null | undefined,
+  expiresSec = 3600,
+): Promise<string | null> {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  const { data } = await supabaseAdmin().storage.from(paymentScreenshotsBucket()).createSignedUrl(path, expiresSec);
+  return data?.signedUrl ?? null;
+}

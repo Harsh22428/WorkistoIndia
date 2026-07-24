@@ -16,9 +16,19 @@ r.use(authJwt, requireRole("registration_partner", "bd_partner"));
 r.get("/dashboard", async (req, res, next) => {
   try {
     const admin = supabaseAdmin();
-    const [{ count: candidates }, { count: employers }, { count: placements }, commQ, meQ] = await Promise.all([
+    const [
+      { count: candidates },
+      { count: employers },
+      { count: arcsReferred },
+      { count: employerLeads },
+      { count: placements },
+      commQ,
+      meQ,
+    ] = await Promise.all([
       admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "candidate"),
       admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "employer"),
+      admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "registration_partner"),
+      admin.from("activity_log").select("*", { count: "exact", head: true }).eq("actor_id", req.user!.id).eq("action", "partner.employer_lead"),
       admin.from("partner_commissions").select("*", { count: "exact", head: true }).eq("partner_id", req.user!.id).eq("event_type", "placement"),
       admin.from("partner_commissions").select("amount, status").eq("partner_id", req.user!.id),
       admin.from("users").select("referral_code").eq("id", req.user!.id).single(),
@@ -28,6 +38,8 @@ r.get("/dashboard", async (req, res, next) => {
     res.json({
       candidates_registered: candidates,
       employers_added: employers,
+      arcs_referred: arcsReferred,
+      employer_leads_submitted: employerLeads,
       placements,
       commission_earned: earned,
       pending_balance: pending,
@@ -39,6 +51,9 @@ r.get("/dashboard", async (req, res, next) => {
 
 r.post("/register-candidate", async (req, res, next) => {
   try {
+    if (req.user!.role !== "registration_partner") {
+      throw new HttpError(403, "forbidden");
+    }
     const input = PartnerRegisterCandidateSchema.parse(req.body);
     // The candidate's mobile (WhatsApp OTP) or email must be verified before a
     // partner can register them — mirrors the self-signup guard in auth.ts.
@@ -101,6 +116,9 @@ r.post("/register-candidate", async (req, res, next) => {
 
 r.post("/add-employer-lead", async (req, res, next) => {
   try {
+    if (req.user!.role !== "bd_partner") {
+      throw new HttpError(403, "forbidden");
+    }
     const input = PartnerEmployerLeadSchema.parse(req.body);
     // Employer leads land in the unified activity_log so the /superadmin ARC
     // oversight screen sees them (previously written to admin_activity_log and

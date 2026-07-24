@@ -36,7 +36,9 @@
     "interviews": "Interviews",
     "credits": "Credits",
     "registerCandidate": "Register Candidate",
-    "addEmployer": "Add Employer",
+    "addEmployer": "Add Employer Lead",
+    "referEmployer": "Refer Employer",
+    "referArcPartner": "Refer ARC Partner",
     "commissions": "Points",
     "withdraw": "Withdraw",
     "companyProfile": "Company Profile",
@@ -75,12 +77,16 @@
       "candidate": "Candidate dashboard",
       "employer": "Employer dashboard",
       "partner": "Partner dashboard",
+      "partner_registration_partner": "ARC partner dashboard",
+      "partner_bd_partner": "BD partner dashboard",
       "admin": "Admin console"
     },
     "subtitles": {
       "candidate": "Find jobs, manage applications, and grow your profile",
       "employer": "Post jobs, review applicants, and hire faster",
       "partner": "Bring in candidates and employers, and earn points",
+      "partner_registration_partner": "Register candidates and earn points",
+      "partner_bd_partner": "Bring employers and ARCs on board and earn commissions",
       "admin": "Moderate, monitor, and operate the platform"
     }
   },
@@ -93,6 +99,66 @@
     "forCandidates": "For Candidates",
     "forEmployers": "For Employers",
     "forPartners": "For Partners"
+  },
+  "partner": {
+    "home": {
+      "stats": {
+        "candidates": "Candidates",
+        "employers": "Employers",
+        "employerLeads": "Employer leads",
+        "arcsReferred": "ARCs referred",
+        "placements": "Placements",
+        "pointsEarned": "Points earned",
+        "pointsPending": "Points pending"
+      },
+      "referralLink": {
+        "title": "Your referral link",
+        "description": "Share this URL — every signup tied to your code earns you points.",
+        "copy": "Copy link",
+        "copied": "Copied",
+        "codeLabel": "Referral code:"
+      },
+      "referralsHub": {
+        "title": "Your referrals",
+        "description": "Share the right link for employers or ARCs and earn commissions when they sign up.",
+        "referEmployer": "Refer an employer",
+        "referArc": "Refer an ARC partner"
+      },
+      "quickActions": {
+        "title": "Quick actions",
+        "registerCandidate": "Register a candidate",
+        "addEmployer": "Add an employer lead",
+        "referEmployer": "Refer an employer",
+        "referArc": "Refer an ARC partner",
+        "withdraw": "Withdraw earnings"
+      },
+      "referEmployerCard": {
+        "title": "Refer employers",
+        "description": "Invite companies to post jobs and hire through the platform.",
+        "action": "Get employer referral link"
+      },
+      "referArcCard": {
+        "title": "Refer ARC partners",
+        "description": "Invite Authorized Registration Centers to join and earn when they sign up with your code.",
+        "action": "Get ARC referral link"
+      }
+    },
+    "referEmployer": {
+      "title": "Refer an Employer",
+      "description": "Share this link with companies and hiring managers. When they register as an employer using your code, you earn a commission.",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "codeLabel": "Your referral code:",
+      "why": "Employers post jobs and buy credits on the platform. Each employer you refer adds to your commission pool."
+    },
+    "referArc": {
+      "title": "Refer an ARC Partner",
+      "description": "Share this link with cyber cafés, Jan Seva Kendras, or CSCs. When they register as an ARC using your code, you earn a commission.",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "codeLabel": "Your referral code:",
+      "why": "ARCs register candidates on the platform. Each ARC you refer expands your earning network."
+    }
   },
   "auth": {
     "loginTitle": "Login",
