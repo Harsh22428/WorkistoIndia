@@ -80,7 +80,7 @@ export function RegisterGate() {
       <div className="absolute inset-0 bg-[radial-gradient(70%_70%_at_30%_20%,rgba(31,67,240,0.25),transparent_60%)]" />
 
       <div className="relative flex min-h-full items-start justify-center p-4 sm:items-center">
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md sm:max-w-2xl lg:max-w-4xl">
           <div className="mb-5 flex flex-col items-center text-center">
             <Logo size={44} priority />
             <BrandName className="mt-3 font-display text-lg font-bold text-white">WorkistoIndia Staffing</BrandName>
@@ -92,27 +92,21 @@ export function RegisterGate() {
           <div className="rounded-3xl border border-white/60 bg-white/90 p-5 shadow-2xl backdrop-blur-sm sm:p-6">
             {stage === "role" ? (
               <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <RoleCard
+                    role="candidate"
+                    image="/illustrations/job-seeker.jpg"
+                    title="I'm looking for a job"
+                    subtitle="Find jobs across India"
                     onClick={() => pickRole("candidate")}
-                    className="group flex h-full flex-col items-start overflow-hidden rounded-2xl border border-ink-100 bg-white text-left transition hover:border-brand hover:shadow-pop"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/illustrations/job-seeker.svg" alt="" className="w-full" />
-                    <span className="px-4 pt-3 font-display text-base font-bold text-ink-900">I'm looking for a job</span>
-                    <span className="px-4 pb-4 pt-1 text-sm text-ink-600">Find jobs across India</span>
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <RoleCard
+                    role="employer"
+                    image="/illustrations/hiring.jpg"
+                    title="I'm hiring"
+                    subtitle="Hire 3× faster with AI"
                     onClick={() => pickRole("employer")}
-                    className="group flex h-full flex-col items-start overflow-hidden rounded-2xl border border-ink-100 bg-white text-left transition hover:border-accent hover:shadow-pop"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/illustrations/hiring.svg" alt="" className="w-full" />
-                    <span className="px-4 pt-3 font-display text-base font-bold text-ink-900">I'm hiring</span>
-                    <span className="px-4 pb-4 pt-1 text-sm text-ink-600">Hire 3× faster with AI</span>
-                  </button>
+                  />
                 </div>
                 <button type="button" onClick={continueAsVisitor} className="w-full text-center text-sm font-semibold text-ink-500 hover:text-ink-700">
                   Continue as Visitor →
@@ -125,5 +119,48 @@ export function RegisterGate() {
         </div>
       </div>
     </div>
+  );
+}
+
+function RoleCard({
+  role,
+  image,
+  title,
+  subtitle,
+  onClick,
+}: {
+  role: "candidate" | "employer";
+  image: string;
+  title: string;
+  subtitle: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={[
+        "group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-ink-100 bg-white text-left transition",
+        role === "candidate"
+          ? "hover:border-brand hover:shadow-pop"
+          : "hover:border-accent hover:shadow-pop",
+      ].join(" ")}
+    >
+      <div className="relative aspect-[3/2] w-full overflow-hidden bg-ink-100">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image}
+          alt=""
+          loading="eager"
+          className="h-full w-full object-cover object-center transition duration-300 group-hover:scale-[1.02]"
+        />
+      </div>
+      <div className="px-4 pt-3">
+        <span className="font-display text-base font-bold text-ink-900">{title}</span>
+      </div>
+      <div className="px-4 pb-4 pt-1">
+        <span className="text-sm text-ink-600">{subtitle}</span>
+      </div>
+    </button>
   );
 }
