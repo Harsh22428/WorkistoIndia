@@ -1,7 +1,7 @@
-// Screen — ARC (Authorized Registration Center) review (view-only)
+// Screen — ARC (Authorized Registration Center) review + KYC approve/reject
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
@@ -104,6 +104,7 @@ export default function AdminArc() {
 
 function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => void }) {
   const [reveal, setReveal] = useState(false);
+  const qc = useQueryClient();
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["admin-arc", id, reveal],
     queryFn: () => api<{ arc: Arc }>(`/api/admin/arc/${id}${reveal ? "?reveal=1" : ""}`),
@@ -111,9 +112,44 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
   });
   const arc = data?.arc;
 
+  // Approve / reject write to the same profile row, so both invalidate the list
+  // and this drawer's detail query to pull the fresh verification_status.
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const refreshAfterAction = () => {
+    setRejecting(false);
+    setReason("");
+    qc.invalidateQueries({ queryKey: ["admin-arc"] });
+  };
+
+  const approve = useMutation({
+    mutationFn: () => api(`/api/admin/arc/${id}/verify`, { method: "POST" }),
+    onMutate: () => setActionError(null),
+    onSuccess: refreshAfterAction,
+    onError: (e) => setActionError(apiErrorMessage(e)),
+  });
+
+  const reject = useMutation({
+    mutationFn: () =>
+      api(`/api/admin/arc/${id}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ rejection_reason: reason.trim() }),
+      }),
+    onMutate: () => setActionError(null),
+    onSuccess: refreshAfterAction,
+    onError: (e) => setActionError(apiErrorMessage(e)),
+  });
+
+  const busy = approve.isPending || reject.isPending;
+
   // Reset the reveal toggle each time a different ARC is opened.
   function close() {
     setReveal(false);
+    setRejecting(false);
+    setReason("");
+    setActionError(null);
     onClose();
   }
 
@@ -170,6 +206,54 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
             <Field label="Rejection reason" value={arc.rejection_reason} />
           )}
           <Field label="Applied on" value={arc.created_at ? new Date(arc.created_at).toLocaleString() : "—"} />
+
+          <div className="sticky bottom-0 -mx-4 border-t border-ink-100 bg-white px-4 pb-1 pt-3">
+            {actionError && <p className="mb-2 text-sm text-danger-700">{actionError}</p>}
+            {rejecting ? (
+              <div className="space-y-2">
+                <label className="text-xs font-semibold uppercase tracking-wide text-ink-400" htmlFor="arc-reject-reason">
+                  Reason for rejection
+                </label>
+                <textarea
+                  id="arc-reject-reason"
+                  className="input min-h-[80px] w-full"
+                  placeholder="e.g. Business registration document is unreadable — please re-upload."
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                <p className="text-2xs text-ink-400">The centre sees this reason and can re-submit their KYC.</p>
+                <div className="flex gap-2">
+                  <button
+                    className="btn-danger btn-sm"
+                    disabled={busy || reason.trim().length < 3}
+                    onClick={() => reject.mutate()}
+                  >
+                    {reject.isPending ? "Rejecting…" : "Confirm reject"}
+                  </button>
+                  <button className="btn-outline btn-sm" disabled={busy} onClick={() => { setRejecting(false); setReason(""); }}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <button
+                  className="btn-primary btn-sm flex-1"
+                  disabled={busy || arc.verification_status === "verified"}
+                  onClick={() => approve.mutate()}
+                >
+                  {approve.isPending ? "Approving…" : arc.verification_status === "verified" ? "Approved" : "Approve"}
+                </button>
+                <button
+                  className="btn-outline btn-sm flex-1"
+                  disabled={busy || arc.verification_status === "rejected"}
+                  onClick={() => setRejecting(true)}
+                >
+                  {arc.verification_status === "rejected" ? "Rejected" : "Reject"}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </Drawer>

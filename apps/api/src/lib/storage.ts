@@ -32,6 +32,17 @@ export async function resolvePhotoUrl(path: string | null | undefined, expiresSe
   return data?.signedUrl ?? null;
 }
 
+// Company logos are branding, not PII, and are rendered on public job listings
+// and search results — so they live in a PUBLIC bucket and we store the public
+// URL directly. (A signed URL would expire and break those pages.)
+export function companyLogosBucket(): string {
+  return process.env.SUPABASE_STORAGE_BUCKET_LOGOS ?? "logos";
+}
+
+export function companyLogoPublicUrl(path: string): string {
+  return supabaseAdmin().storage.from(companyLogosBucket()).getPublicUrl(path).data.publicUrl;
+}
+
 export function paymentScreenshotsBucket(): string {
   return process.env.SUPABASE_STORAGE_BUCKET_PAYMENT_SCREEN ?? "payment-screenshots";
 }
