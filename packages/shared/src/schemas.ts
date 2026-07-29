@@ -299,9 +299,13 @@ export const EmployerProfileSchema = z.object({
   company_name: z.string().min(2),
   company_description: z.string().optional(),
   industry: z.string().optional(),
-  company_logo: optionalUrl,
+  // The logo is not client-settable here — it is set by POST
+  // /employer/logo-upload (file upload) and cleared by DELETE /employer/logo,
+  // so a plain profile save can never blow it away with a stale/typed value.
   website: optionalUrl,
-  location: z.string().optional(),
+  // Full postal address of the company (street, area, city, state, PIN). Kept
+  // on the `location` column for backwards compatibility with job listings.
+  location: z.string().max(500).optional(),
   // Optional: the person/role posting jobs on behalf of the company
   // (e.g. "HR Manager", "Founder"). Empty string normalised to null.
   poster_designation: z.preprocess(

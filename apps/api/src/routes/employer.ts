@@ -1,4 +1,5 @@
 import { Router } from "express";
+import multer from "multer";
 import { z } from "zod";
 import { authJwt, requireRole } from "../middleware/auth";
 import { supabaseAdmin } from "../lib/supabase";
@@ -15,10 +16,18 @@ import {
 } from "../services/entitlements";
 import { grantEmployerPlan } from "../services/paymentActivation";
 import { REFERRAL_REDEEM_COST, referralCodeFor } from "../services/referral";
-import { resolveResumeUrl } from "../lib/storage";
+import { resolveResumeUrl, companyLogosBucket, companyLogoPublicUrl } from "../lib/storage";
 
 const r = Router();
 r.use(authJwt, requireRole("employer"));
+
+const LOGO_MIMES = ["image/jpeg", "image/png", "image/webp", "image/svg+xml"];
+const uploadLogo = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  // Rejected files arrive as no file → the handler returns image_required.
+  fileFilter: (_req, file, cb) => cb(null, LOGO_MIMES.includes(file.mimetype)),
+});
 
 // Max free (non-highlighted) candidates surfaced in a single search response.
 // Paid/highlighted candidates are always shown above and in full; free ones are
@@ -41,6 +50,43 @@ r.put("/profile", async (req, res, next) => {
     const emp = await myEmployer(req.user!.id);
     const { data } = await supabaseAdmin().from("employers").update(input).eq("id", emp.id).select().single();
     res.json({ employer: data });
+  } catch (e) { next(e); }
+});
+
+// Company logo upload. Employers used to paste a logo URL, which was easy to
+// get wrong and impossible to trust; now they upload the file and we own the
+// URL. The logos bucket is public (see setup-storage.mjs) because the logo is
+// rendered on public job listings, so we store the public URL straight into
+// employers.company_logo and every existing consumer keeps working.
+r.post("/logo-upload", uploadLogo.single("file"), async (req, res, next) => {
+  try {
+    if (!req.file) throw new HttpError(400, "image_required");
+    const emp = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+    const ext =
+      req.file.mimetype === "image/png" ? "png"
+      : req.file.mimetype === "image/webp" ? "webp"
+      : req.file.mimetype === "image/svg+xml" ? "svg"
+      : "jpg";
+    const path = `${emp.id}/${Date.now()}.${ext}`;
+    const { error: upErr } = await admin.storage.from(companyLogosBucket()).upload(path, req.file.buffer, {
+      contentType: req.file.mimetype, upsert: true,
+    });
+    if (upErr) throw new HttpError(400, upErr.message);
+
+    const company_logo = companyLogoPublicUrl(path);
+    const { error } = await admin.from("employers").update({ company_logo }).eq("id", emp.id);
+    if (error) throw new HttpError(400, error.message);
+    res.status(201).json({ company_logo });
+  } catch (e) { next(e); }
+});
+
+r.delete("/logo", async (req, res, next) => {
+  try {
+    const emp = await myEmployer(req.user!.id);
+    const { error } = await supabaseAdmin().from("employers").update({ company_logo: null }).eq("id", emp.id);
+    if (error) throw new HttpError(400, error.message);
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

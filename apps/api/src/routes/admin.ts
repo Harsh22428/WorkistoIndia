@@ -75,6 +75,50 @@ r.get("/employers", async (_req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Full employer profile for the admin "View details" drawer. Bundles everything
+// needed to judge whether a company is real before verifying it: company profile
+// (address, website, logo, industry, description), the HR contact and whether
+// their email/mobile are actually verified, plan/credit state, and their posting
+// history (a fraud signal — brand-new account spraying job posts).
+r.get("/employers/:id", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const admin = supabaseAdmin();
+    const { data: employer, error } = await admin
+      .from("employers")
+      .select("*, users(id, name, email, mobile, status, role, email_verified, mobile_verified, last_login_at, created_at)")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!employer) throw new HttpError(404, "employer_not_found");
+
+    const [jobsQ, activeQ, appsQ, paymentsQ, recentQ] = await Promise.all([
+      admin.from("jobs").select("id", { count: "exact", head: true }).eq("employer_id", id),
+      admin.from("jobs").select("id", { count: "exact", head: true }).eq("employer_id", id).eq("status", "active"),
+      // applications has no employer_id — count through the job it belongs to.
+      admin.from("applications").select("id, jobs!inner(employer_id)", { count: "exact", head: true }).eq("jobs.employer_id", id),
+      admin.from("payments").select("amount").eq("user_id", (employer as any).user_id).eq("payment_status", "success"),
+      admin
+        .from("jobs")
+        .select("id, job_title, location, status, created_at")
+        .eq("employer_id", id)
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ]);
+
+    res.json({
+      employer,
+      stats: {
+        jobs_total: jobsQ.count ?? 0,
+        jobs_active: activeQ.count ?? 0,
+        applications_total: appsQ.count ?? 0,
+        amount_paid: (paymentsQ.data ?? []).reduce((sum: number, p: any) => sum + Number(p.amount ?? 0), 0),
+      },
+      recent_jobs: recentQ.data ?? [],
+    });
+  } catch (e) { next(e); }
+});
+
 r.get("/jobs", async (_req, res, next) => {
   try {
     const { data } = await supabaseAdmin().from("jobs").select("*, employers(company_name)").order("created_at", { ascending: false }).limit(500);
@@ -430,7 +474,7 @@ r.put("/services/:id", async (req, res, next) => {
 // ── ARC (Authorized Registration Center) review ──────────────────────────────
 // List all ARC applicants with their KYC + verification status. Aadhaar is
 // masked here; the full number and the centre photo are only fetched via the
-// per-id detail endpoint. View-only for now (no approve/reject).
+// per-id detail endpoint. Approve/reject live at /arc/:id/verify and /arc/:id/reject.
 r.get("/arc", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
@@ -473,7 +517,7 @@ r.get("/arc/:id", async (req, res, next) => {
 // ── BD (Business Development) Partner review ─────────────────────────────────
 // List all BD applicants with their KYC + verification status. Aadhaar and PAN
 // are masked here; full numbers and document photos are only fetched via the
-// per-id detail endpoint. View-only for now (no approve/reject).
+// per-id detail endpoint. Approve/reject live at /bd/:id/verify and /bd/:id/reject.
 r.get("/bd", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
@@ -528,6 +572,7 @@ r.post("/arc/:id/verify", async (req, res, next) => {
       verification_status: "verified",
       verified_at: new Date().toISOString(),
       verified_by: req.user!.id,
+      rejection_reason: null,
     }).eq("id", id);
     await logAdmin(req.user!.id, "verify_arc", "arc_profile", id);
     if (profile?.user_id) await awardReferralPointOnProfileComplete(admin, profile.user_id).catch(() => {});
@@ -543,12 +588,72 @@ r.post("/bd/:id/verify", async (req, res, next) => {
       verification_status: "verified",
       verified_at: new Date().toISOString(),
       verified_by: req.user!.id,
+      rejection_reason: null,
     }).eq("id", id);
     await logAdmin(req.user!.id, "verify_bd", "bd_profile", id);
     // BD can't be referred (BD→BD not allowed), but call for symmetry — it
     // no-ops when there's no referrer.
     const { data: profile } = await admin.from("bd_profiles").select("user_id").eq("id", id).single();
     if (profile?.user_id) await awardReferralPointOnProfileComplete(admin, profile.user_id).catch(() => {});
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+// ── ARC / BD rejection ───────────────────────────────────────────────────────
+// Rejecting stores the reason (shown back to the partner in their dashboard and
+// in the admin drawer) and notifies them so they can fix their KYC and re-apply.
+const RejectPartnerSchema = z.object({ rejection_reason: z.string().trim().min(3).max(500) });
+
+r.post("/arc/:id/reject", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const { rejection_reason } = RejectPartnerSchema.parse(req.body);
+    const admin = supabaseAdmin();
+    const { data: profile } = await admin.from("arc_profiles").select("user_id").eq("id", id).maybeSingle();
+    if (!profile) throw new HttpError(404, "arc_not_found");
+    const { error } = await admin.from("arc_profiles").update({
+      verification_status: "rejected",
+      rejection_reason,
+      verified_at: null,
+      verified_by: req.user!.id,
+    }).eq("id", id);
+    if (error) throw new HttpError(500, "arc_reject_failed", { detail: error.message });
+    await logAdmin(req.user!.id, "reject_arc", "arc_profile", id, { rejection_reason });
+    if (profile.user_id) {
+      await admin.from("notifications").insert({
+        user_id: profile.user_id,
+        title: "ARC application not approved",
+        message: `Your ARC registration could not be verified. Reason: ${rejection_reason}. Please correct your details and re-submit.`,
+        notification_type: "system",
+      });
+    }
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
+r.post("/bd/:id/reject", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().parse(req.params.id);
+    const { rejection_reason } = RejectPartnerSchema.parse(req.body);
+    const admin = supabaseAdmin();
+    const { data: profile } = await admin.from("bd_profiles").select("user_id").eq("id", id).maybeSingle();
+    if (!profile) throw new HttpError(404, "bd_not_found");
+    const { error } = await admin.from("bd_profiles").update({
+      verification_status: "rejected",
+      rejection_reason,
+      verified_at: null,
+      verified_by: req.user!.id,
+    }).eq("id", id);
+    if (error) throw new HttpError(500, "bd_reject_failed", { detail: error.message });
+    await logAdmin(req.user!.id, "reject_bd", "bd_profile", id, { rejection_reason });
+    if (profile.user_id) {
+      await admin.from("notifications").insert({
+        user_id: profile.user_id,
+        title: "BD partner application not approved",
+        message: `Your BD partner registration could not be verified. Reason: ${rejection_reason}. Please correct your details and re-submit.`,
+        notification_type: "system",
+      });
+    }
     res.json({ ok: true });
   } catch (e) { next(e); }
 });
