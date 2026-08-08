@@ -475,18 +475,44 @@ r.put("/services/:id", async (req, res, next) => {
 // List all ARC applicants with their KYC + verification status. Aadhaar is
 // masked here; the full number and the centre photo are only fetched via the
 // per-id detail endpoint. Approve/reject live at /arc/:id/verify and /arc/:id/reject.
+//
+// Driven from users, not arc_profiles: KYC is resumable (0036), so a signed-up
+// ARC may have no profile row yet (signup interrupted) or a half-filled one.
+// Listing from the profile table hid exactly those people from review — the
+// case this queue most needs to surface. Every registration_partner account
+// appears here; `kyc_complete` says whether it is ready to act on.
 r.get("/arc", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
-      .from("arc_profiles")
-      .select("id, user_id, center_name, address, center_reg_number, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, created_at, users!arc_profiles_user_id_fkey(name, email, mobile, status)")
+      .from("users")
+      // Disambiguated FK: arc_profiles references users twice (user_id and
+      // verified_by), so an unqualified embed is ambiguous and 300s.
+      .select("id, name, email, mobile, status, created_at, referral_code, arc_profiles!arc_profiles_user_id_fkey(id, center_name, address, center_reg_number, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, kyc_submitted_at, created_at)")
+      .eq("role", "registration_partner")
       .order("created_at", { ascending: false });
     if (error) throw error;
-    const arcs = (data ?? []).map((p: any) => ({
-      ...p,
-      aadhar_number: maskAadhaar(p.aadhar_number),
-      pan_number: maskPan(p.pan_number),
-    }));
+    const arcs = (data ?? []).map((u: any) => {
+      const p = Array.isArray(u.arc_profiles) ? u.arc_profiles[0] : u.arc_profiles;
+      return {
+        // id is the arc_profiles id the detail/verify endpoints key on — null
+        // when the partner hasn't submitted any KYC yet.
+        id: p?.id ?? null,
+        user_id: u.id,
+        center_name: p?.center_name ?? null,
+        address: p?.address ?? null,
+        center_reg_number: p?.center_reg_number ?? null,
+        gst_number: p?.gst_number ?? null,
+        aadhar_number: maskAadhaar(p?.aadhar_number),
+        pan_number: maskPan(p?.pan_number),
+        verification_status: p?.verification_status ?? "pending",
+        rejection_reason: p?.rejection_reason ?? null,
+        verified_at: p?.verified_at ?? null,
+        kyc_complete: Boolean(p?.kyc_submitted_at),
+        created_at: p?.created_at ?? u.created_at,
+        referral_code: u.referral_code,
+        users: { name: u.name, email: u.email, mobile: u.mobile, status: u.status },
+      };
+    });
     res.json({ arcs });
   } catch (e) { next(e); }
 });
@@ -518,18 +544,36 @@ r.get("/arc/:id", async (req, res, next) => {
 // List all BD applicants with their KYC + verification status. Aadhaar and PAN
 // are masked here; full numbers and document photos are only fetched via the
 // per-id detail endpoint. Approve/reject live at /bd/:id/verify and /bd/:id/reject.
+// Driven from users for the same reason as /arc above — partners with missing
+// or half-filled KYC must still be visible to review.
 r.get("/bd", async (_req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin()
-      .from("bd_profiles")
-      .select("id, user_id, area_of_operation, company_name, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, created_at, users!bd_profiles_user_id_fkey(name, email, mobile, status)")
+      .from("users")
+      // Disambiguated FK, same reason as /arc above.
+      .select("id, name, email, mobile, status, created_at, referral_code, bd_profiles!bd_profiles_user_id_fkey(id, area_of_operation, company_name, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, kyc_submitted_at, created_at)")
+      .eq("role", "bd_partner")
       .order("created_at", { ascending: false });
     if (error) throw error;
-    const bds = (data ?? []).map((p: any) => ({
-      ...p,
-      aadhar_number: maskAadhaar(p.aadhar_number),
-      pan_number: maskPan(p.pan_number),
-    }));
+    const bds = (data ?? []).map((u: any) => {
+      const p = Array.isArray(u.bd_profiles) ? u.bd_profiles[0] : u.bd_profiles;
+      return {
+        id: p?.id ?? null,
+        user_id: u.id,
+        area_of_operation: p?.area_of_operation ?? null,
+        company_name: p?.company_name ?? null,
+        gst_number: p?.gst_number ?? null,
+        aadhar_number: maskAadhaar(p?.aadhar_number),
+        pan_number: maskPan(p?.pan_number),
+        verification_status: p?.verification_status ?? "pending",
+        rejection_reason: p?.rejection_reason ?? null,
+        verified_at: p?.verified_at ?? null,
+        kyc_complete: Boolean(p?.kyc_submitted_at),
+        created_at: p?.created_at ?? u.created_at,
+        referral_code: u.referral_code,
+        users: { name: u.name, email: u.email, mobile: u.mobile, status: u.status },
+      };
+    });
     res.json({ bds });
   } catch (e) { next(e); }
 });
@@ -658,9 +702,16 @@ r.post("/bd/:id/reject", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// ── Partner referral overview (verify counts + pay out offline) ─────────────
-// Lists every ARC/BD partner with their referral code and their verified /
-// pending completion-point counts so admin can verify and settle payouts.
+// ── Partner referral overview (who is owed what, settled offline) ───────────
+// Lists every ARC/BD partner with their referral code, who they brought in, and
+// the points they have earned.
+//
+// This used to split points into "verified" (status='paid') and "pending"
+// (status='pending'). Nothing in the product ever sets a commission to 'paid' —
+// there is no settle action — so the verified figure was structurally always
+// zero and the split implied a workflow that does not exist. Points are now
+// reported as one earned total, counted across every status so the number
+// cannot silently drop if a settle step is added later.
 r.get("/partner-referrals", async (_req, res, next) => {
   try {
     const admin = supabaseAdmin();
@@ -672,20 +723,30 @@ r.get("/partner-referrals", async (_req, res, next) => {
     if (error) throw error;
 
     const enriched = await Promise.all((partners ?? []).map(async (p: any) => {
-      const [candQ, empQ, paidQ, pendQ, payoutQ] = await Promise.all([
+      const [candQ, empQ, arcQ, pointsQ, payoutQ] = await Promise.all([
         admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", p.id).eq("role", "candidate"),
         admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", p.id).eq("role", "employer"),
-        admin.from("partner_commissions").select("amount").eq("partner_id", p.id).eq("event_type", "verified_profile").eq("status", "paid"),
-        admin.from("partner_commissions").select("amount").eq("partner_id", p.id).eq("event_type", "verified_profile").eq("status", "pending"),
-        admin.from("partner_payouts").select("amount").eq("partner_id", p.id),
+        // BD partners bring ARC centres in, so their referral count is not
+        // candidates-only the way an ARC's is — the admin table breaks the two
+        // apart per role rather than showing one meaningless total.
+        admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", p.id).eq("role", "registration_partner"),
+        // One point per referred person who completed their profile, whatever
+        // its settlement status.
+        admin.from("partner_commissions").select("amount").eq("partner_id", p.id).eq("event_type", "verified_profile"),
+        // Only money actually sent. partner_payouts rows start life as a
+        // partner's withdrawal REQUEST, so summing every row reported a
+        // request the moment it was made as though it had already been paid.
+        admin.from("partner_payouts").select("amount").eq("partner_id", p.id).eq("status", "paid"),
       ]);
       const sum = (rows: any[] | null) => (rows ?? []).reduce((s: number, r: any) => s + Number(r.amount), 0);
       return {
         ...p,
         sourced_candidates: candQ.count ?? 0,
+        sourced_arcs: arcQ.count ?? 0,
+        // Kept for older BD rows referred before employers moved to the lead
+        // flow — the table surfaces it only when it is actually non-zero.
         sourced_employers: empQ.count ?? 0,
-        verified_points: sum(paidQ.data),
-        pending_points: sum(pendQ.data),
+        points_earned: sum(pointsQ.data),
         total_payout: sum(payoutQ.data),
       };
     }));

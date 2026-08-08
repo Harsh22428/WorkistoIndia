@@ -6,9 +6,20 @@ import {
   PartnerRegisterCandidateSchema,
   PartnerEmployerLeadSchema,
   PartnerWithdrawSchema,
+  ArcKycDraftSchema,
+  BdKycDraftSchema,
 } from "@workisto/shared";
 import { assertSignupToken } from "../services/otp";
 import { assertEmailToken } from "../services/emailOtp";
+import {
+  loadPartnerKyc,
+  partnerKycTable,
+  missingKycFields,
+  redactKycPhotos,
+  PARTNER_WRITABLE,
+  type PartnerRole,
+} from "../services/partnerKyc";
+import { generatePartnerReferralCode } from "../services/partnerReferral";
 
 const r = Router();
 r.use(authJwt, requireRole("registration_partner", "bd_partner"));
@@ -24,6 +35,7 @@ r.get("/dashboard", async (req, res, next) => {
       { count: placements },
       commQ,
       meQ,
+      kycQ,
     ] = await Promise.all([
       admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "candidate"),
       admin.from("users").select("*", { count: "exact", head: true }).eq("referred_by", req.user!.id).eq("role", "employer"),
@@ -32,6 +44,7 @@ r.get("/dashboard", async (req, res, next) => {
       admin.from("partner_commissions").select("*", { count: "exact", head: true }).eq("partner_id", req.user!.id).eq("event_type", "placement"),
       admin.from("partner_commissions").select("amount, status").eq("partner_id", req.user!.id),
       admin.from("users").select("referral_code").eq("id", req.user!.id).single(),
+      loadPartnerKyc(admin, req.user!.id, req.user!.role as PartnerRole),
     ]);
     const earned = (commQ.data ?? []).reduce((s: number, c: any) => s + Number(c.amount), 0);
     const pending = (commQ.data ?? []).filter((c: any) => c.status === "pending").reduce((s: number, c: any) => s + Number(c.amount), 0);
@@ -45,6 +58,94 @@ r.get("/dashboard", async (req, res, next) => {
       pending_balance: pending,
       referral_code: meQ.data?.referral_code ?? null,
       role: req.user!.role,
+      // Drives the "finish your KYC" banner. A partner whose signup failed
+      // part-way lands here with kyc_complete false instead of a dead end.
+      kyc_complete: kycQ.complete,
+      kyc_missing: kycQ.missing,
+    });
+  } catch (e) { next(e); }
+});
+
+// ── Resumable KYC ───────────────────────────────────────────────────────────
+// Partner-facing view of their own KYC row: what is filled, what is still
+// missing. Photos come back as has_* booleans rather than megabytes of base64.
+r.get("/kyc", async (req, res, next) => {
+  try {
+    const role = req.user!.role as PartnerRole;
+    const state = await loadPartnerKyc(supabaseAdmin(), req.user!.id, role);
+    res.json({
+      role,
+      complete: state.complete,
+      missing: state.missing,
+      profile_missing: state.profile_missing,
+      kyc: redactKycPhotos(state.profile),
+      // Once an admin has verified the partner, the documents are frozen —
+      // changing them would invalidate a review that already happened.
+      editable: state.profile?.verification_status !== "verified",
+    });
+  } catch (e) { next(e); }
+});
+
+// Save KYC progress. Accepts a partial payload and merges it into the existing
+// row (creating the row when signup never got that far), so a partner can fill
+// in what they have, leave, and pick up exactly where they left off. The row is
+// marked submitted only once every required field is present.
+r.post("/kyc", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const role = req.user!.role as PartnerRole;
+    const isArc = role === "registration_partner";
+    const input = (isArc ? ArcKycDraftSchema : BdKycDraftSchema).parse(req.body) as Record<string, any>;
+
+    const state = await loadPartnerKyc(admin, req.user!.id, role);
+    if (state.profile?.verification_status === "verified") {
+      throw new HttpError(409, "kyc_already_verified");
+    }
+
+    // Only ever write partner-owned fields, and only ones actually supplied —
+    // an omitted key must leave the stored value alone, not blank it out.
+    const patch: Record<string, any> = {};
+    for (const field of PARTNER_WRITABLE[role]) {
+      const v = input[field];
+      if (v === undefined) continue;
+      // Optional fields are sent as "" when cleared; store NULL for those.
+      patch[field] = typeof v === "string" && v.trim() === "" ? null : v;
+    }
+
+    const merged = { ...(state.profile ?? {}), ...patch };
+    const nowComplete = missingKycFields(role, merged).length === 0;
+    // Only stamp submission the first time the set becomes complete, so a later
+    // correction doesn't reset the queue position.
+    if (nowComplete && !state.profile?.kyc_submitted_at) patch.kyc_submitted_at = new Date().toISOString();
+    // A partner fixing a rejected application goes back into the pending queue.
+    if (nowComplete && state.profile?.verification_status === "rejected") {
+      patch.verification_status = "pending";
+      patch.rejection_reason = null;
+    }
+
+    const table = partnerKycTable(role);
+    if (state.profile) {
+      const { error } = await admin.from(table).update(patch).eq("user_id", req.user!.id);
+      if (error) throw new HttpError(400, error.message);
+    } else {
+      const { error } = await admin.from(table).insert({ user_id: req.user!.id, ...patch });
+      if (error) throw new HttpError(400, error.message);
+    }
+
+    // A partner whose signup died before this step never got their own referral
+    // code. Backfill it here so finishing KYC always leaves a usable account.
+    const { data: me } = await admin.from("users").select("name, referral_code").eq("id", req.user!.id).maybeSingle();
+    let referralCode = me?.referral_code ?? null;
+    if (!referralCode) {
+      referralCode = await generatePartnerReferralCode(admin, merged.center_name || me?.name || "", role);
+      await admin.from("users").update({ referral_code: referralCode }).eq("id", req.user!.id);
+    }
+
+    const after = await loadPartnerKyc(admin, req.user!.id, role);
+    res.json({
+      complete: after.complete,
+      missing: after.missing,
+      referral_code: referralCode,
     });
   } catch (e) { next(e); }
 });

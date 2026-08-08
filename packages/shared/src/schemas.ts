@@ -49,7 +49,11 @@ export const ArcKycSchema = z.object({
   center_name: z.string().min(2).max(255),
   address: z.string().min(10),
   aadhar_number: z.string().length(12).regex(/^\d{12}$/, "Aadhaar must be 12 digits"),
-  aadhar_photo: z.string().min(1, "Aadhaar card photo is required"), // base64 data-URL
+  // Both faces of the Aadhaar card: identity details are on the front, the
+  // address and QR on the back. Captured separately so neither is cropped out
+  // to fit one image under the size cap.
+  aadhar_front_photo: z.string().min(1, "Aadhaar front photo is required"), // base64 data-URL
+  aadhar_back_photo: z.string().min(1, "Aadhaar back photo is required"),   // base64 data-URL
   pan_number: z
     .string()
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),
@@ -74,7 +78,9 @@ export type ArcKycInput = z.infer<typeof ArcKycSchema>;
 export const BdKycSchema = z.object({
   area_of_operation: z.string().min(2).max(255),
   aadhar_number: z.string().length(12).regex(/^\d{12}$/, "Aadhaar must be 12 digits"),
-  aadhar_photo: z.string().min(1, "Aadhaar card photo is required"), // base64 data-URL
+  // Both faces — see the ARC schema above for why they are separate.
+  aadhar_front_photo: z.string().min(1, "Aadhaar front photo is required"), // base64 data-URL
+  aadhar_back_photo: z.string().min(1, "Aadhaar back photo is required"),   // base64 data-URL
   pan_number: z
     .string()
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),
@@ -94,6 +100,18 @@ export const BdKycSchema = z.object({
     .or(z.literal("")),
 });
 export type BdKycInput = z.infer<typeof BdKycSchema>;
+
+// Draft variants used by POST /partner/kyc, where a partner finishes (or
+// resumes) KYC after signup. Every field is optional so a partner can save what
+// they have and come back for the rest — each value that IS supplied is still
+// validated by the rules above, and the server decides whether the merged row
+// is complete (apps/api/src/services/partnerKyc.ts). Registration itself still
+// requires the full set via ArcKycSchema / BdKycSchema.
+export const ArcKycDraftSchema = ArcKycSchema.partial();
+export type ArcKycDraftInput = z.infer<typeof ArcKycDraftSchema>;
+
+export const BdKycDraftSchema = BdKycSchema.partial();
+export type BdKycDraftInput = z.infer<typeof BdKycDraftSchema>;
 
 export const RegisterSchema = z.object({
   name: z.string().min(2),
