@@ -62,6 +62,14 @@ r.get("/dashboard", async (req, res, next) => {
       // part-way lands here with kyc_complete false instead of a dead end.
       kyc_complete: kycQ.complete,
       kyc_missing: kycQ.missing,
+      // Referral earning only starts once an admin has verified the partner,
+      // so the dashboard hides the code and link until then — an unverified
+      // centre handing out a code would be collecting signups it can't be paid
+      // for, and the code itself may not survive a rejected application.
+      verification_status: kycQ.profile?.verification_status ?? "pending",
+      // ARC only: the one-time ₹299 activation fee. NULL until an admin
+      // confirms the UPI payment against the bank statement.
+      activation_paid: Boolean(kycQ.profile?.activation_paid_at),
     });
   } catch (e) { next(e); }
 });

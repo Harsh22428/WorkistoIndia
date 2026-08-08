@@ -65,11 +65,9 @@ export default function AdminBd() {
       key: "verification_status",
       header: "Status",
       sortable: true,
-      // An applicant whose documents are still outstanding isn't "pending
-      // review" — nothing has been submitted to review.
-      render: (r) => (r.kyc_complete === false
-        ? <Badge tone="warning">KYC incomplete</Badge>
-        : <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>),
+      // Applicants still owing documents read as "pending" like any other
+      // unreviewed row — see the ARC queue for why.
+      render: (r) => <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>,
     },
     { key: "created_at", header: "Applied", sortable: true, noSearch: true, sortValue: (r) => (r.created_at ? new Date(r.created_at) : null), render: (r) => (r.created_at ? new Date(r.created_at).toLocaleDateString() : "—") },
     {

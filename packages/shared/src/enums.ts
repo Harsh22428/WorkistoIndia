@@ -82,6 +82,9 @@ export const PAYMENT_TYPES = [
   "career_boost_pack",
   // Pricing v2: a candidate or employer buying a plan tier (see docs/PRD-pricing-plans.md).
   "plan_subscription",
+  // One-time ₹299 charge an ARC centre pays to activate its account, taken at
+  // the end of registration. Priced from the `arc_activation` plan row (0039).
+  "arc_activation",
 ] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
 
