@@ -9,6 +9,8 @@ import { Icon } from "@/components/ui/Icon";
 import { MobileInput } from "@/components/ui/MobileInput";
 import { Badge } from "@/components/ui/Badge";
 import { PhotoField, readPhotoFile } from "@/components/ui/PhotoField";
+import { supabase } from "@/lib/supabase";
+import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Primary verification channel. When true (default once WhatsApp Business is
@@ -45,6 +47,11 @@ function friendlyError(e: any): string {
 
 const RESEND_COOLDOWN = 30;
 
+// Shown on the step-4 summary. The amount actually charged is ALWAYS read
+// server-side from the `arc_activation` plan row (0039) — this constant is
+// display only and never sent to the API.
+const ACTIVATION_FEE = 299;
+
 // The account is created before KYC is stored, so registration can succeed with
 // the paperwork still outstanding (a failed document write, a dropped
 // connection). The API says so via `setup_incomplete` instead of erroring, and
@@ -57,13 +64,20 @@ type RegisterResult = { user: { id: number }; setup_incomplete?: { step: string;
 // sales bringing employers). Toggling swaps the DB role + the step-3 KYC form.
 type PartnerType = "arc" | "bd";
 
-const STEPS = [
+// ARC centres pay a one-time activation fee after their documents are in; BD
+// partners don't, so their flow ends at step 3.
+const ARC_STEPS = [
   { n: 1, label: "Basic info" },
   { n: 2, label: "Verify" },
   { n: 3, label: "KYC documents" },
+  { n: 4, label: "Activation" },
 ];
+const BD_STEPS = ARC_STEPS.slice(0, 3);
 
-function StepBar({ current }: { current: 1 | 2 | 3 }) {
+type Step = 1 | 2 | 3 | 4;
+
+function StepBar({ current, steps }: { current: Step; steps: typeof ARC_STEPS }) {
+  const STEPS = steps;
   return (
     <div className="flex items-center gap-0">
       {STEPS.map((s, i) => (
@@ -155,7 +169,7 @@ export default function PartnerRegister() {
   const [agreed, setAgreed] = useState(false);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<Step>(1);
   // Within step 2: WhatsApp (primary) first, email OTP as the fallback.
   const [verifyStage, setVerifyStage] = useState<"whatsapp" | "email">("whatsapp");
   const [otp, setOtp] = useState("");
@@ -165,6 +179,8 @@ export default function PartnerRegister() {
   const [emailToken, setEmailToken] = useState("");
   const [emailWasAutoFallback, setEmailWasAutoFallback] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+  const [payLoading, setPayLoading] = useState(false);
+  const { pay, qrModal } = usePaymentFlow();
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -318,6 +334,32 @@ export default function PartnerRegister() {
     if (file) readPhoto(file, (d, n) => setBd((b) => ({ ...b, pan_photo: d, pan_photo_name: n })));
   }
 
+  // ── Step 4: activation fee ───────────────────────────────────────
+  // The price is never sent from here. We look up the activation plan and pass
+  // its id; /payment/create-order reads the amount from that row, so a tampered
+  // client can't underpay.
+  async function startActivationPayment() {
+    setErr(""); setPayLoading(true);
+    try {
+      const { plans } = await api<{ plans: { id: number; plan_key: string }[] }>("/api/plans?plan_type=partner");
+      const plan = (plans ?? []).find((p) => p.plan_key === "arc_activation");
+      if (!plan) throw new Error("Activation plan is unavailable. Please contact support.");
+      await pay(
+        { plan_id: plan.id, payment_type: "arc_activation" },
+        {
+          // Admin verification of a UPI payment is not instant, so the usual
+          // outcome is "submitted, pending review" — the dashboard reports the
+          // activation state either way.
+          onSuccess: () => router.push("/partner"),
+          onDismiss: () => router.push("/partner"),
+          onError: (m) => setErr(m),
+        },
+      );
+    } catch (e: any) {
+      setErr(e?.message ?? "Couldn't start the payment. Please try again.");
+    } finally { setPayLoading(false); }
+  }
+
   // ── Step 3 → done: submit registration ───────────────────────────
   async function submitKyc(e: React.FormEvent) {
     e.preventDefault();
@@ -376,6 +418,12 @@ export default function PartnerRegister() {
     }
 
     // ── ARC ──
+    // ArcKycSchema requires an address of at least 10 characters. Checked here
+    // so a short one reads as "your address is too short" rather than the
+    // server's generic validation_error.
+    if (kyc.address.trim().length < 10) {
+      setErr("Please enter the full centre address (shop no., street, area, city, state, PIN)."); return;
+    }
     if (!kyc.aadhar_number || kyc.aadhar_number.length !== 12) {
       setErr("Please enter your 12-digit Aadhaar number."); return;
     }
@@ -417,9 +465,62 @@ export default function PartnerRegister() {
           },
         }),
       });
-      router.push(out?.setup_incomplete ? "/arc/login?registered=1&finish_kyc=1" : "/arc/login?registered=1");
+      // KYC didn't store — send them to sign in and finish it there rather
+      // than charging for an account whose documents aren't in.
+      if (out?.setup_incomplete) {
+        router.push("/arc/login?registered=1&finish_kyc=1");
+        return;
+      }
+      // Step 4 charges the activation fee, and /payment/create-order needs a
+      // session. The account was just created with these credentials, so sign
+      // in here — the partner never sees a login screen mid-flow.
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: form.email.trim(),
+        password: form.password,
+      });
+      if (signInErr) {
+        // Account is real and documents are stored; only the fee is left. The
+        // dashboard prompts for it after they sign in.
+        router.push("/arc/login?registered=1&activate=1");
+        return;
+      }
+      setStep(4);
     } catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
+  }
+
+  // What is still stopping the KYC step from being submitted. The submit
+  // button used to be `disabled` on the same conditions, which left people
+  // stuck on a dead button with nothing saying why — the missing field was
+  // often scrolled off-screen. The button now always submits, and this list is
+  // shown above it so the gap is visible before clicking as well as after.
+  const arcMissing = [
+    !kyc.address.trim() && "Centre address",
+    kyc.aadhar_number.length !== 12 && "Aadhaar number (12 digits)",
+    !kyc.aadhar_front_photo && "Aadhaar front photo",
+    !kyc.aadhar_back_photo && "Aadhaar back photo",
+    !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kyc.pan_number) && "PAN number",
+    !kyc.pan_photo && "PAN card photo",
+    !kyc.business_reg_photo && "Business registration document",
+  ].filter(Boolean) as string[];
+
+  const bdMissing = [
+    !bd.area_of_operation.trim() && "Area of operation",
+    bd.aadhar_number.length !== 12 && "Aadhaar number (12 digits)",
+    !bd.aadhar_front_photo && "Aadhaar front photo",
+    !bd.aadhar_back_photo && "Aadhaar back photo",
+    !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(bd.pan_number) && "PAN number",
+    !bd.pan_photo && "PAN card photo",
+  ].filter(Boolean) as string[];
+
+  function MissingList({ items }: { items: string[] }) {
+    if (!items.length) return null;
+    return (
+      <div className="rounded-xl border border-ink-200 bg-ink-50 p-3 text-sm text-ink-600">
+        <span className="font-medium text-ink-700">Still to fill in:</span>{" "}
+        {items.join(", ")}.
+      </div>
+    );
   }
 
   // ─────────────────────────────────────────────────────────────────
@@ -433,7 +534,8 @@ export default function PartnerRegister() {
           <h1 className="font-display text-xl">
             {step === 1 ? (isBd ? "Create your BD Partner account" : "Create your ARC account") :
              step === 2 ? (verifyStage === "email" ? "Verify your email" : "Verify your WhatsApp") :
-             "KYC documents"}
+             step === 3 ? "KYC documents" :
+             "Activate your account"}
           </h1>
         </div>
         {step === 1 && (
@@ -472,7 +574,7 @@ export default function PartnerRegister() {
       )}
 
       {/* Step indicator */}
-      <StepBar current={step} />
+      <StepBar current={step} steps={isBd ? BD_STEPS : ARC_STEPS} />
 
       <AnimatePresence mode="wait">
 
@@ -778,14 +880,15 @@ export default function PartnerRegister() {
                   {/* Verification notice */}
                   <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
                     <Icon.ShieldCheck size={16} className="shrink-0 mt-0.5 text-amber-600" />
-                    <span>Your account will be reviewed within <strong>24–48 hours</strong>. You'll get a message once approved.</span>
+                    <span>Your account will be reviewed within <strong>12–24 hours</strong>. You'll get a message once approved.</span>
                   </div>
 
                   {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
+                  <MissingList items={bdMissing} />
+
                   <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                     loading={loading}
-                    disabled={!bd.area_of_operation || bd.aadhar_number.length !== 12 || !bd.aadhar_front_photo || !bd.aadhar_back_photo || bd.pan_number.length !== 10 || !bd.pan_photo}
                     rightIcon={<Icon.ArrowRight size={16} />}>
                     Create BD Partner account
                   </Button>
@@ -913,16 +1016,23 @@ export default function PartnerRegister() {
                   {/* Verification notice */}
                   <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
                     <Icon.ShieldCheck size={16} className="shrink-0 mt-0.5 text-amber-600" />
-                    <span>Your account will be reviewed within <strong>24–48 hours</strong>. You'll get a message once approved.</span>
+                    <span>
+                      Next: a one-time <strong>₹{ACTIVATION_FEE}</strong> activation charge. Your account is then
+                      reviewed within <strong>12–24 hours</strong> and you&apos;ll get a message once approved.
+                    </span>
                   </div>
 
                   {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
+                  {/* Says where it goes, not what it does internally: this
+                      creates the account AND moves straight on to step 4, so
+                      "Create ARC account" left the payment step a surprise. */}
+                  <MissingList items={arcMissing} />
+
                   <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                     loading={loading}
-                    disabled={!kyc.address || kyc.aadhar_number.length !== 12 || !kyc.aadhar_front_photo || !kyc.aadhar_back_photo || kyc.pan_number.length !== 10 || !kyc.pan_photo || !kyc.business_reg_photo}
                     rightIcon={<Icon.ArrowRight size={16} />}>
-                    Create ARC account
+                    Continue to payment — ₹{ACTIVATION_FEE}
                   </Button>
                 </form>
               )}
@@ -930,7 +1040,68 @@ export default function PartnerRegister() {
           </motion.div>
         )}
 
+        {/* ── Step 4: one-time activation fee (ARC only) ────────────────── */}
+        {step === 4 && (
+          <motion.div key="step4" variants={slideVariants} initial="enter" animate="center" exit="exit"
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}>
+            <div className="space-y-4">
+              <div className="rounded-xl border border-success-200 bg-success-50 p-3 text-sm text-success-800">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Icon.Check size={16} /> Account created and documents received
+                </div>
+                <p className="mt-1">One last step — the one-time activation charge.</p>
+              </div>
+
+              <div className="rounded-2xl border border-ink-200 p-5">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-medium text-ink-700">ARC account activation</span>
+                  <span className="font-display text-3xl font-bold text-ink-900">₹{ACTIVATION_FEE}</span>
+                </div>
+                <p className="mt-1 text-xs text-ink-500">One-time charge · not a subscription</p>
+                <ul className="mt-4 space-y-2 text-sm text-ink-600">
+                  {[
+                    "KYC verification by our team within 12–24 hours",
+                    "Your own ARC referral code to register candidates",
+                    "Access to the partner dashboard and earnings",
+                  ].map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <span className="mt-0.5 text-success-600"><Icon.Check size={14} /></span>
+                      <span>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                <Icon.ShieldCheck size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                <span>
+                  Pay by UPI, then enter the transaction ID. We verify it against our bank statement and
+                  activate your account — usually within <strong>12–24 hours</strong>.
+                </span>
+              </div>
+
+              {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
+
+              <Button className="w-full !bg-success-600 hover:!bg-success-700"
+                loading={payLoading}
+                onClick={startActivationPayment}
+                rightIcon={<Icon.ArrowRight size={16} />}>
+                Pay ₹{ACTIVATION_FEE} to activate
+              </Button>
+
+              {/* Never a dead end: the account and documents are already saved,
+                  so leaving now just means paying from the dashboard later. */}
+              <button type="button" onClick={() => router.push("/partner")}
+                className="w-full text-center text-sm text-ink-500 hover:text-ink-700">
+                I&apos;ll pay later — go to my dashboard
+              </button>
+            </div>
+          </motion.div>
+        )}
+
       </AnimatePresence>
+
+      {qrModal}
 
       <p className="text-center text-xs text-ink-500">
         By continuing you agree to the{" "}

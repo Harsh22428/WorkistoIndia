@@ -144,7 +144,7 @@ export default function CompleteKyc() {
       {complete && (
         <div className="rounded-xl border border-success-200 bg-success-50 p-4 text-sm text-success-800">
           <div className="flex items-center gap-2 font-semibold"><Icon.Check size={16} /> All documents received</div>
-          <p className="mt-1">Your account will be reviewed within 24–48 hours. You&apos;ll get a message once approved.</p>
+          <p className="mt-1">Your account will be reviewed within 12–24 hours. You&apos;ll get a message once approved.</p>
         </div>
       )}
 

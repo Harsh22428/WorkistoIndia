@@ -113,6 +113,35 @@ export async function loadPartnerKyc(admin: Admin, userId: number, role: Partner
   };
 }
 
+/** user_ids of every partner of this role whose KYC is actually complete.
+ *
+ *  The admin queues need completeness for a whole list, but the documents are
+ *  base64 blobs — selecting them per row to inspect would ship megabytes to
+ *  render one badge. So the same REQUIRED set is pushed down as filters and
+ *  only the ids come back.
+ *
+ *  This replaces an earlier shortcut that read `kyc_submitted_at`. That column
+ *  is only stamped by the resume endpoint, so any row written by another path
+ *  (a signup on an older API build, an admin repairing data by hand) was
+ *  labelled "KYC incomplete" while holding a full set of documents — including
+ *  partners an admin had already verified. Completeness is a property of the
+ *  documents, so it is derived from the documents.
+ */
+export async function loadCompletePartnerUserIds(admin: Admin, role: PartnerRole): Promise<Set<number>> {
+  let q = admin.from(partnerKycTable(role)).select("user_id");
+
+  for (const { field } of REQUIRED[role]) {
+    // Aadhaar is handled below: front+back OR the pre-0037 combined scan.
+    if (LEGACY_AADHAAR_FIELDS.has(field)) continue;
+    q = q.not(field, "is", null).neq(field, "");
+  }
+  q = q.or("and(aadhar_front_photo.not.is.null,aadhar_back_photo.not.is.null),aadhar_photo.not.is.null");
+
+  const { data, error } = await q;
+  if (error) throw error;
+  return new Set((data ?? []).map((r: any) => Number(r.user_id)));
+}
+
 /** Photo/document fields are large base64 data-URLs. The partner-facing GET
  *  returns whether each one is present rather than shipping megabytes back to
  *  a form that only needs to know "already uploaded". */

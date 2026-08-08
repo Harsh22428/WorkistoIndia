@@ -11,6 +11,7 @@ type Row = {
   email?: string;
   mobile?: string;
   status?: string;
+  created_at?: string;
   candidate_profiles?: { profile_score?: number }[];
 };
 
@@ -45,6 +46,27 @@ export default function AdminUsers() {
       header: "Status",
       sortable: true,
       render: (r) => <Badge tone={statusTone(r.status)}>{r.status ?? "active"}</Badge>,
+    },
+    {
+      // Sorts on the real timestamp, not the formatted string, so the order is
+      // chronological rather than alphabetical. Same shape as the "Applied"
+      // column on the ARC/BD queues.
+      key: "created_at",
+      header: "Registered",
+      sortable: true,
+      noSearch: true,
+      sortValue: (r) => (r.created_at ? new Date(r.created_at) : null),
+      render: (r) => {
+        if (!r.created_at) return <span className="text-ink-300">—</span>;
+        const d = new Date(r.created_at);
+        return (
+          // Date is what's scanned; the exact time is there on hover for when
+          // two signups on the same day need separating.
+          <span title={d.toLocaleString()} className="whitespace-nowrap">
+            {d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+          </span>
+        );
+      },
     },
     {
       key: "actions",

@@ -60,6 +60,22 @@ async function runActivationSideEffects(pay: any) {
       await activatePlanSubscription(admin, plan, user_id);
       break;
     }
+    // One-time ARC account activation fee. Stamped here rather than when the
+    // partner submits their UTR: a QR payment is only real once an admin has
+    // matched it against the bank statement, and this runs on that approval.
+    case "arc_activation": {
+      await admin
+        .from("arc_profiles")
+        .update({ activation_paid_at: new Date().toISOString(), activation_payment_id: pay.id })
+        .eq("user_id", user_id);
+      await admin.from("notifications").insert({
+        user_id,
+        title: "Activation payment received",
+        message: "We've received your ₹299 activation payment. Your KYC documents are now with our team for verification.",
+        notification_type: "system",
+      });
+      break;
+    }
     case "profile_boost": {
       const days = plan.duration ?? 7;
       const start = new Date();
