@@ -9,12 +9,19 @@ import { Drawer } from "@/components/ui/Drawer";
 
 type BdUser = { name?: string; email?: string; mobile?: string; status?: string };
 type Bd = {
-  id: number;
+  // null when the partner signed up but hasn't submitted any KYC yet — there
+  // is no bd_profiles row to open, only an account to chase.
+  id: number | null;
+  user_id?: number;
+  kyc_complete?: boolean;
+  referral_code?: string | null;
   area_of_operation?: string;
   company_name?: string;
   gst_number?: string;
   aadhar_number?: string;
-  aadhar_photo?: string | null;
+  aadhar_front_photo?: string | null;
+  aadhar_back_photo?: string | null;
+  aadhar_photo?: string | null; // legacy single scan (pre-0037)
   pan_number?: string;
   pan_photo?: string | null;
   bank_account_name?: string;
@@ -58,16 +65,20 @@ export default function AdminBd() {
       key: "verification_status",
       header: "Status",
       sortable: true,
-      render: (r) => <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>,
+      // An applicant whose documents are still outstanding isn't "pending
+      // review" — nothing has been submitted to review.
+      render: (r) => (r.kyc_complete === false
+        ? <Badge tone="warning">KYC incomplete</Badge>
+        : <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>),
     },
     { key: "created_at", header: "Applied", sortable: true, noSearch: true, sortValue: (r) => (r.created_at ? new Date(r.created_at) : null), render: (r) => (r.created_at ? new Date(r.created_at).toLocaleDateString() : "—") },
     {
       key: "actions",
       header: "",
       noSearch: true,
-      render: (r) => (
-        <button className="btn-outline btn-sm" onClick={() => setSelectedId(r.id)}>View KYC</button>
-      ),
+      render: (r) => (r.id == null
+        ? <span className="text-xs text-ink-400">Awaiting documents</span>
+        : <button className="btn-outline btn-sm" onClick={() => setSelectedId(r.id)}>View KYC</button>),
     },
   ];
 
@@ -89,7 +100,7 @@ export default function AdminBd() {
         <DataTable
           columns={columns}
           rows={rows}
-          getRowKey={(r) => r.id}
+          getRowKey={(r) => r.user_id ?? r.id ?? 0}
           initialSort={{ key: "created_at", dir: "desc" }}
           searchPlaceholder="Search partner, area, email, phone…"
           emptyMessage="No BD partners have registered yet."
@@ -197,7 +208,13 @@ function BdDetailDrawer({ id, onClose }: { id: number | null; onClose: () => voi
           </div>
 
           {/* Document photos */}
-          <PhotoBlock label="Aadhaar card photo" src={bd.aadhar_photo} />
+          <PhotoBlock label="Aadhaar front side" src={bd.aadhar_front_photo} />
+          <PhotoBlock label="Aadhaar back side" src={bd.aadhar_back_photo} />
+          {/* Legacy: a single combined Aadhaar scan, taken before 0037 split the
+              two sides. Shown only where the front slot didn't inherit it. */}
+          {bd.aadhar_photo && !bd.aadhar_front_photo && (
+            <PhotoBlock label="Aadhaar card photo (legacy scan)" src={bd.aadhar_photo} />
+          )}
           <PhotoBlock label="PAN card photo" src={bd.pan_photo} />
 
           {bd.verification_status === "rejected" && bd.rejection_reason && (

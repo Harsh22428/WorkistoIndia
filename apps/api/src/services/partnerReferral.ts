@@ -6,7 +6,8 @@
 // count, not money) per referred person — awarded ONLY when that person
 // completes their profile. Strict role rules:
 //   ARC code (registration_partner) → candidate registration only
-//   BD  code (bd_partner)           → employer or ARC registration only
+//   BD  code (bd_partner)           → ARC, candidate, or employer registration
+//                                     (BD partners work the whole funnel)
 //
 // The referred-person→referrer link is the pre-existing users.referred_by
 // column; points are partner_commissions rows (event_type='verified_profile').
@@ -55,9 +56,9 @@ export async function generatePartnerReferralCode(
 export type ReferralRoleCombo = "candidate" | "employer" | "arc";
 
 /** Resolve a partner referral code to the referrer's users.id, enforcing the
- *  strict role rules. Returns null for an empty/unknown code (silently
- *  ignored). Throws HttpError when the code is valid but the role combo is not
- *  allowed (ARC→candidate only; BD→employer/arc only). */
+ *  role rules. Returns null for an empty/unknown code (silently ignored).
+ *  Throws HttpError when the code is valid but the combo is not allowed —
+ *  which now means only an ARC code used outside candidate signup. */
 export async function resolvePartnerReferrer(
   admin: Admin,
   code: string | undefined,
@@ -78,9 +79,9 @@ export async function resolvePartnerReferrer(
     return referrer.id;
   }
   if (referrer.role === "bd_partner") {
-    if (referredRole !== "employer" && referredRole !== "arc") {
-      throw new HttpError(400, "bd_code_only_for_employer_or_arc");
-    }
+    // BD partners work the whole funnel — they bring in ARC centres, employers,
+    // and candidates — so every referred role is valid for a BD code. Only the
+    // ARC restriction above is a real constraint.
     return referrer.id;
   }
   // Code belongs to a non-partner — not a valid referral code.

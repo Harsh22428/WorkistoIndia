@@ -10,6 +10,9 @@ const NAV: NavItem[] = [
   { href: "/partner/commissions", label: "Commissions", labelKey: "commissions", icon: <Icon.Coins size={16} />, group: "Earnings" },
   { href: "/partner/withdraw", label: "Withdraw", labelKey: "withdraw", icon: <Icon.Wallet size={16} />, group: "Earnings" },
   { href: "/partner/profile", label: "Profile", labelKey: "profile", icon: <Icon.Users size={16} />, group: "Account" },
+  // Always present, not just when KYC is outstanding — a partner who wants to
+  // correct or re-upload a document needs a way back to this form.
+  { href: "/partner/complete-kyc", label: "KYC documents", labelKey: "kycDocuments", icon: <Icon.Document size={16} />, group: "Account" },
 ];
 
 export default function PL({ children }: { children: React.ReactNode }) {

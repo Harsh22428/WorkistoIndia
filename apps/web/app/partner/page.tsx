@@ -21,6 +21,28 @@ export default function PartnerHome() {
 
   return (
     <div className="space-y-6">
+      {/* Unfinished KYC — the account works, the paperwork is outstanding.
+          This is the recovery path for a signup that didn't complete, so it
+          leads the page rather than hiding below the stats. */}
+      {data && d.kyc_complete === false && (
+        <div className="rounded-2xl border border-warning-200 bg-warning-50 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2 font-semibold text-warning-900">
+                <Icon.Document size={16} /> Finish your KYC to get verified
+              </div>
+              <p className="mt-1 text-sm text-warning-800">
+                {(d.kyc_missing ?? []).length
+                  ? `Still needed: ${(d.kyc_missing ?? []).join(", ")}.`
+                  : "A few documents are still outstanding."}{" "}
+                Your account stays active in the meantime.
+              </p>
+            </div>
+            <Button href="/partner/complete-kyc" className="shrink-0">Complete now</Button>
+          </div>
+        </div>
+      )}
+
       {/* KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {isArc && (

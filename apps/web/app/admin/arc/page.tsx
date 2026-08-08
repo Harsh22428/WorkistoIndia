@@ -10,13 +10,20 @@ import { Icon } from "@/components/ui/Icon";
 
 type ArcUser = { name?: string; email?: string; mobile?: string; status?: string };
 type Arc = {
-  id: number;
+  // null when the partner signed up but hasn't submitted any KYC yet — there
+  // is no arc_profiles row to open, only an account to chase.
+  id: number | null;
+  user_id?: number;
+  kyc_complete?: boolean;
+  referral_code?: string | null;
   center_name?: string;
   address?: string;
   center_reg_number?: string;
   gst_number?: string;
   aadhar_number?: string;
-  aadhar_photo?: string | null;
+  aadhar_front_photo?: string | null;
+  aadhar_back_photo?: string | null;
+  aadhar_photo?: string | null; // legacy single scan (pre-0037)
   pan_number?: string | null;
   pan_photo?: string | null;
   business_reg_photo?: string | null;
@@ -59,16 +66,21 @@ export default function AdminArc() {
       key: "verification_status",
       header: "Status",
       sortable: true,
-      render: (r) => <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>,
+      // An applicant whose documents are still outstanding isn't "pending
+      // review" — nothing has been submitted to review. Say which it is so the
+      // queue doesn't look like a backlog of admin work.
+      render: (r) => (r.kyc_complete === false
+        ? <Badge tone="warning">KYC incomplete</Badge>
+        : <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>),
     },
     { key: "created_at", header: "Applied", sortable: true, noSearch: true, sortValue: (r) => (r.created_at ? new Date(r.created_at) : null), render: (r) => (r.created_at ? new Date(r.created_at).toLocaleDateString() : "—") },
     {
       key: "actions",
       header: "",
       noSearch: true,
-      render: (r) => (
-        <button className="btn-outline btn-sm" onClick={() => setSelectedId(r.id)}>View KYC</button>
-      ),
+      render: (r) => (r.id == null
+        ? <span className="text-xs text-ink-400">Awaiting documents</span>
+        : <button className="btn-outline btn-sm" onClick={() => setSelectedId(r.id)}>View KYC</button>),
     },
   ];
 
@@ -90,7 +102,7 @@ export default function AdminArc() {
         <DataTable
           columns={columns}
           rows={rows}
-          getRowKey={(r) => r.id}
+          getRowKey={(r) => r.user_id ?? r.id ?? 0}
           initialSort={{ key: "created_at", dir: "desc" }}
           searchPlaceholder="Search centre, owner, email, phone…"
           emptyMessage="No ARC partners have registered yet."
@@ -196,7 +208,13 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
             <p className="mt-1 text-2xs text-ink-400">Revealed together with Aadhaar above.</p>
           </div>
 
-          <PhotoBlock label="Aadhaar card photo" src={arc.aadhar_photo} />
+          <PhotoBlock label="Aadhaar front side" src={arc.aadhar_front_photo} />
+          <PhotoBlock label="Aadhaar back side" src={arc.aadhar_back_photo} />
+          {/* Legacy: a single combined Aadhaar scan, taken before 0037 split the
+              two sides. Shown only where the front slot didn't inherit it. */}
+          {arc.aadhar_photo && !arc.aadhar_front_photo && (
+            <PhotoBlock label="Aadhaar card photo (legacy scan)" src={arc.aadhar_photo} />
+          )}
           <PhotoBlock label="PAN card photo" src={arc.pan_photo} />
           <PhotoBlock label="Business registration document" src={arc.business_reg_photo} />
           {/* Legacy: centre photo was collected before PAN/Aadhaar photos replaced it (0029) */}

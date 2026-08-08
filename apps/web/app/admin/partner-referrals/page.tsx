@@ -15,9 +15,9 @@ type Partner = {
   referral_code?: string | null;
   created_at?: string;
   sourced_candidates?: number;
+  sourced_arcs?: number;
   sourced_employers?: number;
-  verified_points?: number;
-  pending_points?: number;
+  points_earned?: number;
   total_payout?: number;
 };
 
@@ -30,6 +30,36 @@ function roleTone(r?: string) {
   if (r === "bd_partner") return "brand" as const;
   if (r === "registration_partner") return "success" as const;
   return "muted" as const;
+}
+
+// Who each partner type is allowed to bring in. An ARC signs up candidates; a
+// BD partner signs up ARC centres and candidates. Showing every partner the
+// same "C · E" pair meant an ARC row carried an employer count it can never
+// earn, and a BD row hid its ARC referrals entirely — so the breakdown is
+// driven by role instead of being fixed.
+// `one`/`many` because a count of 1 reading "1 candidates" makes the whole
+// table look unproofed. ARC is an initialism and stays invariant.
+type Kind = {
+  key: "sourced_candidates" | "sourced_arcs" | "sourced_employers";
+  one: string; many: string; tone: string;
+};
+
+const CANDIDATES: Kind = { key: "sourced_candidates", one: "candidate", many: "candidates", tone: "text-success-700" };
+const ARCS: Kind = { key: "sourced_arcs", one: "ARC", many: "ARC", tone: "text-brand-700" };
+const EMPLOYERS: Kind = { key: "sourced_employers", one: "employer", many: "employers", tone: "text-accent-700" };
+
+function referralKinds(role?: string, p?: Partner): Kind[] {
+  const kinds = role === "bd_partner" ? [ARCS, CANDIDATES]
+    : role === "registration_partner" ? [CANDIDATES]
+    : [];
+  // Legacy: a handful of BD codes were used at employer signup before employers
+  // moved to the lead flow. Never show a column of zeroes for it — only surface
+  // it where the count is real, so old data stays auditable.
+  return (p?.sourced_employers ?? 0) > 0 ? [...kinds, EMPLOYERS] : kinds;
+}
+
+function referralTotal(p: Partner): number {
+  return referralKinds(p.role, p).reduce((s, k) => s + (p[k.key] ?? 0), 0);
 }
 
 export default function AdminPartnerReferrals() {
@@ -58,20 +88,42 @@ export default function AdminPartnerReferrals() {
     },
     {
       key: "sourced", header: "Referred", sortable: true, noSearch: true,
-      sortValue: (r) => (r.sourced_candidates ?? 0) + (r.sourced_employers ?? 0),
-      render: (r) => <span>{r.sourced_candidates ?? 0} C · {r.sourced_employers ?? 0} E</span>,
+      sortValue: (r) => referralTotal(r),
+      render: (r) => {
+        const kinds = referralKinds(r.role, r);
+        if (!kinds.length) return <span className="text-ink-400">—</span>;
+        return (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {kinds.map((k) => {
+              const n = r[k.key] ?? 0;
+              return (
+                <span key={k.key} className="whitespace-nowrap text-sm">
+                  {/* Zero is muted so a row with real referrals reads at a
+                      glance instead of every number looking equally weighted. */}
+                  <span className={n > 0 ? `font-semibold ${k.tone}` : "text-ink-300"}>{n}</span>{" "}
+                  <span className={n > 0 ? "text-ink-500" : "text-ink-300"}>{n === 1 ? k.one : k.many}</span>
+                </span>
+              );
+            })}
+          </div>
+        );
+      },
     },
     {
-      key: "verified_points", header: "Verified pts", sortable: true, noSearch: true, align: "right",
-      render: (r) => <span className="font-semibold text-success-700">{(r.verified_points ?? 0).toLocaleString("en-IN")}</span>,
-    },
-    {
-      key: "pending_points", header: "Pending pts", sortable: true, noSearch: true, align: "right",
-      render: (r) => <span className="text-warning-700">{(r.pending_points ?? 0).toLocaleString("en-IN")}</span>,
+      // One number, because there is no settle step to split it by. A partner
+      // with points and no payout is simply someone you still owe.
+      key: "points_earned", header: "Points earned", sortable: true, noSearch: true, align: "right",
+      render: (r) => {
+        const n = r.points_earned ?? 0;
+        return <span className={n > 0 ? "font-semibold text-success-700" : "text-ink-300"}>{n.toLocaleString("en-IN")}</span>;
+      },
     },
     {
       key: "total_payout", header: "Paid out", sortable: true, noSearch: true, align: "right",
-      render: (r) => <span>₹{(r.total_payout ?? 0).toLocaleString("en-IN")}</span>,
+      render: (r) => {
+        const n = r.total_payout ?? 0;
+        return <span className={n > 0 ? "text-ink-900" : "text-ink-300"}>₹{n.toLocaleString("en-IN")}</span>;
+      },
     },
     {
       key: "created_at", header: "Joined", sortable: true, noSearch: true,

@@ -160,47 +160,77 @@ r.post("/register", async (req, res, next) => {
       throw new HttpError(400, uErr.message);
     }
 
-    if (input.role === "candidate") {
-      await grantCandidateSignupBonus(admin, userRow.id);
-    } else if (input.role === "employer") {
-      await grantEmployerSignupBonus(admin, userRow.id, input.name, input.referral_code);
-    } else if (input.role === "registration_partner" && input.arc_kyc) {
-      const { error: arcErr } = await admin.from("arc_profiles").insert({
-        user_id: userRow.id,
-        center_name: input.arc_kyc.center_name,
-        address: input.arc_kyc.address,
-        aadhar_number: input.arc_kyc.aadhar_number,
-        aadhar_photo: input.arc_kyc.aadhar_photo,
-        pan_number: input.arc_kyc.pan_number,
-        pan_photo: input.arc_kyc.pan_photo,
-        business_reg_photo: input.arc_kyc.business_reg_photo,
-        center_reg_number: input.arc_kyc.center_reg_number ?? null,
-        gst_number: input.arc_kyc.gst_number || null,
-      });
-      if (arcErr) throw new HttpError(400, arcErr.message);
-      // Auto-generate the new ARC's own referral code (NAME + 3 digits + A).
-      const arcCode = await generatePartnerReferralCode(admin, input.arc_kyc.center_name || input.name, "registration_partner");
-      await admin.from("users").update({ referral_code: arcCode }).eq("id", userRow.id);
-    } else if (input.role === "bd_partner" && input.bd_kyc) {
-      const { error: bdErr } = await admin.from("bd_profiles").insert({
-        user_id: userRow.id,
-        area_of_operation: input.bd_kyc.area_of_operation,
-        aadhar_number: input.bd_kyc.aadhar_number,
-        aadhar_photo: input.bd_kyc.aadhar_photo ?? null,
-        pan_number: input.bd_kyc.pan_number,
-        pan_photo: input.bd_kyc.pan_photo ?? null,
-        company_name: input.bd_kyc.company_name || null,
-        gst_number: input.bd_kyc.gst_number || null,
-        bank_account_name: input.bd_kyc.bank_account_name || null,
-        bank_account_number: input.bd_kyc.bank_account_number || null,
-        bank_ifsc: input.bd_kyc.bank_ifsc || null,
-      });
-      if (bdErr) throw new HttpError(400, bdErr.message);
-      // Auto-generate the new BD partner's own referral code (NAME + 3 digits + B).
-      const bdCode = await generatePartnerReferralCode(admin, input.name, "bd_partner");
-      await admin.from("users").update({ referral_code: bdCode }).eq("id", userRow.id);
+    // Everything past this point can still fail (a KYC insert, a bonus grant)
+    // AFTER the account itself is real. Failing the whole request here used to
+    // strand the person: they couldn't re-register (email/mobile now taken →
+    // 409) and, for partners, the missing arc_profiles/bd_profiles row made
+    // them invisible to the admin review queue. It happened for real when
+    // arc_profiles was missing a column (repaired in 0035).
+    //
+    // So the account is kept and the response says what still needs finishing.
+    // The partner signs in and completes KYC at /partner/complete-kyc — no
+    // re-registration, nothing re-typed, nothing lost.
+    let setupIncomplete: { step: string; reason: string } | null = null;
+    try {
+      if (input.role === "candidate") {
+        await grantCandidateSignupBonus(admin, userRow.id);
+      } else if (input.role === "employer") {
+        await grantEmployerSignupBonus(admin, userRow.id, input.name, input.referral_code);
+      } else if (input.role === "registration_partner" && input.arc_kyc) {
+        const { error: arcErr } = await admin.from("arc_profiles").insert({
+          user_id: userRow.id,
+          center_name: input.arc_kyc.center_name,
+          address: input.arc_kyc.address,
+          aadhar_number: input.arc_kyc.aadhar_number,
+          aadhar_front_photo: input.arc_kyc.aadhar_front_photo,
+          aadhar_back_photo: input.arc_kyc.aadhar_back_photo,
+          pan_number: input.arc_kyc.pan_number,
+          pan_photo: input.arc_kyc.pan_photo,
+          business_reg_photo: input.arc_kyc.business_reg_photo,
+          center_reg_number: input.arc_kyc.center_reg_number ?? null,
+          gst_number: input.arc_kyc.gst_number || null,
+        });
+        if (arcErr) throw new HttpError(400, arcErr.message);
+        // Auto-generate the new ARC's own referral code (NAME + 3 digits + A).
+        const arcCode = await generatePartnerReferralCode(admin, input.arc_kyc.center_name || input.name, "registration_partner");
+        await admin.from("users").update({ referral_code: arcCode }).eq("id", userRow.id);
+      } else if (input.role === "bd_partner" && input.bd_kyc) {
+        const { error: bdErr } = await admin.from("bd_profiles").insert({
+          user_id: userRow.id,
+          area_of_operation: input.bd_kyc.area_of_operation,
+          aadhar_number: input.bd_kyc.aadhar_number,
+          aadhar_front_photo: input.bd_kyc.aadhar_front_photo ?? null,
+          aadhar_back_photo: input.bd_kyc.aadhar_back_photo ?? null,
+          pan_number: input.bd_kyc.pan_number,
+          pan_photo: input.bd_kyc.pan_photo ?? null,
+          company_name: input.bd_kyc.company_name || null,
+          gst_number: input.bd_kyc.gst_number || null,
+          bank_account_name: input.bd_kyc.bank_account_name || null,
+          bank_account_number: input.bd_kyc.bank_account_number || null,
+          bank_ifsc: input.bd_kyc.bank_ifsc || null,
+        });
+        if (bdErr) throw new HttpError(400, bdErr.message);
+        // Auto-generate the new BD partner's own referral code (NAME + 3 digits + B).
+        const bdCode = await generatePartnerReferralCode(admin, input.name, "bd_partner");
+        await admin.from("users").update({ referral_code: bdCode }).eq("id", userRow.id);
+      }
+    } catch (setupErr) {
+      // Keep the account. Record why it is unfinished so the partner is routed
+      // straight to the step that failed rather than shown a raw error.
+      const reason = setupErr instanceof Error ? setupErr.message : String(setupErr);
+      setupIncomplete = {
+        step: input.role === "registration_partner" || input.role === "bd_partner" ? "kyc" : "account_setup",
+        reason,
+      };
+      console.error("signup_setup_incomplete", { user_id: userRow.id, role: input.role, reason });
     }
-    res.status(201).json({ user: userRow });
+    res.status(201).json({
+      user: userRow,
+      // Present only when something after account creation didn't finish. The
+      // register page uses it to send the person to /partner/complete-kyc
+      // instead of the "check your email" success screen.
+      ...(setupIncomplete ? { setup_incomplete: setupIncomplete } : {}),
+    });
   } catch (e) { next(e); }
 });
 

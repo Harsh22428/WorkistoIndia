@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { MobileInput } from "@/components/ui/MobileInput";
 import { Badge } from "@/components/ui/Badge";
+import { PhotoField, readPhotoFile } from "@/components/ui/PhotoField";
 import { motion, AnimatePresence } from "framer-motion";
 
 // Primary verification channel. When true (default once WhatsApp Business is
@@ -36,7 +37,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   signup_token_invalid: "Phone verification failed. Please verify your WhatsApp again.",
   signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
   arc_code_only_for_candidates: "That ARC referral code can only be used for candidate registration.",
-  bd_code_only_for_employer_or_arc: "That BD Partner code can only be used for employer or ARC registration.",
 };
 function friendlyError(e: any): string {
   const code = e?.message ?? "";
@@ -44,7 +44,13 @@ function friendlyError(e: any): string {
 }
 
 const RESEND_COOLDOWN = 30;
-const MAX_PHOTO_BYTES = 600_000; // 600 KB limit
+
+// The account is created before KYC is stored, so registration can succeed with
+// the paperwork still outstanding (a failed document write, a dropped
+// connection). The API says so via `setup_incomplete` instead of erroring, and
+// the partner finishes at /partner/complete-kyc after signing in — nothing is
+// re-typed and no one is told to register again.
+type RegisterResult = { user: { id: number }; setup_incomplete?: { step: string; reason: string } };
 
 // The two partner tracks this page can register. ARC = Authorized Registration
 // Center (cyber cafés / Jan Seva Kendras); BD = Business Development (field
@@ -90,10 +96,12 @@ const slideVariants = {
 export default function PartnerRegister() {
   const router = useRouter();
   const params = useSearchParams();
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  const arcAadharFrontRef = useRef<HTMLInputElement>(null);
+  const arcAadharBackRef = useRef<HTMLInputElement>(null);
   const arcPanPhotoRef = useRef<HTMLInputElement>(null);
   const arcBizRegPhotoRef = useRef<HTMLInputElement>(null);
-  const bdAadharPhotoRef = useRef<HTMLInputElement>(null);
+  const bdAadharFrontRef = useRef<HTMLInputElement>(null);
+  const bdAadharBackRef = useRef<HTMLInputElement>(null);
   const bdPanPhotoRef = useRef<HTMLInputElement>(null);
 
   // Partner track. Preselect from ?type=bd (used by the "Become a BD Partner"
@@ -111,8 +119,10 @@ export default function PartnerRegister() {
     center_name: "",
     address: "",
     aadhar_number: "",
-    aadhar_photo: "",      // base64 data-URL
-    aadhar_photo_name: "", // filename for display
+    aadhar_front_photo: "",      // base64 data-URL
+    aadhar_front_photo_name: "", // filename for display
+    aadhar_back_photo: "",
+    aadhar_back_photo_name: "",
     pan_number: "",
     pan_photo: "",
     pan_photo_name: "",
@@ -126,8 +136,10 @@ export default function PartnerRegister() {
   const [bd, setBd] = useState({
     area_of_operation: "",
     aadhar_number: "",
-    aadhar_photo: "",
-    aadhar_photo_name: "",
+    aadhar_front_photo: "",
+    aadhar_front_photo_name: "",
+    aadhar_back_photo: "",
+    aadhar_back_photo_name: "",
     pan_number: "",
     pan_photo: "",
     pan_photo_name: "",
@@ -272,18 +284,18 @@ export default function PartnerRegister() {
 
   // ── Photo pickers (shared 600 KB reader) ──────────────────────────
   function readPhoto(file: File, onDone: (dataUrl: string, name: string) => void) {
-    if (file.size > MAX_PHOTO_BYTES) {
-      setErr("Photo must be under 600 KB. Resize or compress it first."); return;
-    }
-    setErr("");
-    const reader = new FileReader();
-    reader.onload = () => onDone(reader.result as string, file.name);
-    reader.readAsDataURL(file);
+    readPhotoFile(file, onDone, setErr);
   }
 
-  function handleArcAadharPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+  // Aadhaar is captured as two images — the front carries identity details,
+  // the back the address and QR — so each side gets its own picker.
+  function handleArcAadharFront(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, aadhar_photo: d, aadhar_photo_name: n })));
+    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, aadhar_front_photo: d, aadhar_front_photo_name: n })));
+  }
+  function handleArcAadharBack(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, aadhar_back_photo: d, aadhar_back_photo_name: n })));
   }
   function handleArcPanPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -293,9 +305,13 @@ export default function PartnerRegister() {
     const file = e.target.files?.[0];
     if (file) readPhoto(file, (d, n) => setKyc((k) => ({ ...k, business_reg_photo: d, business_reg_photo_name: n })));
   }
-  function handleBdAadharPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+  function handleBdAadharFront(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (file) readPhoto(file, (d, n) => setBd((b) => ({ ...b, aadhar_photo: d, aadhar_photo_name: n })));
+    if (file) readPhoto(file, (d, n) => setBd((b) => ({ ...b, aadhar_front_photo: d, aadhar_front_photo_name: n })));
+  }
+  function handleBdAadharBack(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) readPhoto(file, (d, n) => setBd((b) => ({ ...b, aadhar_back_photo: d, aadhar_back_photo_name: n })));
   }
   function handleBdPanPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -317,8 +333,11 @@ export default function PartnerRegister() {
       if (bd.aadhar_number.length !== 12) {
         setErr("Please enter your 12-digit Aadhaar number."); return;
       }
-      if (!bd.aadhar_photo) {
-        setErr("Please upload a photo of your Aadhaar card."); return;
+      if (!bd.aadhar_front_photo) {
+        setErr("Please upload the front side of your Aadhaar card."); return;
+      }
+      if (!bd.aadhar_back_photo) {
+        setErr("Please upload the back side of your Aadhaar card."); return;
       }
       if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(bd.pan_number)) {
         setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
@@ -331,14 +350,15 @@ export default function PartnerRegister() {
       }
       setErr(""); setLoading(true);
       try {
-        await api("/api/auth/register", {
+        const out = await api<RegisterResult>("/api/auth/register", {
           method: "POST",
           body: JSON.stringify({
             ...form, role, ...tokens,
             bd_kyc: {
               area_of_operation: bd.area_of_operation,
               aadhar_number: bd.aadhar_number,
-              aadhar_photo: bd.aadhar_photo,
+              aadhar_front_photo: bd.aadhar_front_photo,
+              aadhar_back_photo: bd.aadhar_back_photo,
               pan_number: bd.pan_number,
               pan_photo: bd.pan_photo,
               company_name: bd.company_name || undefined,
@@ -349,7 +369,7 @@ export default function PartnerRegister() {
             },
           }),
         });
-        router.push("/login?registered=1");
+        router.push(out?.setup_incomplete ? "/login?registered=1&finish_kyc=1" : "/login?registered=1");
       } catch (e: any) { setErr(friendlyError(e)); }
       finally { setLoading(false); }
       return;
@@ -359,8 +379,11 @@ export default function PartnerRegister() {
     if (!kyc.aadhar_number || kyc.aadhar_number.length !== 12) {
       setErr("Please enter your 12-digit Aadhaar number."); return;
     }
-    if (!kyc.aadhar_photo) {
-      setErr("Please upload a photo of your Aadhaar card."); return;
+    if (!kyc.aadhar_front_photo) {
+      setErr("Please upload the front side of your Aadhaar card."); return;
+    }
+    if (!kyc.aadhar_back_photo) {
+      setErr("Please upload the back side of your Aadhaar card."); return;
     }
     if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kyc.pan_number)) {
       setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
@@ -376,7 +399,7 @@ export default function PartnerRegister() {
     }
     setErr(""); setLoading(true);
     try {
-      await api("/api/auth/register", {
+      const out = await api<RegisterResult>("/api/auth/register", {
         method: "POST",
         body: JSON.stringify({
           ...form, role, ...tokens,
@@ -384,7 +407,8 @@ export default function PartnerRegister() {
             center_name: kyc.center_name || form.name,
             address: kyc.address,
             aadhar_number: kyc.aadhar_number,
-            aadhar_photo: kyc.aadhar_photo,
+            aadhar_front_photo: kyc.aadhar_front_photo,
+            aadhar_back_photo: kyc.aadhar_back_photo,
             pan_number: kyc.pan_number,
             pan_photo: kyc.pan_photo,
             business_reg_photo: kyc.business_reg_photo,
@@ -393,7 +417,7 @@ export default function PartnerRegister() {
           },
         }),
       });
-      router.push("/arc/login?registered=1");
+      router.push(out?.setup_incomplete ? "/arc/login?registered=1&finish_kyc=1" : "/arc/login?registered=1");
     } catch (e: any) { setErr(friendlyError(e)); }
     finally { setLoading(false); }
   }
@@ -665,15 +689,24 @@ export default function PartnerRegister() {
                     </div>
                   </div>
 
-                  {/* Aadhaar photo */}
+                  {/* Aadhaar card — both sides, captured separately */}
                   <PhotoField
-                    label="Aadhaar card photo"
-                    dataUrl={bd.aadhar_photo}
-                    name={bd.aadhar_photo_name}
-                    inputRef={bdAadharPhotoRef}
-                    onPick={handleBdAadharPhoto}
-                    onClear={() => setBd({ ...bd, aadhar_photo: "", aadhar_photo_name: "" })}
-                    hint="Upload a clear photo of your full Aadhaar card"
+                    label="Aadhaar front side"
+                    dataUrl={bd.aadhar_front_photo}
+                    name={bd.aadhar_front_photo_name}
+                    inputRef={bdAadharFrontRef}
+                    onPick={handleBdAadharFront}
+                    onClear={() => setBd({ ...bd, aadhar_front_photo: "", aadhar_front_photo_name: "" })}
+                    hint="Side with your photo, name and Aadhaar number"
+                  />
+                  <PhotoField
+                    label="Aadhaar back side"
+                    dataUrl={bd.aadhar_back_photo}
+                    name={bd.aadhar_back_photo_name}
+                    inputRef={bdAadharBackRef}
+                    onPick={handleBdAadharBack}
+                    onClear={() => setBd({ ...bd, aadhar_back_photo: "", aadhar_back_photo_name: "" })}
+                    hint="Side with your address and QR code"
                   />
 
                   {/* PAN number */}
@@ -752,7 +785,7 @@ export default function PartnerRegister() {
 
                   <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                     loading={loading}
-                    disabled={!bd.area_of_operation || bd.aadhar_number.length !== 12 || !bd.aadhar_photo || bd.pan_number.length !== 10 || !bd.pan_photo}
+                    disabled={!bd.area_of_operation || bd.aadhar_number.length !== 12 || !bd.aadhar_front_photo || !bd.aadhar_back_photo || bd.pan_number.length !== 10 || !bd.pan_photo}
                     rightIcon={<Icon.ArrowRight size={16} />}>
                     Create BD Partner account
                   </Button>
@@ -805,15 +838,24 @@ export default function PartnerRegister() {
                     <p className="help">12-digit number printed on your Aadhaar card</p>
                   </div>
 
-                  {/* Aadhaar photo */}
+                  {/* Aadhaar card — both sides, captured separately */}
                   <PhotoField
-                    label="Aadhaar card photo"
-                    dataUrl={kyc.aadhar_photo}
-                    name={kyc.aadhar_photo_name}
-                    inputRef={photoInputRef}
-                    onPick={handleArcAadharPhoto}
-                    onClear={() => setKyc({ ...kyc, aadhar_photo: "", aadhar_photo_name: "" })}
-                    hint="Upload a clear photo of your full Aadhaar card"
+                    label="Aadhaar front side"
+                    dataUrl={kyc.aadhar_front_photo}
+                    name={kyc.aadhar_front_photo_name}
+                    inputRef={arcAadharFrontRef}
+                    onPick={handleArcAadharFront}
+                    onClear={() => setKyc({ ...kyc, aadhar_front_photo: "", aadhar_front_photo_name: "" })}
+                    hint="Side with your photo, name and Aadhaar number"
+                  />
+                  <PhotoField
+                    label="Aadhaar back side"
+                    dataUrl={kyc.aadhar_back_photo}
+                    name={kyc.aadhar_back_photo_name}
+                    inputRef={arcAadharBackRef}
+                    onPick={handleArcAadharBack}
+                    onClear={() => setKyc({ ...kyc, aadhar_back_photo: "", aadhar_back_photo_name: "" })}
+                    hint="Side with your address and QR code"
                   />
 
                   {/* PAN number */}
@@ -878,7 +920,7 @@ export default function PartnerRegister() {
 
                   <Button type="submit" className="w-full !bg-success-600 hover:!bg-success-700"
                     loading={loading}
-                    disabled={!kyc.address || kyc.aadhar_number.length !== 12 || !kyc.aadhar_photo || kyc.pan_number.length !== 10 || !kyc.pan_photo || !kyc.business_reg_photo}
+                    disabled={!kyc.address || kyc.aadhar_number.length !== 12 || !kyc.aadhar_front_photo || !kyc.aadhar_back_photo || kyc.pan_number.length !== 10 || !kyc.pan_photo || !kyc.business_reg_photo}
                     rightIcon={<Icon.ArrowRight size={16} />}>
                     Create ARC account
                   </Button>
@@ -895,59 +937,6 @@ export default function PartnerRegister() {
         <Link href="/terms" className="link">Terms</Link> and{" "}
         <Link href="/privacy" className="link">Privacy Policy</Link>.
       </p>
-    </div>
-  );
-}
-
-// Reusable 600 KB image picker with preview + clear, shared by ARC (centre) and
-// BD (Aadhaar / PAN) KYC steps.
-function PhotoField({
-  label, optional, dataUrl, name, inputRef, onPick, onClear, hint,
-}: {
-  label: string;
-  optional?: boolean;
-  dataUrl: string;
-  name: string;
-  inputRef: React.RefObject<HTMLInputElement>;
-  onPick: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onClear: () => void;
-  hint?: string;
-}) {
-  return (
-    <div className="field">
-      <label className="label">{label}{" "}
-        {optional
-          ? <span className="text-ink-400 font-normal">(optional — max 600 KB)</span>
-          : <><span className="text-danger-600">*</span> <span className="text-ink-400 font-normal">(max 600 KB)</span></>}
-      </label>
-      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onPick} />
-      {dataUrl ? (
-        <div className="flex items-center gap-3 rounded-xl border border-success-200 bg-success-50 p-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={dataUrl} alt={label} className="h-14 w-14 rounded-lg object-cover" />
-          <div className="flex-1 min-w-0">
-            <div className="truncate text-sm font-medium text-ink-900">{name}</div>
-            <div className="text-xs text-success-700 flex items-center gap-1 mt-0.5">
-              <Icon.Check size={12} /> Photo uploaded
-            </div>
-          </div>
-          <button type="button" onClick={onClear}
-            className="rounded-lg p-1.5 text-ink-400 hover:bg-danger-50 hover:text-danger-600">
-            <Icon.X size={16} />
-          </button>
-        </div>
-      ) : (
-        <button type="button" onClick={() => inputRef.current?.click()}
-          className="flex w-full items-center gap-3 rounded-xl border-2 border-dashed border-ink-200 p-4 text-left hover:border-success-400 hover:bg-success-50 transition-colors">
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink-100 text-ink-400">
-            <Icon.Upload size={20} />
-          </div>
-          <div>
-            <div className="text-sm font-medium text-ink-700">{hint ?? `Upload your ${label.toLowerCase()}`}</div>
-            <div className="text-xs text-ink-400">JPG, PNG or WebP · Max 600 KB</div>
-          </div>
-        </button>
-      )}
     </div>
   );
 }

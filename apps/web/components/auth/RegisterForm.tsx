@@ -41,7 +41,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   signup_token_invalid: "Phone verification failed. Please verify your WhatsApp again.",
   signup_token_mobile_mismatch: "Phone number changed. Please verify the new number.",
   arc_code_only_for_candidates: "That ARC referral code can only be used for candidate registration.",
-  bd_code_only_for_employer_or_arc: "That BD Partner code can only be used for employer or ARC registration.",
 };
 function friendlyError(e: any): string {
   const code = e?.message ?? "";
