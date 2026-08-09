@@ -95,9 +95,13 @@ export function QrPaymentModal({
     return () => stopPolling();
   }, [submitted, pollStatus, stopPolling]);
 
+  // Either proof is enough for an admin to match the payment against the bank
+  // statement, so we ask for one, not both.
+  const hasProof = utr.trim().length >= 6 || file != null;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!utr.trim()) return;
+    if (!hasProof) return;
     if (expired) return;
 
     setSubmitting(true);
@@ -137,7 +141,7 @@ export function QrPaymentModal({
           <div>
             <h2 className="text-xl font-bold text-ink-900">Complete payment with UPI</h2>
             <p className="mt-1 text-sm text-ink-600">
-              Pay exactly <strong>₹{order.amount.toLocaleString("en-IN")}</strong> and submit the transaction ID.
+              Pay exactly <strong>₹{order.amount.toLocaleString("en-IN")}</strong>, then send us the transaction ID or a screenshot.
             </p>
           </div>
           <button
@@ -158,7 +162,10 @@ export function QrPaymentModal({
                 <div>
                   <p className="font-semibold text-ink-900">Payment submitted for verification</p>
                   <p className="text-sm text-ink-600">
-                    UTR: <strong>{utr.trim()}</strong>. An admin will verify it against the bank statement and activate your plan.
+                    {/* Only name the proof they actually gave — "UTR:" with
+                        nothing after it reads like something failed to save. */}
+                    {utr.trim() ? <>UTR: <strong>{utr.trim()}</strong>. </> : <>Screenshot received. </>}
+                    An admin will verify it against the bank statement and activate your plan.
                   </p>
                 </div>
               </div>
@@ -213,7 +220,7 @@ export function QrPaymentModal({
             </div>
 
             <div className="rounded-2xl border border-warning-200 bg-warning-50 p-3 text-sm text-ink-700">
-              <strong>Instructions:</strong> Scan the QR code or copy the UPI ID, pay exactly ₹{order.amount.toLocaleString("en-IN")}, then enter the UTR / transaction reference number below.
+              <strong>Instructions:</strong> Scan the QR code or copy the UPI ID, pay exactly ₹{order.amount.toLocaleString("en-IN")}, then give us either the UTR / transaction reference or a screenshot of the payment below.
             </div>
 
             {expired ? (
@@ -222,28 +229,28 @@ export function QrPaymentModal({
               </div>
             ) : (
               <>
+                <div className="rounded-2xl border border-ink-200 bg-ink-50 p-3 text-sm text-ink-700">
+                  Send us <strong>either one</strong> — the transaction ID or a screenshot of the payment.
+                  
+                </div>
+
                 <Input
                   label="UTR / Transaction ID"
                   placeholder="e.g. 123456789012"
                   value={utr}
                   onChange={(e) => setUtr(e.target.value)}
-                  required
                   minLength={6}
                   maxLength={50}
                   disabled={submitting}
                 />
 
-                <Input
-                  label="Payment date & time"
-                  type="datetime-local"
-                  value={paidAt}
-                  onChange={(e) => setPaidAt(e.target.value)}
-                  required
-                  disabled={submitting}
-                />
+                {/* Not an "or else" divider — either field alone is accepted. */}
+                <div className="flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-ink-400">
+                  <span className="h-px flex-1 bg-ink-200" /> or <span className="h-px flex-1 bg-ink-200" />
+                </div>
 
                 <div className="field">
-                  <label className="label">Payment screenshot <span className="text-ink-400">(optional)</span></label>
+                  <label className="label">Payment screenshot</label>
                   <input
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
@@ -254,11 +261,27 @@ export function QrPaymentModal({
                   <p className="help">PNG, JPG or WebP, up to 3 MB.</p>
                 </div>
 
+                <Input
+                  label="Payment date & time"
+                  type="datetime-local"
+                  value={paidAt}
+                  onChange={(e) => setPaidAt(e.target.value)}
+                  required
+                  disabled={submitting}
+                />
+
                 <div className="flex items-center justify-between text-sm text-ink-500">
                   <span>Expires in {minutesLeft} min</span>
                 </div>
 
-                <Button type="submit" loading={submitting} className="w-full">
+                {/* Says what is missing rather than leaving a dead button. */}
+                {!hasProof && (
+                  <p className="text-sm text-ink-500">
+                    Enter the transaction ID or attach a screenshot to continue.
+                  </p>
+                )}
+
+                <Button type="submit" loading={submitting} disabled={!hasProof} className="w-full">
                   Submit payment details
                 </Button>
               </>
