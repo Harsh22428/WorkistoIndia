@@ -499,9 +499,16 @@ export const VerifyPaymentSchema = z.object({
   payment_id: z.number().int(),
 });
 
+// Proof of a UPI payment: EITHER the UTR/transaction reference OR a screenshot
+// is enough — an admin can match either against the bank statement. Requiring
+// both made people abandon the step over a number they'd have to dig out of
+// their bank app when they already had the screenshot in hand.
+//
+// The screenshot arrives as multipart, not JSON, so "at least one of" can't be
+// expressed here; the route enforces it (see qr_proof_required).
 export const QrSubmitSchema = z.object({
   payment_id: z.coerce.number().int(),
-  utr: z.string().trim().min(6).max(50),
+  utr: z.string().trim().min(6).max(50).optional().or(z.literal("")),
   paid_at: z.string().optional(),
 });
 

@@ -149,13 +149,18 @@ r.post("/qr/submit", uploadQrScreenshot.single("screenshot"), async (req: any, r
     if (qr.submitted_at) throw new HttpError(400, "qr_already_submitted");
     if (new Date(qr.expiry_at) <= new Date()) throw new HttpError(400, "qr_expired");
 
+    // Either form of proof is acceptable, but one of them has to be there —
+    // otherwise there is nothing for an admin to match against the statement.
+    const utr = input.utr?.trim() || null;
+    if (!utr && !req.file) throw new HttpError(400, "qr_proof_required");
+
     let screenshotPath: string | null = null;
     if (req.file) screenshotPath = await uploadScreenshot(pay.id, req.file);
 
     const { error: updErr } = await admin
       .from("qr_payment_details")
       .update({
-        utr_submitted: input.utr.trim(),
+        utr_submitted: utr,
         screenshot_path: screenshotPath,
         submitted_at: new Date().toISOString(),
         paid_at: input.paid_at ? new Date(input.paid_at).toISOString() : null,
