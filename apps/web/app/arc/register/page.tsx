@@ -50,7 +50,7 @@ const RESEND_COOLDOWN = 30;
 // Shown on the step-4 summary. The amount actually charged is ALWAYS read
 // server-side from the `arc_activation` plan row (0039) — this constant is
 // display only and never sent to the API.
-const ACTIVATION_FEE = 299;
+const ACTIVATION_FEE = 249;
 
 // The account is created before KYC is stored, so registration can succeed with
 // the paperwork still outstanding (a failed document write, a dropped
@@ -378,9 +378,6 @@ export default function PartnerRegister() {
       if (!bd.aadhar_front_photo) {
         setErr("Please upload the front side of your Aadhaar card."); return;
       }
-      if (!bd.aadhar_back_photo) {
-        setErr("Please upload the back side of your Aadhaar card."); return;
-      }
       if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(bd.pan_number)) {
         setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
       }
@@ -429,9 +426,6 @@ export default function PartnerRegister() {
     }
     if (!kyc.aadhar_front_photo) {
       setErr("Please upload the front side of your Aadhaar card."); return;
-    }
-    if (!kyc.aadhar_back_photo) {
-      setErr("Please upload the back side of your Aadhaar card."); return;
     }
     if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kyc.pan_number)) {
       setErr("Please enter a valid PAN (e.g. ABCDE1234F)."); return;
@@ -498,7 +492,6 @@ export default function PartnerRegister() {
     !kyc.address.trim() && "Centre address",
     kyc.aadhar_number.length !== 12 && "Aadhaar number (12 digits)",
     !kyc.aadhar_front_photo && "Aadhaar front photo",
-    !kyc.aadhar_back_photo && "Aadhaar back photo",
     !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kyc.pan_number) && "PAN number",
     !kyc.pan_photo && "PAN card photo",
     !kyc.business_reg_photo && "Business registration document",
@@ -508,7 +501,6 @@ export default function PartnerRegister() {
     !bd.area_of_operation.trim() && "Area of operation",
     bd.aadhar_number.length !== 12 && "Aadhaar number (12 digits)",
     !bd.aadhar_front_photo && "Aadhaar front photo",
-    !bd.aadhar_back_photo && "Aadhaar back photo",
     !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(bd.pan_number) && "PAN number",
     !bd.pan_photo && "PAN card photo",
   ].filter(Boolean) as string[];
@@ -799,16 +791,17 @@ export default function PartnerRegister() {
                     inputRef={bdAadharFrontRef}
                     onPick={handleBdAadharFront}
                     onClear={() => setBd({ ...bd, aadhar_front_photo: "", aadhar_front_photo_name: "" })}
-                    hint="Side with your photo, name and Aadhaar number"
+                    hint="Upload your Aadhaar card front side image"
                   />
                   <PhotoField
                     label="Aadhaar back side"
+                    optional
                     dataUrl={bd.aadhar_back_photo}
                     name={bd.aadhar_back_photo_name}
                     inputRef={bdAadharBackRef}
                     onPick={handleBdAadharBack}
                     onClear={() => setBd({ ...bd, aadhar_back_photo: "", aadhar_back_photo_name: "" })}
-                    hint="Side with your address and QR code"
+                    hint="Upload your Back side Aadhaar image"
                   />
 
                   {/* PAN number */}
@@ -949,16 +942,17 @@ export default function PartnerRegister() {
                     inputRef={arcAadharFrontRef}
                     onPick={handleArcAadharFront}
                     onClear={() => setKyc({ ...kyc, aadhar_front_photo: "", aadhar_front_photo_name: "" })}
-                    hint="Side with your photo, name and Aadhaar number"
+                    hint="Upload your Aadhaar card front side image"
                   />
                   <PhotoField
                     label="Aadhaar back side"
+                    optional
                     dataUrl={kyc.aadhar_back_photo}
                     name={kyc.aadhar_back_photo_name}
                     inputRef={arcAadharBackRef}
                     onPick={handleArcAadharBack}
                     onClear={() => setKyc({ ...kyc, aadhar_back_photo: "", aadhar_back_photo_name: "" })}
-                    hint="Side with your address and QR code"
+                    hint="Upload your Back side Aadhaar image"
                   />
 
                   {/* PAN number */}

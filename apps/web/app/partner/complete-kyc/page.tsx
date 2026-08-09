@@ -204,12 +204,14 @@ export default function CompleteKyc() {
             inputRef={aadharFrontRef} onPick={pick("aadhar_front_photo")}
             onClear={() => setPhotos((p) => ({ ...p, aadhar_front_photo: EMPTY_PHOTO }))}
             alreadyUploaded={Boolean(kyc?.has_aadhar_front_photo || kyc?.has_aadhar_photo)}
-            hint="Side with your photo, name and Aadhaar number" />
-          <PhotoField label="Aadhaar back side" dataUrl={photo("aadhar_back_photo").data} name={photo("aadhar_back_photo").name}
+            hint="Upload your Aadhaar card front side image" />
+          {/* Optional: a single image of the whole card uploaded above is
+              enough, so a second file is never demanded. */}
+          <PhotoField label="Aadhaar back side" optional dataUrl={photo("aadhar_back_photo").data} name={photo("aadhar_back_photo").name}
             inputRef={aadharBackRef} onPick={pick("aadhar_back_photo")}
             onClear={() => setPhotos((p) => ({ ...p, aadhar_back_photo: EMPTY_PHOTO }))}
             alreadyUploaded={Boolean(kyc?.has_aadhar_back_photo || kyc?.has_aadhar_photo)}
-            hint="Side with your address and QR code" />
+            hint="Upload your Back side Aadhaar image" />
 
           <div className="field">
             <label className="label">PAN number <span className="text-danger-600">*</span></label>

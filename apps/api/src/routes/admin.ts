@@ -510,7 +510,7 @@ r.get("/arc", async (_req, res, next) => {
         rejection_reason: p?.rejection_reason ?? null,
         verified_at: p?.verified_at ?? null,
         kyc_complete: complete.has(Number(u.id)),
-        // The ₹299 activation fee. Stamped only when an admin approves the UPI
+        // The ₹249 activation fee. Stamped only when an admin approves the UPI
         // payment in the QR Payments queue, so this is the reviewer's signal
         // that the money is actually in before they verify the centre.
         activation_paid: Boolean(p?.activation_paid_at),
@@ -540,7 +540,7 @@ r.get("/arc/:id", async (req, res, next) => {
     if (!p) throw new HttpError(404, "arc_not_found");
     if (reveal) await logAdmin(req.user!.id, "reveal_arc_aadhaar", "arc_profile", id);
 
-    // The ₹299 activation fee, so a reviewer can see the money before approving
+    // The ₹249 activation fee, so a reviewer can see the money before approving
     // the centre. Looked up by user rather than by arc_profiles.
     // activation_payment_id, because that id is only written once the payment is
     // approved — a submission still sitting in the QR queue has to be visible
