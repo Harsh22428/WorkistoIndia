@@ -20,7 +20,7 @@ describe("missingKycFields", () => {
   it("treats a partner with no profile row as missing everything", () => {
     // The stranded-signup case: account exists, arc_profiles row never written.
     expect(missingKycFields("registration_partner", null)).toEqual([
-      "Centre name", "Centre address", "Aadhaar number", "Aadhaar front photo", "Aadhaar back photo",
+      "Centre name", "Centre address", "Aadhaar number", "Aadhaar photo",
       "PAN number", "PAN card photo", "Business registration document",
     ]);
   });
@@ -49,12 +49,17 @@ describe("missingKycFields", () => {
     expect(missingKycFields("bd_partner", bd)).toEqual([]);
   });
 
-  it("asks for each Aadhaar side independently", () => {
+  it("accepts a front image alone — the back side is optional", () => {
+    // A single photo of the whole card goes in the front slot, so requiring a
+    // second file would reject a perfectly valid submission.
     const { aadhar_back_photo, ...frontOnly } = fullArc;
-    expect(missingKycFields("registration_partner", frontOnly)).toEqual(["Aadhaar back photo"]);
+    expect(missingKycFields("registration_partner", frontOnly)).toEqual([]);
+    expect(missingKycFields("registration_partner", { ...frontOnly, aadhar_back_photo: "" })).toEqual([]);
+  });
 
+  it("still needs an Aadhaar image when only the back was uploaded", () => {
     const { aadhar_front_photo, ...backOnly } = fullArc;
-    expect(missingKycFields("registration_partner", backOnly)).toEqual(["Aadhaar front photo"]);
+    expect(missingKycFields("registration_partner", backOnly)).toEqual(["Aadhaar photo"]);
   });
 
   it("does not re-open a partner who submitted the old single Aadhaar scan", () => {
@@ -72,10 +77,10 @@ describe("missingKycFields", () => {
     })).toEqual([]);
   });
 
-  it("still requires both sides when there is no legacy scan to fall back on", () => {
+  it("still requires an Aadhaar image when there is no legacy scan to fall back on", () => {
     const { aadhar_front_photo, aadhar_back_photo, ...noAadhaarImages } = fullArc;
     expect(missingKycFields("registration_partner", { ...noAadhaarImages, aadhar_photo: "   " }))
-      .toEqual(["Aadhaar front photo", "Aadhaar back photo"]);
+      .toEqual(["Aadhaar photo"]);
   });
 
   it("ignores optional fields", () => {

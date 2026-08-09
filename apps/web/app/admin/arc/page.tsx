@@ -18,7 +18,7 @@ type Arc = {
   referral_code?: string | null;
   activation_paid?: boolean;
   activation_paid_at?: string | null;
-  // Detail endpoint only — the ₹299 activation fee and its UPI submission.
+  // Detail endpoint only — the ₹249 activation fee and its UPI submission.
   activation?: {
     paid: boolean;
     paid_at?: string | null;
@@ -87,7 +87,7 @@ export default function AdminArc() {
       render: (r) => <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>,
     },
     {
-      // ₹299 activation fee. Verifying a centre that hasn't paid is the mistake
+      // ₹249 activation fee. Verifying a centre that hasn't paid is the mistake
       // this column exists to prevent, so it sits next to the status.
       key: "activation_paid",
       header: "Fee",
@@ -246,7 +246,7 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
           {arc.center_photo && <PhotoBlock label="Centre photo" src={arc.center_photo} />}
 
           {/* Activation fee — shown right above the approve/reject controls so
-              the reviewer sees whether the ₹299 actually landed before acting.
+              the reviewer sees whether the ₹249 actually landed before acting.
               The payment itself is approved in the QR Payments queue; this is
               read-only context. */}
           <ActivationBlock activation={arc.activation} />
@@ -309,7 +309,7 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
   );
 }
 
-// ₹299 account activation fee, as seen by an ARC reviewer. Three states worth
+// ₹249 account activation fee, as seen by an ARC reviewer. Three states worth
 // telling apart: nothing submitted, submitted and sitting in the QR Payments
 // queue, and confirmed. Approving a centre that hasn't paid — or whose payment
 // was rejected — is the mistake this is here to prevent.
@@ -334,7 +334,7 @@ function ActivationBlock({ activation }: { activation?: Arc["activation"] }) {
         <div>
           Amount:{" "}
           <span className="font-semibold text-ink-900">
-            {a?.amount != null ? `₹${a.amount.toLocaleString("en-IN")}` : "₹299"}
+            {a?.amount != null ? `₹${a.amount.toLocaleString("en-IN")}` : "₹249"}
           </span>
         </div>
         {a?.utr && <div>UTR: <span className="font-mono">{a.utr}</span></div>}

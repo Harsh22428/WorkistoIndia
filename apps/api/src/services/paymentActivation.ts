@@ -71,7 +71,7 @@ async function runActivationSideEffects(pay: any) {
       await admin.from("notifications").insert({
         user_id,
         title: "Activation payment received",
-        message: "We've received your ₹299 activation payment. Your KYC documents are now with our team for verification.",
+        message: "We've received your ₹249 activation payment. Your KYC documents are now with our team for verification.",
         notification_type: "system",
       });
       break;

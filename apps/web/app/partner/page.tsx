@@ -26,7 +26,7 @@ export default function PartnerHome() {
   const verified = d.verification_status === "verified";
   const referralLocked = Boolean(data) && !verified;
 
-  // ARC only: the one-time ₹299 activation fee. Someone who skipped it at
+  // ARC only: the one-time ₹249 activation fee. Someone who skipped it at
   // registration pays here, so leaving step 4 is never a dead end.
   const [payLoading, setPayLoading] = useState(false);
   const [payErr, setPayErr] = useState("");
@@ -79,14 +79,14 @@ export default function PartnerHome() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2 font-semibold text-brand-900">
-                <Icon.Wallet size={16} /> Activate your ARC account — ₹299 one-time
+                <Icon.Wallet size={16} /> Activate your ARC account — ₹249 one-time
               </div>
               <p className="mt-1 text-sm text-brand-800">
                 We verify your KYC documents once the activation charge is confirmed.
               </p>
               {payErr && <p className="mt-2 text-sm text-danger-700">{payErr}</p>}
             </div>
-            <Button className="shrink-0" loading={payLoading} onClick={payActivation}>Pay ₹299</Button>
+            <Button className="shrink-0" loading={payLoading} onClick={payActivation}>Pay ₹249</Button>
           </div>
         </div>
       )}

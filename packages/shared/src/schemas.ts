@@ -53,7 +53,9 @@ export const ArcKycSchema = z.object({
   // address and QR on the back. Captured separately so neither is cropped out
   // to fit one image under the size cap.
   aadhar_front_photo: z.string().min(1, "Aadhaar front photo is required"), // base64 data-URL
-  aadhar_back_photo: z.string().min(1, "Aadhaar back photo is required"),   // base64 data-URL
+  // Optional: a single image showing the whole card can be uploaded in the
+  // front slot, so demanding a second file would block a valid submission.
+  aadhar_back_photo: z.string().optional().or(z.literal("")),
   pan_number: z
     .string()
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),
@@ -80,7 +82,9 @@ export const BdKycSchema = z.object({
   aadhar_number: z.string().length(12).regex(/^\d{12}$/, "Aadhaar must be 12 digits"),
   // Both faces — see the ARC schema above for why they are separate.
   aadhar_front_photo: z.string().min(1, "Aadhaar front photo is required"), // base64 data-URL
-  aadhar_back_photo: z.string().min(1, "Aadhaar back photo is required"),   // base64 data-URL
+  // Optional: a single image showing the whole card can be uploaded in the
+  // front slot, so demanding a second file would block a valid submission.
+  aadhar_back_photo: z.string().optional().or(z.literal("")),
   pan_number: z
     .string()
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, "Invalid PAN format (e.g. ABCDE1234F)"),

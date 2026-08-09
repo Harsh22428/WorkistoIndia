@@ -25,8 +25,9 @@ const REQUIRED: Record<PartnerRole, { field: string; label: string }[]> = {
     { field: "center_name", label: "Centre name" },
     { field: "address", label: "Centre address" },
     { field: "aadhar_number", label: "Aadhaar number" },
-    { field: "aadhar_front_photo", label: "Aadhaar front photo" },
-    { field: "aadhar_back_photo", label: "Aadhaar back photo" },
+    // Back side is optional: plenty of people photograph the whole card in one
+    // frame, which they upload to the front slot. Only one image is required.
+    { field: "aadhar_front_photo", label: "Aadhaar photo" },
     { field: "pan_number", label: "PAN number" },
     { field: "pan_photo", label: "PAN card photo" },
     { field: "business_reg_photo", label: "Business registration document" },
@@ -34,20 +35,19 @@ const REQUIRED: Record<PartnerRole, { field: string; label: string }[]> = {
   bd_partner: [
     { field: "area_of_operation", label: "Area of operation" },
     { field: "aadhar_number", label: "Aadhaar number" },
-    { field: "aadhar_front_photo", label: "Aadhaar front photo" },
-    { field: "aadhar_back_photo", label: "Aadhaar back photo" },
+    // Back side is optional: plenty of people photograph the whole card in one
+    // frame, which they upload to the front slot. Only one image is required.
+    { field: "aadhar_front_photo", label: "Aadhaar photo" },
     { field: "pan_number", label: "PAN number" },
     { field: "pan_photo", label: "PAN card photo" },
   ],
 };
 
-// Aadhaar used to be one image (`aadhar_photo`); 0037 split it into front and
-// back. Partners who submitted under the old rules only ever had the single
-// scan, and a back image cannot be conjured after the fact — so a legacy row
-// counts as satisfying both slots rather than being re-opened as "incomplete"
-// and pushed back into the review queue. New submissions never write
-// `aadhar_photo`, so they must supply both faces.
-const LEGACY_AADHAAR_FIELDS = new Set(["aadhar_front_photo", "aadhar_back_photo"]);
+// Aadhaar used to be one image (`aadhar_photo`); 0037 moved new uploads to
+// front/back slots. Partners who submitted under the old rules only have that
+// single scan, so a legacy row satisfies the requirement rather than being
+// re-opened as "incomplete" and pushed back into the review queue.
+const LEGACY_AADHAAR_FIELDS = new Set(["aadhar_front_photo"]);
 function hasLegacyAadhaarScan(profile: Record<string, any> | null): boolean {
   const legacy = profile?.aadhar_photo;
   return typeof legacy === "string" && legacy.trim() !== "";
@@ -131,11 +131,11 @@ export async function loadCompletePartnerUserIds(admin: Admin, role: PartnerRole
   let q = admin.from(partnerKycTable(role)).select("user_id");
 
   for (const { field } of REQUIRED[role]) {
-    // Aadhaar is handled below: front+back OR the pre-0037 combined scan.
+    // Aadhaar is handled below: the front slot OR the pre-0037 combined scan.
     if (LEGACY_AADHAAR_FIELDS.has(field)) continue;
     q = q.not(field, "is", null).neq(field, "");
   }
-  q = q.or("and(aadhar_front_photo.not.is.null,aadhar_back_photo.not.is.null),aadhar_photo.not.is.null");
+  q = q.or("aadhar_front_photo.not.is.null,aadhar_photo.not.is.null");
 
   const { data, error } = await q;
   if (error) throw error;
