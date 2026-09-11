@@ -1,0 +1,161 @@
+name: Deploy to Azure Container Apps
+
+# Builds both images on GitHub's runners and pushes them to Azure Container
+# Registry, then rolls out new revisions on Container Apps.
+#
+# Why build here instead of in Azure: `az acr build` (ACR Tasks) is blocked on
+# Azure for Students subscriptions — it fails with TasksOperationsNotAllowed.
+# GitHub's runners build the same Dockerfiles with no such restriction.
+#
+# Runtime secrets (SUPABASE_SERVICE_ROLE_KEY, RAZORPAY_KEY_SECRET, OTP_PEPPER, …)
+# are NOT stored here. They live as Container Apps secrets, set once from
+# .env.local. This workflow only ships images and triggers migrations, so a
+# compromised CI token cannot read the app's secrets.
+#
+# Required GitHub repo secrets:
+#   AZURE_CREDENTIALS              service principal JSON (contributor on workisto-rg)
+#   NEXT_PUBLIC_SUPABASE_URL       baked into the web image at build time
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY  baked into the web image at build time
+#   NEXT_PUBLIC_RAZORPAY_KEY_ID    baked into the web image (use the LIVE key id)
+
+on:
+  workflow_dispatch:
+  # Enable this once Azure is the live environment and DigitalOcean is retired,
+  # so the two platforms never deploy the same commit simultaneously:
+  # push:
+  #   branches: [main]
+
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+env:
+  RG: workisto-rg
+  ACR: workistoacr
+  ENVIRONMENT: workisto-env
+  API_APP: workisto-api
+  WEB_APP: workisto-web
+  MIGRATE_JOB: workisto-db-migrate
+  # Deterministic from the Container Apps environment's default domain, so the
+  # web image can bake in the API address before the API app exists.
+  API_URL: https://workisto-api.politeocean-070b109b.southeastasia.azurecontainerapps.io
+  WEB_URL: https://workisto-web.politeocean-070b109b.southeastasia.azurecontainerapps.io
+
+jobs:
+  verify:
+    name: Verify (typecheck + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      # Shared must be compiled before the apps can typecheck against its types.
+      - run: npm run build:shared
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    name: Build, push & deploy
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Log in to ACR
+        run: az acr login --name "$ACR"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build & push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ACR }}.azurecr.io/workisto-api:latest
+            ${{ env.ACR }}.azurecr.io/workisto-api:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build & push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ACR }}.azurecr.io/workisto-web:latest
+            ${{ env.ACR }}.azurecr.io/workisto-web:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=
+            NEXT_PUBLIC_SUPABASE_URL=${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+            NEXT_PUBLIC_RAZORPAY_KEY_ID=${{ secrets.NEXT_PUBLIC_RAZORPAY_KEY_ID }}
+            NEXT_PUBLIC_WHATSAPP_OTP_PRIMARY=true
+            API_PROXY_TARGET=${{ env.API_URL }}
+
+      # Migrations run BEFORE the new API image serves traffic — the API can
+      # otherwise ship ahead of its schema and break signup.
+      - name: Run database migrations
+        run: |
+          if az containerapp job show -n "$MIGRATE_JOB" -g "$RG" >/dev/null 2>&1; then
+            az containerapp job update -n "$MIGRATE_JOB" -g "$RG" \
+              --image "$ACR.azurecr.io/workisto-api:${{ github.sha }}" -o none
+            az containerapp job start -n "$MIGRATE_JOB" -g "$RG" -o none
+            echo "Migration job started; waiting for completion..."
+            for i in $(seq 1 40); do
+              status=$(az containerapp job execution list -n "$MIGRATE_JOB" -g "$RG" \
+                --query "sort_by([],&properties.startTime)[-1].properties.status" -o tsv)
+              echo "  attempt $i: $status"
+              case "$status" in
+                Succeeded) exit 0 ;;
+                Failed|Degraded) echo "Migration FAILED — not deploying"; exit 1 ;;
+              esac
+              sleep 15
+            done
+            echo "Timed out waiting for migration"; exit 1
+          else
+            echo "Migration job not created yet — skipping."
+          fi
+
+      - name: Deploy API
+        run: |
+          if az containerapp show -n "$API_APP" -g "$RG" >/dev/null 2>&1; then
+            az containerapp update -n "$API_APP" -g "$RG" \
+              --image "$ACR.azurecr.io/workisto-api:${{ github.sha }}" -o none
+          else
+            echo "API app not created yet — image pushed, skipping rollout."
+          fi
+
+      - name: Deploy web
+        run: |
+          if az containerapp show -n "$WEB_APP" -g "$RG" >/dev/null 2>&1; then
+            az containerapp update -n "$WEB_APP" -g "$RG" \
+              --image "$ACR.azurecr.io/workisto-web:${{ github.sha }}" -o none
+          else
+            echo "Web app not created yet — image pushed, skipping rollout."
+          fi
+
+      - name: Post-deploy health check
+        run: |
+          if ! az containerapp show -n "$WEB_APP" -g "$RG" >/dev/null 2>&1; then
+            echo "Apps not created yet — nothing to health check."; exit 0
+          fi
+          for attempt in $(seq 1 30); do
+            web=$(curl -s -o /dev/null -w "%{http_code}" "$WEB_URL/")
+            api=$(curl -s -o /dev/null -w "%{http_code}" "$API_URL/health")
+            echo "attempt $attempt: web=$web api=$api"
+            if [ "$web" = "200" ] && [ "$api" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Health check failed after waiting for rollout"; exit 1
