@@ -54,4 +54,9 @@ COPY --from=builder /app/apps/web/.next/standalone ./
 COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=builder /app/apps/web/public ./apps/web/public
 EXPOSE 3000
-CMD ["node", "apps/web/server.js"]
+# Next's standalone server binds to $HOSTNAME. Orchestrators that set HOSTNAME
+# to the replica/pod id (Azure Container Apps, Kubernetes) override the ENV
+# above, and the server then tries to bind a name that doesn't resolve:
+#   Error: getaddrinfo ENOTFOUND <guid>  →  Failed to start server
+# Setting it inside the shell at startup wins over the injected value.
+CMD ["sh", "-c", "HOSTNAME=0.0.0.0 exec node apps/web/server.js"]
