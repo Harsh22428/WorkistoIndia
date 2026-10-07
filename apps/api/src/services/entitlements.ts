@@ -45,12 +45,6 @@ export async function resolveEmployerPlan(admin: Admin, employer: { current_plan
   return (data as Plan) ?? null;
 }
 
-export async function resolveCandidatePlan(admin: Admin, profile: { current_plan_id?: number | null }): Promise<Plan | null> {
-  if (!profile.current_plan_id) return null;
-  const { data } = await admin.from("plans").select("*").eq("id", profile.current_plan_id).maybeSingle();
-  return (data as Plan) ?? null;
-}
-
 /** Feature-flag check against a resolved plan. Missing plan/flag = no access. */
 export function planHasFeature(plan: Plan | null, flag: string): boolean {
   return !!plan?.feature_flags && (plan.feature_flags as Record<string, unknown>)[flag] === true;
@@ -61,69 +55,6 @@ export function planHasFeature(plan: Plan | null, flag: string): boolean {
 export function isPlanExpired(employer: { current_plan_expiry?: string | null }): boolean {
   if (!employer.current_plan_expiry) return false;
   return new Date(employer.current_plan_expiry).getTime() <= Date.now();
-}
-
-/** Candidate-side mirror of isPlanExpired. NULL expiry (Free / Assisted) never
- *  lapses; paid tiers set current_plan_expiry in grantCandidatePlan. */
-export function isCandidatePlanExpired(profile: { current_plan_expiry?: string | null }): boolean {
-  if (!profile.current_plan_expiry) return false;
-  return new Date(profile.current_plan_expiry).getTime() <= Date.now();
-}
-
-/**
- * True if the candidate's active (non-lapsed) plan carries `flag`. This is the
- * single read used to gate every candidate feature. Reads the profile fresh so
- * it can never be spoofed from the client.
- */
-export async function candidateHasFeature(admin: Admin, userId: number, flag: string): Promise<boolean> {
-  const { data: profile } = await admin
-    .from("candidate_profiles")
-    .select("current_plan_id, current_plan_expiry")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!profile || isCandidatePlanExpired(profile)) return false;
-  const plan = await resolveCandidatePlan(admin, profile);
-  return planHasFeature(plan, flag);
-}
-
-/**
- * Throwing guard for gated candidate routes — the candidate-side counterpart to
- * chargeEmployer. Throws 402 plan_expired when the plan has lapsed, or
- * 402 feature_locked:<flag> when the active plan doesn't include the feature.
- */
-export async function requireCandidateFeature(admin: Admin, userId: number, flag: string): Promise<void> {
-  const { data: profile } = await admin
-    .from("candidate_profiles")
-    .select("current_plan_id, current_plan_expiry")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (profile && isCandidatePlanExpired(profile)) throw new HttpError(402, "plan_expired");
-  const plan = profile ? await resolveCandidatePlan(admin, profile) : null;
-  if (!planHasFeature(plan, flag)) throw new HttpError(402, `feature_locked:${flag}`);
-}
-
-/**
- * Batch-resolve `userId → has-active-flag?` for the crons, which fan out over
- * thousands of candidates and must not issue one plan lookup per row. Loads
- * every distinct plan once and tests each candidate's plan + expiry locally.
- */
-export async function candidatePlanFlagMap(
-  admin: Admin,
-  candidates: Array<{ user_id: number; current_plan_id?: number | null; current_plan_expiry?: string | null }>,
-  flag: string,
-): Promise<Map<number, boolean>> {
-  const planIds = [...new Set(candidates.map((c) => c.current_plan_id).filter((x): x is number => x != null))];
-  const flagByPlan = new Map<number, boolean>();
-  if (planIds.length) {
-    const { data: plans } = await admin.from("plans").select("id, feature_flags").in("id", planIds);
-    for (const p of (plans ?? []) as Plan[]) flagByPlan.set(p.id, planHasFeature(p, flag));
-  }
-  const out = new Map<number, boolean>();
-  for (const c of candidates) {
-    const active = c.current_plan_id != null && !isCandidatePlanExpired(c) && flagByPlan.get(c.current_plan_id) === true;
-    out.set(c.user_id, active);
-  }
-  return out;
 }
 
 /**

@@ -30,8 +30,7 @@ export default function Saved() {
   });
   const apply = useMutation({
     mutationFn: (id: number) => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: id }) }),
-    // Free apply → show plan comparison (prices revealed there).
-    onSuccess: () => router.push("/candidate/booster?applied=1"),
+    onSuccess: () => router.push("/candidate/applications"),
   });
 
   const saved: Saved[] = data?.saved ?? [];

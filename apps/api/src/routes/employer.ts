@@ -29,11 +29,6 @@ const uploadLogo = multer({
   fileFilter: (_req, file, cb) => cb(null, LOGO_MIMES.includes(file.mimetype)),
 });
 
-// Max free (non-highlighted) candidates surfaced in a single search response.
-// Paid/highlighted candidates are always shown above and in full; free ones are
-// visible but throttled below this cap. Tune for the funnel.
-const FREE_VISIBILITY_CAP = 10;
-
 async function myEmployer(userId: number) {
   const { data, error } = await supabaseAdmin().from("employers").select("*").eq("user_id", userId).single();
   if (error || !data) throw new HttpError(404, "employer_not_found");
@@ -484,33 +479,12 @@ r.get("/search-candidates", async (req, res, next) => {
     const { skills, location, min_exp } = z.object({
       skills: z.string().optional(), location: z.string().optional(), min_exp: z.coerce.number().optional(),
     }).parse(req.query);
-    // Throttled-free visibility (candidate Pricing v3): paid/highlighted
-    // candidates rank on top and are fully shown; free candidates remain visible
-    // (Free plan promises "Employer visibility") but are de-prioritised AND
-    // capped below the paid ones. boost_status is the paid-visible signal — the
-    // boost_expiry cron clears it when a plan lapses.
     const COLUMNS = "id, user_id, education, experience_years, skills, current_location, preferred_location, preferred_locations, expected_salary, profile_score, boost_status, verified, users!inner(id, name)";
-    const withFilters = (base: any) => {
-      let q = base;
-      if (location) q = q.ilike("current_location", `%${location}%`);
-      if (min_exp !== undefined) q = q.gte("experience_years", min_exp);
-      if (skills) q = q.contains("skills", skills.split(","));
-      return q;
-    };
-    const admin = supabaseAdmin();
-    const { data: boosted } = await withFilters(
-      admin.from("candidate_profiles").select(COLUMNS)
-        .eq("boost_status", true)
-        .order("profile_score", { ascending: false })
-        .limit(50),
-    );
-    const { data: free } = await withFilters(
-      admin.from("candidate_profiles").select(COLUMNS)
-        .eq("boost_status", false)
-        .order("profile_score", { ascending: false })
-        .limit(FREE_VISIBILITY_CAP),
-    );
-    const candidates = [...(boosted ?? []), ...(free ?? [])].slice(0, 50);
+    let q = supabaseAdmin().from("candidate_profiles").select(COLUMNS);
+    if (location) q = q.ilike("current_location", `%${location}%`);
+    if (min_exp !== undefined) q = q.gte("experience_years", min_exp);
+    if (skills) q = q.contains("skills", skills.split(","));
+    const { data: candidates } = await q.order("profile_score", { ascending: false }).limit(50);
     res.json({ candidates });
   } catch (e) { next(e); }
 });

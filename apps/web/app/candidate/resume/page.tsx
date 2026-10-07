@@ -8,20 +8,15 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 
-// Each template needs Resume Maker; HR/ATS formats need their own plan flag.
 const TEMPLATES = [
-  { v: "simple", l: "Simple ATS", d: "Clean black-on-white. Best for parsers.", flag: "resume_maker" },
-  { v: "modern", l: "Modern", d: "Two-column with subtle blue accents.", flag: "resume_maker" },
-  { v: "corporate", l: "Corporate (HR)", d: "Formal serif HR-format layout.", flag: "hr_cv" },
-  { v: "ats", l: "ATS-optimised", d: "Parser-perfect, Premium format.", flag: "ats_cv" },
+  { v: "simple", l: "Simple ATS", d: "Clean black-on-white. Best for parsers." },
+  { v: "modern", l: "Modern", d: "Two-column with subtle blue accents." },
+  { v: "corporate", l: "Corporate (HR)", d: "Formal serif HR-format layout." },
+  { v: "ats", l: "ATS-optimised", d: "Parser-perfect, Premium format." },
 ] as const;
 
 export default function ResumePage() {
   const { data, refetch } = useQuery({ queryKey: ["candidate-resume"], queryFn: () => api("/api/candidate/resume") });
-  const { data: ent } = useQuery({ queryKey: ["candidate-ent"], queryFn: () => api("/api/candidate/entitlements") });
-  const features: Record<string, boolean> = ent?.features ?? {};
-  const hasResumeMaker = features.resume_maker === true;
-  const tplLocked = (t: (typeof TEMPLATES)[number]) => !hasResumeMaker || features[t.flag] !== true;
   const [tab, setTab] = useState<"upload" | "generate">("upload");
   const [tpl, setTpl] = useState<"simple" | "modern" | "corporate" | "ats">("simple");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -82,10 +77,8 @@ export default function ResumePage() {
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {TEMPLATES.map((t) => {
                   const active = tpl === t.v;
-                  const locked = tplLocked(t);
                   return (
-                    <button key={t.v} type="button" onClick={() => setTpl(t.v)} className={`relative rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 hover:border-ink-200"} ${locked ? "opacity-60" : ""}`}>
-                      {locked && <span className="absolute right-2 top-2"><Badge tone="muted">🔒 Plan</Badge></span>}
+                    <button key={t.v} type="button" onClick={() => setTpl(t.v)} className={`relative rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 hover:border-ink-200"}`}>
                       <div className="aspect-[3/4] overflow-hidden rounded-lg border border-ink-100 bg-white">
                         <div className={`h-full w-full ${t.v === "modern" ? "bg-gradient-to-r from-brand-100 via-white to-white" : t.v === "corporate" ? "bg-[linear-gradient(to_right,#1e293b_25%,white_25%)]" : "bg-white"}`}>
                           <div className="space-y-1 p-3">
@@ -107,16 +100,8 @@ export default function ResumePage() {
                 })}
               </div>
             </div>
-            {tplLocked(TEMPLATES.find((t) => t.v === tpl)!) ? (
-              <a href="/candidate/booster" className="inline-flex"><Button leftIcon={<Icon.Sparkles size={14} />}>Unlock Resume Maker — upgrade</Button></a>
-            ) : (
-              <Button onClick={() => generate.mutate()} loading={generate.isPending} leftIcon={<Icon.Sparkles size={14} />}>Generate PDF</Button>
-            )}
-            {generate.isError && (
-              <p className="text-sm text-danger-600">
-                This template needs a higher plan. <a href="/candidate/booster" className="link font-semibold">See plans →</a>
-              </p>
-            )}
+            <Button onClick={() => generate.mutate()} loading={generate.isPending} leftIcon={<Icon.Sparkles size={14} />}>Generate PDF</Button>
+            {generate.isError && <p className="text-sm text-danger-600">Couldn&apos;t generate the PDF. Try again.</p>}
             {generate.data?.url && (
               <a className="link inline-flex items-center gap-1 text-sm" href={generate.data.url} target="_blank" rel="noreferrer">
                 <Icon.Download size={14} /> Download generated PDF

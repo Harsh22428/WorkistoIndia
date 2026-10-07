@@ -81,18 +81,6 @@ export default function Analyzer() {
         </div>
       </Card>
 
-      {data?.tips_locked && (
-        <Card>
-          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="font-semibold text-ink-900">🔒 Score improvement tips</div>
-              <p className="text-sm text-ink-500">See exactly what to fix — suggestions and missing keywords — with a Basic plan or higher.</p>
-            </div>
-            <Button href="/candidate/booster" size="sm" leftIcon={<Icon.Sparkles size={14} />}>Unlock tips</Button>
-          </div>
-        </Card>
-      )}
-
       {Array.isArray(a.suggestions) && a.suggestions.length > 0 && (
         <Card>
           <CardHeader title="Suggestions" description="Quick wins to raise your score." />

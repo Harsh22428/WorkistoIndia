@@ -67,9 +67,6 @@ r.get("/dashboard", async (req, res, next) => {
       // centre handing out a code would be collecting signups it can't be paid
       // for, and the code itself may not survive a rejected application.
       verification_status: kycQ.profile?.verification_status ?? "pending",
-      // ARC only: the one-time ₹249 activation fee. NULL until an admin
-      // confirms the UPI payment against the bank statement.
-      activation_paid: Boolean(kycQ.profile?.activation_paid_at),
     });
   } catch (e) { next(e); }
 });

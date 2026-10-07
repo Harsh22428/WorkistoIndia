@@ -1,5 +1,4 @@
 import { supabaseAdmin } from "../lib/supabase";
-import { candidatePlanFlagMap } from "./entitlements";
 
 type BotState = "idle" | "await_city" | "await_action" | "await_apply_name";
 type BotMode = "jobs" | "walkin" | "alert";
@@ -217,28 +216,8 @@ export async function whatsappDailyAlertCron() {
   const { data: subs } = await admin.from("whatsapp_alert_subscriptions").select("phone, city").eq("active", true);
   if (!subs?.length) return { sent: 0 };
 
-  // WhatsApp Job Alert is a paid feature for REGISTERED candidates: a subscriber
-  // whose phone maps to an account must hold the whatsapp_alert flag. Anonymous
-  // bot subscribers (no account) keep getting alerts — that's the lead funnel.
-  const phones = subs.map((s) => s.phone);
-  const { data: users } = await admin.from("users").select("id, mobile").in("mobile", phones);
-  const userByPhone = new Map<string, number>();
-  for (const u of users ?? []) if ((u as any).mobile) userByPhone.set((u as any).mobile, (u as any).id);
-  let alertOk = new Map<number, boolean>();
-  if (users?.length) {
-    const { data: profiles } = await admin.from("candidate_profiles")
-      .select("user_id, current_plan_id, current_plan_expiry")
-      .in("user_id", users.map((u: any) => u.id));
-    alertOk = await candidatePlanFlagMap(admin, (profiles ?? []) as any, "whatsapp_alert");
-  }
-  const allowed = (phone: string) => {
-    const uid = userByPhone.get(phone);
-    return uid == null ? true : alertOk.get(uid) === true; // anonymous → allow; registered → require flag
-  };
-
   let sent = 0;
   for (const sub of subs) {
-    if (!allowed(sub.phone)) continue;
     try {
       const jobs = await fetchJobs(sub.city);
       if (!jobs.length) continue;

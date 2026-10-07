@@ -4,46 +4,11 @@
 -- ============================================================
 
 -- ============================================================
--- Pricing v2 (see docs/PRD-pricing-plans.md)
--- Candidate and employer families are fully separate. Employer tiers carry
--- NO validity (duration = NULL). Basic ₹249 is "free during promo" via
--- price = 0 + list_price = 249 (strike-through in UI).
+-- Pricing (see docs/PRD-pricing-plans.md)
+-- Only employers pay. Candidates and ARC partners have no plans (0041).
+-- Basic ₹249 is "free during promo" via price = 0 + list_price = 249
+-- (strike-through in UI).
 -- ============================================================
-
--- ---------- Candidate à-la-carte services (unchanged, standalone) ----------
-INSERT INTO public.plans (plan_key, plan_name, price, duration, features, plan_type, payment_type) VALUES
-  ('ats_resume_generator', 'ATS Resume Generator',            149, NULL, ARRAY['Corporate/Modern/Simple templates','PDF download','Unlimited regeneration'], 'candidate', 'resume_generator'),
-  ('resume_analyzer',      'Resume Analyzer',                  99, NULL, ARRAY['Keyword match score','Section-wise scoring','Actionable suggestions'], 'candidate', 'resume_analyzer'),
-  ('resume_rewrite',       'Professional Resume Rewrite',     499, NULL, ARRAY['Expert-written resume','ATS-optimized','2 revisions'], 'candidate', 'resume_service'),
-  ('interview_prep',       'Interview Preparation',           299, NULL, ARRAY['Mock interview','Role-specific Q&A','Feedback report'], 'candidate', 'interview_prep'),
-  ('career_boost_pack',    'Career Boost Pack (Bundle)',      699, 7,    ARRAY['Resume Generator','Resume Analyzer','7-day Boost','Interview Prep'], 'candidate', 'career_boost_pack')
-ON CONFLICT (plan_key) DO UPDATE SET price = EXCLUDED.price, features = EXCLUDED.features;
-
--- ---------- Candidate plan tiers (v2) ----------
-INSERT INTO public.plans
-  (plan_key, plan_name, price, list_price, duration, highlight_days, tier, plan_type, payment_type, is_credit_based, is_contact_sales, feature_flags, features)
-VALUES
-  ('cand_free',        'Free',     0,    NULL, NULL, NULL, 'free',     'candidate', 'plan_subscription', FALSE, FALSE,
-     '{}'::jsonb,
-     ARRAY['Unlimited job apply','Listed in employer search (below upgraded profiles)','Job search']),
-  ('cand_starter_99',  'Basic (Profile Upgrade Plan)',  59,   99,   30,   30,   'starter',  'candidate', 'plan_subscription', FALSE, FALSE,
-     '{"active_tag":true,"profile_score":true,"score_tips":true,"resume_maker":true,"job_alert":true}'::jsonb,
-     ARRAY['Unlimited job apply','Active Profile tag','30-day Profile Highlight','Profile Strength Score','Score improvement tips','Resume Maker','Job Alert — Notify me']),
-  ('cand_pro_249',     'Recommended (For More Calls)',      159,  249,  30,   30,   'pro',      'candidate', 'plan_subscription', FALSE, FALSE,
-     '{"active_tag":true,"profile_score":true,"score_tips":true,"resume_maker":true,"job_alert":true,"verified_filter":true,"whatsapp_alert":true,"verified_badge":true,"hr_cv":true,"visibility_booster":true}'::jsonb,
-     ARRAY['Everything in Basic','30-day Profile Highlight','Visibility Booster','Verified Job Search Filter','WhatsApp Job Alert','Verified Candidate Badge (Phone + Email)','HR-format CV']),
-  ('cand_premium_599', 'Premium (Career Accelerator)',  399,  599,  45,   45,   'premium',  'candidate', 'plan_subscription', FALSE, FALSE,
-     '{"active_tag":true,"profile_score":true,"score_tips":true,"resume_maker":true,"job_alert":true,"verified_filter":true,"whatsapp_alert":true,"verified_badge":true,"hr_cv":true,"visibility_booster":true,"direct_shortlist":true,"ats_cv":true,"priority_interview":true,"profile_booster":true}'::jsonb,
-     ARRAY['Everything in Recommended','45-day Profile Highlight','Visibility Booster','Direct Shortlist Queue','HR-format ATS-optimised CV','Priority Interview Slot (assisted by our team)','Profile Booster']),
-  ('cand_assisted_999','Assisted', 999,  NULL, NULL, NULL, 'assisted', 'candidate', 'plan_subscription', FALSE, FALSE,
-     '{"assisted_support":true,"fast_interview":true}'::jsonb,
-     ARRAY['Assisted support by our team','Fastest interview scheduling'])
-ON CONFLICT (plan_key) DO UPDATE SET
-  plan_name = EXCLUDED.plan_name,
-  price = EXCLUDED.price, list_price = EXCLUDED.list_price, duration = EXCLUDED.duration,
-  highlight_days = EXCLUDED.highlight_days, tier = EXCLUDED.tier, payment_type = EXCLUDED.payment_type,
-  is_credit_based = EXCLUDED.is_credit_based, is_contact_sales = EXCLUDED.is_contact_sales,
-  feature_flags = EXCLUDED.feature_flags, features = EXCLUDED.features, active = TRUE;
 
 -- ---------- Employer plan tiers (v3) — self-contained bundles WITH validity ----------
 -- duration = plan validity in days (NULL = no expiry, Free only).
@@ -102,6 +67,7 @@ ON CONFLICT (plan_key) DO UPDATE SET price = EXCLUDED.price, features = EXCLUDED
 -- Retire legacy v1 tier/boost packs so they no longer surface on pricing pages.
 UPDATE public.plans SET active = FALSE
   WHERE plan_key IN ('emp_basic','emp_standard','emp_premium','profile_boost_3','profile_boost_7','profile_boost_30');
+UPDATE public.plans SET active = FALSE WHERE plan_type IN ('candidate', 'partner');
 
 -- Notification templates (EN/HI)
 INSERT INTO public.notification_templates (key, title_en, body_en, title_hi, body_hi, type) VALUES
@@ -111,7 +77,6 @@ INSERT INTO public.notification_templates (key, title_en, body_en, title_hi, bod
   ('app_interview',     'Interview scheduled', 'Interview scheduled for {{date}} — {{details}}', 'इंटरव्यू तय हुआ', 'इंटरव्यू {{date}} को — {{details}}', 'interview'),
   ('app_hired',         'Congratulations!',    'Congratulations! You''ve been hired at {{company}}!', 'बधाई हो!', 'बधाई हो! आप {{company}} में हायर हो गए!', 'application_update'),
   ('app_rejected',      'Application update',  'Your application for {{job_title}} was not selected.', 'आवेदन अपडेट', '{{job_title}} के लिए आपका आवेदन चयनित नहीं हुआ।', 'application_update'),
-  ('boost_upsell',      'Boost your profile',  'Your profile appeared in {{n}} searches today. Boost to reach more recruiters.', 'प्रोफाइल बूस्ट करें', 'आज आपकी प्रोफाइल {{n}} बार दिखी। अधिक रिक्रूटर तक पहुँचने के लिए बूस्ट करें।', 'profile_view'),
   ('employer_inactive', 'Candidates waiting',  'You have {{n}} matching candidates waiting. Log in to connect.', 'उम्मीदवार प्रतीक्षारत', '{{n}} मैचिंग उम्मीदवार आपकी प्रतीक्षा में हैं।', 'system'),
   ('superadmin_anomaly_alert', 'Partner anomaly detected', '{{n}} partner(s) flagged for review: {{detail}}', 'पार्टनर अनियमितता', '{{n}} पार्टनर समीक्षा के लिए चिह्नित: {{detail}}', 'system')
 ON CONFLICT (key) DO NOTHING;

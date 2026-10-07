@@ -17,7 +17,6 @@ export default function CandidateHome() {
   const { data: views } = useQuery({ queryKey: ["candidate-views"], queryFn: () => api("/api/candidate/profile-views") });
 
   const score = profile?.profile?.profile_score ?? 0;
-  const boost = profile?.profile?.boost_status;
   const appsList = apps?.applications ?? [];
   const recsList = recs?.results ?? [];
   // Clamp: legacy profiles saved onboarding_step up to 6 (old Locations step).
@@ -81,24 +80,11 @@ export default function CandidateHome() {
       )}
 
       {/* KPI grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Applications" value={appsList.length} icon={<Icon.Calendar size={16} />} tone="brand" hint="Last 30 days" />
         <Stat label="AI Matches" value={recsList.length} icon={<Icon.Sparkles size={16} />} tone="accent" hint="Refreshed hourly" />
         <Stat label="Profile views" value={views?.total ?? 0} icon={<Icon.Eye size={16} />} tone="success" hint="By recruiters" />
-        <Stat label="Boost" value={boost ?? "Inactive"} icon={<Icon.Rocket size={16} />} tone="warning" hint={boost ? "Ends in 6 days" : "Not active"} />
       </div>
-
-      {/* Boost upsell */}
-      {!boost && (views?.total ?? 0) >= 5 && (
-        <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-accent-100 bg-accent-50 p-4 md:p-5">
-          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-accent text-white"><Icon.Rocket /></div>
-          <div className="min-w-0 flex-1">
-            <div className="font-display text-base font-semibold text-ink-900">Your profile is getting noticed!</div>
-            <div className="text-sm text-ink-600">Boost it to surface above other candidates and get noticed by 10× more recruiters.</div>
-          </div>
-          <Button href="/candidate/booster" variant="accent">Boost now</Button>
-        </div>
-      )}
 
       {/* Two-up: recs + applications */}
       <div className="grid gap-4 lg:grid-cols-2">

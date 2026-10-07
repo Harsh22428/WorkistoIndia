@@ -9,7 +9,6 @@ const NAV: NavItem[] = [
   { href: "/candidate/recommended", label: "Recommended Jobs", labelKey: "recommended", icon: <Icon.Briefcase size={16} />, group: "Jobs" },
   { href: "/candidate/applications", label: "Applications", labelKey: "applications", icon: <Icon.Calendar size={16} />, group: "Jobs" },
   { href: "/candidate/saved", label: "Saved Jobs", labelKey: "saved", icon: <Icon.Bookmark size={16} />, group: "Jobs" },
-  { href: "/candidate/booster", label: "Profile Booster", labelKey: "booster", icon: <Icon.Rocket size={16} />, group: "Premium" },
   { href: "/candidate/notifications", label: "Notifications", labelKey: "notifications", icon: <Icon.Bell size={16} />, group: "Account" },
   { href: "/candidate/analytics", label: "Analytics", labelKey: "analytics", icon: <Icon.Eye size={16} />, group: "Account" },
 ];

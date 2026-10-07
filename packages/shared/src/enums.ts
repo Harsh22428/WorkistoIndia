@@ -71,20 +71,12 @@ export type Gender = (typeof GENDERS)[number];
 export const CANDIDATE_TYPES = ["fresher", "experienced"] as const;
 export type CandidateType = (typeof CANDIDATE_TYPES)[number];
 
+// Only employers pay. Candidate plans/services and the ARC activation fee
+// were removed (0041); their values remain in the DB enum for old rows.
 export const PAYMENT_TYPES = [
-  "profile_boost",
-  "resume_service",
   "employer_credits",
   "featured_job",
-  "resume_generator",
-  "resume_analyzer",
-  "interview_prep",
-  "career_boost_pack",
-  // Pricing v2: a candidate or employer buying a plan tier (see docs/PRD-pricing-plans.md).
   "plan_subscription",
-  // One-time ₹249 charge an ARC centre pays to activate its account, taken at
-  // the end of registration. Priced from the `arc_activation` plan row (0039).
-  "arc_activation",
 ] as const;
 export type PaymentType = (typeof PAYMENT_TYPES)[number];
 
@@ -96,11 +88,7 @@ export const EMPLOYER_CREDIT_COST = {
   cv_download: 2,
 } as const;
 
-// Pricing v2 — plan tier keys. Candidate and employer tiers are intentionally
-// disjoint; nothing reads across the two families.
-export const CANDIDATE_TIERS = ["free", "starter", "pro", "premium", "assisted"] as const;
-export type CandidateTier = (typeof CANDIDATE_TIERS)[number];
-
+// Employer plan tier keys.
 export const EMPLOYER_TIERS = ["free", "basic", "standard", "most_popular", "smart", "corporate", "assisted"] as const;
 export type EmployerTier = (typeof EMPLOYER_TIERS)[number];
 

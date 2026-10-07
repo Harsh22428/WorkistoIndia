@@ -1,11 +1,10 @@
 import { Router } from "express";
 import crypto from "node:crypto";
 import multer from "multer";
-import { authJwt } from "../middleware/auth";
+import { authJwt, requireRole } from "../middleware/auth";
 import { CreateOrderSchema, QrSubmitSchema } from "@workisto/shared";
 import { supabaseAdmin } from "../lib/supabase";
 import { HttpError } from "../middleware/error";
-import { activateAfterPayment } from "../services/paymentActivation";
 import { paymentScreenshotsBucket, resolvePaymentScreenshotUrl } from "../lib/storage";
 
 const r = Router();
@@ -68,7 +67,8 @@ async function uploadScreenshot(
 // All routes below require a logged-in user.
 r.use(authJwt);
 
-r.post("/create-order", async (req, res, next) => {
+// Only employers pay — candidates and ARC partners have no paid plans.
+r.post("/create-order", requireRole("employer"), async (req, res, next) => {
   try {
     const input = CreateOrderSchema.parse(req.body);
     const admin = supabaseAdmin();
@@ -77,7 +77,7 @@ r.post("/create-order", async (req, res, next) => {
     // Every paid benefit requires a plan_id, so plan_id is mandatory here.
     if (!input.plan_id) throw new HttpError(400, "plan_id_required");
     const { data: planRow } = await admin.from("plans").select("*").eq("id", input.plan_id).single();
-    if (!planRow || !planRow.active) throw new HttpError(404, "plan_not_found");
+    if (!planRow || !planRow.active || planRow.plan_type !== "employer") throw new HttpError(404, "plan_not_found");
     const amount = Number(planRow.price);
     if (!(amount > 0)) throw new HttpError(400, "invalid_amount");
 

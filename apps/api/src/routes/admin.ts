@@ -457,7 +457,9 @@ r.post("/feature-job", async (req, res, next) => {
 // re-activate disabled ones. Admin-guarded via the router's authJwt+requireAdmin.
 r.get("/services", async (_req, res, next) => {
   try {
-    const { data, error } = await supabaseAdmin().from("plans").select("*").order("price");
+    // Only employer plans are sellable; candidate/partner rows are kept for
+    // payment history but never offered again (0041).
+    const { data, error } = await supabaseAdmin().from("plans").select("*").eq("plan_type", "employer").order("price");
     if (error) throw error;
     res.json({ plans: data ?? [] });
   } catch (e) { next(e); }
@@ -466,7 +468,8 @@ r.get("/services", async (_req, res, next) => {
 r.put("/services/:id", async (req, res, next) => {
   try {
     const input = z.object({ price: z.number().optional(), active: z.boolean().optional(), features: z.array(z.string()).optional() }).parse(req.body);
-    const { data } = await supabaseAdmin().from("plans").update(input).eq("id", req.params.id).select().single();
+    const { data } = await supabaseAdmin().from("plans").update(input).eq("id", req.params.id).eq("plan_type", "employer").select().single();
+    if (!data) throw new HttpError(404, "plan_not_found");
     await logAdmin(req.user!.id, "update_plan", "plan", Number(req.params.id), input);
     res.json({ plan: data });
   } catch (e) { next(e); }
@@ -489,7 +492,7 @@ r.get("/arc", async (_req, res, next) => {
       .from("users")
       // Disambiguated FK: arc_profiles references users twice (user_id and
       // verified_by), so an unqualified embed is ambiguous and 300s.
-      .select("id, name, email, mobile, status, created_at, referral_code, arc_profiles!arc_profiles_user_id_fkey(id, center_name, address, center_reg_number, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, kyc_submitted_at, activation_paid_at, created_at)")
+      .select("id, name, email, mobile, status, created_at, referral_code, arc_profiles!arc_profiles_user_id_fkey(id, center_name, address, center_reg_number, gst_number, aadhar_number, pan_number, verification_status, rejection_reason, verified_at, kyc_submitted_at, created_at)")
       .eq("role", "registration_partner")
       .order("created_at", { ascending: false });
     if (error) throw error;
@@ -510,11 +513,6 @@ r.get("/arc", async (_req, res, next) => {
         rejection_reason: p?.rejection_reason ?? null,
         verified_at: p?.verified_at ?? null,
         kyc_complete: complete.has(Number(u.id)),
-        // The ₹249 activation fee. Stamped only when an admin approves the UPI
-        // payment in the QR Payments queue, so this is the reviewer's signal
-        // that the money is actually in before they verify the centre.
-        activation_paid: Boolean(p?.activation_paid_at),
-        activation_paid_at: p?.activation_paid_at ?? null,
         created_at: p?.created_at ?? u.created_at,
         referral_code: u.referral_code,
         users: { name: u.name, email: u.email, mobile: u.mobile, status: u.status },
@@ -540,46 +538,10 @@ r.get("/arc/:id", async (req, res, next) => {
     if (!p) throw new HttpError(404, "arc_not_found");
     if (reveal) await logAdmin(req.user!.id, "reveal_arc_aadhaar", "arc_profile", id);
 
-    // The ₹249 activation fee, so a reviewer can see the money before approving
-    // the centre. Looked up by user rather than by arc_profiles.
-    // activation_payment_id, because that id is only written once the payment is
-    // approved — a submission still sitting in the QR queue has to be visible
-    // too, otherwise the reviewer can't tell "not paid" from "waiting on us".
-    const admin = supabaseAdmin();
-    const { data: payRow } = await admin
-      .from("payments")
-      .select("id, amount, payment_status, created_at")
-      .eq("user_id", p.user_id)
-      .eq("payment_type", "arc_activation")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    let qrRow: any = null;
-    if (payRow) {
-      const { data } = await admin
-        .from("qr_payment_details")
-        .select("utr_submitted, submitted_at, verified_at, rejected_at, rejection_reason")
-        .eq("payment_id", payRow.id)
-        .maybeSingle();
-      qrRow = data ?? null;
-    }
-
     res.json({ arc: {
       ...p,
       aadhar_number: reveal ? p.aadhar_number : maskAadhaar(p.aadhar_number),
       pan_number: reveal ? p.pan_number : maskPan(p.pan_number),
-      activation: {
-        paid: Boolean(p.activation_paid_at),
-        paid_at: p.activation_paid_at ?? null,
-        payment_id: payRow?.id ?? null,
-        amount: payRow ? Number(payRow.amount) : null,
-        payment_status: payRow?.payment_status ?? null,
-        utr: qrRow?.utr_submitted ?? null,
-        submitted_at: qrRow?.submitted_at ?? null,
-        rejected_at: qrRow?.rejected_at ?? null,
-        rejection_reason: qrRow?.rejection_reason ?? null,
-      },
     } });
   } catch (e) { next(e); }
 });
