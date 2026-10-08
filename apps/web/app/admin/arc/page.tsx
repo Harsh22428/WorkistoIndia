@@ -16,20 +16,6 @@ type Arc = {
   user_id?: number;
   kyc_complete?: boolean;
   referral_code?: string | null;
-  activation_paid?: boolean;
-  activation_paid_at?: string | null;
-  // Detail endpoint only — the ₹249 activation fee and its UPI submission.
-  activation?: {
-    paid: boolean;
-    paid_at?: string | null;
-    payment_id?: number | null;
-    amount?: number | null;
-    payment_status?: string | null;
-    utr?: string | null;
-    submitted_at?: string | null;
-    rejected_at?: string | null;
-    rejection_reason?: string | null;
-  };
   center_name?: string;
   address?: string;
   center_reg_number?: string;
@@ -85,18 +71,6 @@ export default function AdminArc() {
       // application in progress. The two are still told apart in the row's
       // action cell, which offers nothing to open until documents exist.
       render: (r) => <Badge tone={statusTone(r.verification_status)}>{r.verification_status ?? "pending"}</Badge>,
-    },
-    {
-      // ₹249 activation fee. Verifying a centre that hasn't paid is the mistake
-      // this column exists to prevent, so it sits next to the status.
-      key: "activation_paid",
-      header: "Fee",
-      sortable: true,
-      noSearch: true,
-      sortValue: (r) => (r.activation_paid ? 1 : 0),
-      render: (r) => (r.activation_paid
-        ? <Badge tone="success">paid</Badge>
-        : <Badge tone="muted">unpaid</Badge>),
     },
     { key: "created_at", header: "Applied", sortable: true, noSearch: true, sortValue: (r) => (r.created_at ? new Date(r.created_at) : null), render: (r) => (r.created_at ? new Date(r.created_at).toLocaleDateString() : "—") },
     {
@@ -245,12 +219,6 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
           {/* Legacy: centre photo was collected before PAN/Aadhaar photos replaced it (0029) */}
           {arc.center_photo && <PhotoBlock label="Centre photo" src={arc.center_photo} />}
 
-          {/* Activation fee — shown right above the approve/reject controls so
-              the reviewer sees whether the ₹249 actually landed before acting.
-              The payment itself is approved in the QR Payments queue; this is
-              read-only context. */}
-          <ActivationBlock activation={arc.activation} />
-
           {arc.verification_status === "rejected" && arc.rejection_reason && (
             <Field label="Rejection reason" value={arc.rejection_reason} />
           )}
@@ -306,55 +274,6 @@ function ArcDetailDrawer({ id, onClose }: { id: number | null; onClose: () => vo
         </div>
       )}
     </Drawer>
-  );
-}
-
-// ₹249 account activation fee, as seen by an ARC reviewer. Three states worth
-// telling apart: nothing submitted, submitted and sitting in the QR Payments
-// queue, and confirmed. Approving a centre that hasn't paid — or whose payment
-// was rejected — is the mistake this is here to prevent.
-function ActivationBlock({ activation }: { activation?: Arc["activation"] }) {
-  const a = activation;
-  const submitted = Boolean(a?.utr) && !a?.paid && !a?.rejected_at;
-
-  return (
-    <div className="rounded-xl border border-ink-200 p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-xs font-semibold uppercase tracking-wide text-ink-400">Activation fee</div>
-        {a?.paid
-          ? <Badge tone="success">paid</Badge>
-          : a?.rejected_at
-            ? <Badge tone="danger">payment rejected</Badge>
-            : submitted
-              ? <Badge tone="warning">awaiting verification</Badge>
-              : <Badge tone="muted">not paid</Badge>}
-      </div>
-
-      <div className="mt-2 space-y-1 text-sm text-ink-700">
-        <div>
-          Amount:{" "}
-          <span className="font-semibold text-ink-900">
-            {a?.amount != null ? `₹${a.amount.toLocaleString("en-IN")}` : "₹249"}
-          </span>
-        </div>
-        {a?.utr && <div>UTR: <span className="font-mono">{a.utr}</span></div>}
-        {a?.paid_at && <div className="text-ink-500">Confirmed {new Date(a.paid_at).toLocaleString()}</div>}
-        {!a?.paid && submitted && a?.submitted_at && (
-          <div className="text-ink-500">Submitted {new Date(a.submitted_at).toLocaleString()}</div>
-        )}
-        {a?.rejected_at && a?.rejection_reason && (
-          <div className="text-danger-700">Reason: {a.rejection_reason}</div>
-        )}
-      </div>
-
-      {!a?.paid && (
-        <p className="mt-2 text-2xs text-ink-400">
-          {submitted
-            ? "Approve the payment in QR Payments — this updates automatically."
-            : "This centre hasn't paid the activation fee yet."}
-        </p>
-      )}
-    </div>
   );
 }
 

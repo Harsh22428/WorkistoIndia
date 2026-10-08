@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
-import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { Stat } from "@/components/ui/Stat";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -12,7 +11,7 @@ import { Icon } from "@/components/ui/Icon";
 
 export default function PartnerHome() {
   const t = useTranslations("partner");
-  const { data, refetch } = useQuery({ queryKey: ["partner-dash"], queryFn: () => api("/api/partner/dashboard") });
+  const { data } = useQuery({ queryKey: ["partner-dash"], queryFn: () => api("/api/partner/dashboard") });
   const d: any = data ?? {};
   const isBd = d.role === "bd_partner";
   const isArc = d.role === "registration_partner";
@@ -25,28 +24,6 @@ export default function PartnerHome() {
   // obscured until then rather than being handed out and later withdrawn.
   const verified = d.verification_status === "verified";
   const referralLocked = Boolean(data) && !verified;
-
-  // ARC only: the one-time ₹249 activation fee. Someone who skipped it at
-  // registration pays here, so leaving step 4 is never a dead end.
-  const [payLoading, setPayLoading] = useState(false);
-  const [payErr, setPayErr] = useState("");
-  const { pay, qrModal } = usePaymentFlow();
-  const needsActivation = isArc && data && d.activation_paid === false;
-
-  async function payActivation() {
-    setPayErr(""); setPayLoading(true);
-    try {
-      const { plans } = await api<{ plans: { id: number; plan_key: string }[] }>("/api/plans?plan_type=partner");
-      const plan = (plans ?? []).find((p) => p.plan_key === "arc_activation");
-      if (!plan) throw new Error("Activation plan is unavailable. Please contact support.");
-      await pay(
-        { plan_id: plan.id, payment_type: "arc_activation" },
-        { onSuccess: () => refetch(), onDismiss: () => refetch(), onError: (m) => setPayErr(m) },
-      );
-    } catch (e: any) {
-      setPayErr(e?.message ?? "Couldn't start the payment. Please try again.");
-    } finally { setPayLoading(false); }
-  }
 
   return (
     <div className="space-y-6">
@@ -68,25 +45,6 @@ export default function PartnerHome() {
               </p>
             </div>
             <Button href="/partner/complete-kyc" className="shrink-0">Complete now</Button>
-          </div>
-        </div>
-      )}
-
-      {/* Unpaid activation fee — the account exists but can't be verified
-          until the one-time charge clears, so this leads the page. */}
-      {needsActivation && (
-        <div className="rounded-2xl border border-brand-200 bg-brand-50 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2 font-semibold text-brand-900">
-                <Icon.Wallet size={16} /> Activate your ARC account — ₹249 one-time
-              </div>
-              <p className="mt-1 text-sm text-brand-800">
-                We verify your KYC documents once the activation charge is confirmed.
-              </p>
-              {payErr && <p className="mt-2 text-sm text-danger-700">{payErr}</p>}
-            </div>
-            <Button className="shrink-0" loading={payLoading} onClick={payActivation}>Pay ₹249</Button>
           </div>
         </div>
       )}
@@ -197,7 +155,6 @@ export default function PartnerHome() {
         </div>
       )}
 
-      {qrModal}
     </div>
   );
 }

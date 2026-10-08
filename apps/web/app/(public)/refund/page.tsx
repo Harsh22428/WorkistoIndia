@@ -19,7 +19,7 @@ export default function Refund() {
         <div className="mx-auto grid max-w-3xl gap-4">
           <LegalSection number="2.1" title="Payment Accepted">
             <p>
-              Once a paid plan (job-posting pack, premium visibility, etc.) is activated, the payment
+              Once a paid employer plan (job-posting pack, featured job, etc.) is activated, the payment
               is generally non-refundable, unless special situations apply (as mentioned below).
             </p>
           </LegalSection>

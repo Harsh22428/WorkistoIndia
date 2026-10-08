@@ -7,7 +7,6 @@ import { cleanupExpiredOtps } from "../services/otp";
 import { cleanupExpiredEmailOtps } from "../services/emailOtp";
 import { computeMatch } from "@workisto/shared";
 import { whatsappDailyAlertCron } from "../services/whatsappBot";
-import { candidatePlanFlagMap } from "../services/entitlements";
 
 // Activity-log retention window (decision Q3): months kept hot before the
 // oldest partition is exported + dropped.
@@ -109,17 +108,12 @@ async function jobAlertCron() {
   if (!newJobs?.length) return { matched: 0 };
 
   const { data: candidates } = await admin.from("candidate_profiles")
-    .select("user_id, skills, experience_years, current_location, preferred_location, preferred_locations, expected_salary, profile_score, current_plan_id, current_plan_expiry, users!inner(email, mobile)")
+    .select("user_id, skills, experience_years, current_location, preferred_location, preferred_locations, expected_salary, profile_score, users!inner(email, mobile)")
     .limit(5000);
-
-  // Job Alert is a paid feature: only notify candidates whose active plan
-  // carries the job_alert flag.
-  const alertOk = await candidatePlanFlagMap(admin, (candidates ?? []) as any, "job_alert");
 
   let sent = 0;
   for (const job of newJobs) {
     for (const c of candidates ?? []) {
-      if (!alertOk.get((c as any).user_id)) continue;
       const m = computeMatch(c as any, job as any);
       if (m.total >= 60) {
         await sendTemplated((c as any).user_id, "job_match", { job_title: job.job_title, company: "" });

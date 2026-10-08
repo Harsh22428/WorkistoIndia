@@ -11,7 +11,6 @@ const TEMPLATES = [
   { key: "app_interview", label: "Interview scheduled" },
   { key: "app_hired", label: "Hired" },
   { key: "app_rejected", label: "Rejected" },
-  { key: "boost_upsell", label: "Boost upsell" },
   { key: "employer_inactive", label: "Employer reactivation" },
 ] as const;
 

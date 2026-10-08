@@ -2,8 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import crypto from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "../middleware/error";
-import { supabaseAdmin } from "../lib/supabase";
-import { sendTemplated, notifyApplicationStatus } from "../services/notifications";
+import { notifyApplicationStatus } from "../services/notifications";
 
 const r = Router();
 
@@ -24,38 +23,6 @@ function verifyHmac(req: Request, _res: Response, next: NextFunction) {
 }
 
 r.use(verifyHmac);
-
-// Fired on INSERT to profile_views: if the candidate has no active boost, send an upsell.
-r.post("/boost-upsell", async (req, res, next) => {
-  try {
-    const { candidate_id, viewer_id } = z.object({
-      candidate_id: z.number().int(),
-      viewer_id: z.number().int().nullable().optional(),
-    }).parse(req.body);
-    const admin = supabaseAdmin();
-    const { data: activeBoost } = await admin
-      .from("profile_boosts")
-      .select("id")
-      .eq("user_id", candidate_id)
-      .eq("status", "active")
-      .gte("end_date", new Date().toISOString())
-      .maybeSingle();
-    if (activeBoost) return res.json({ skipped: "already_boosted" });
-
-    // Rate limit: at most one profile_view-type notification per candidate per 24h.
-    const { data: recent } = await admin
-      .from("notifications")
-      .select("id")
-      .eq("user_id", candidate_id)
-      .eq("notification_type", "profile_view")
-      .gte("created_at", new Date(Date.now() - 24 * 3600 * 1000).toISOString())
-      .limit(1);
-    if (recent && recent.length) return res.json({ skipped: "recently_prompted" });
-
-    await sendTemplated(candidate_id, "boost_upsell", { viewer_id: viewer_id ?? null });
-    res.json({ ok: true });
-  } catch (e) { next(e); }
-});
 
 // Fired on UPDATE to applications.application_status.
 r.post("/application-status", async (req, res, next) => {

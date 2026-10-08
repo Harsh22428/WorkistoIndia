@@ -55,40 +55,10 @@ async function runActivationSideEffects(pay: any) {
   if (!plan) return;
 
   switch (payment_type) {
-    // Pricing v2 — a candidate or employer buying a plan tier.
+    // An employer buying a plan tier. Candidate plans were removed (0041), so
+    // anything else that reaches here is ignored.
     case "plan_subscription": {
-      await activatePlanSubscription(admin, plan, user_id);
-      break;
-    }
-    // One-time ARC account activation fee. Stamped here rather than when the
-    // partner submits their UTR: a QR payment is only real once an admin has
-    // matched it against the bank statement, and this runs on that approval.
-    case "arc_activation": {
-      await admin
-        .from("arc_profiles")
-        .update({ activation_paid_at: new Date().toISOString(), activation_payment_id: pay.id })
-        .eq("user_id", user_id);
-      await admin.from("notifications").insert({
-        user_id,
-        title: "Activation payment received",
-        message: "We've received your ₹249 activation payment. Your KYC documents are now with our team for verification.",
-        notification_type: "system",
-      });
-      break;
-    }
-    case "profile_boost": {
-      const days = plan.duration ?? 7;
-      const start = new Date();
-      const end = new Date(Date.now() + days * 86400 * 1000);
-      await admin.from("profile_boosts").insert({
-        candidate_id: user_id,
-        boost_start: start.toISOString(),
-        boost_end: end.toISOString(),
-      });
-      await admin
-        .from("candidate_profiles")
-        .update({ boost_status: true, boost_expiry: end.toISOString() })
-        .eq("user_id", user_id);
+      if (plan.plan_type === "employer") await grantEmployerPlan(admin, plan, user_id);
       break;
     }
     case "employer_credits": {
@@ -133,29 +103,6 @@ async function runActivationSideEffects(pay: any) {
       }
       break;
     }
-    case "resume_generator":
-    case "resume_analyzer":
-    case "resume_service":
-    case "interview_prep":
-    case "career_boost_pack": {
-      await admin.from("notifications").insert({
-        user_id,
-        title: `${plan.plan_name} activated`,
-        message: `Your ${plan.plan_name} is now unlocked on your dashboard.`,
-        notification_type: "system",
-      });
-      break;
-    }
-  }
-}
-
-// Pricing v2 — apply a tier purchase. Candidate and employer paths are wholly
-// separate; nothing is shared between the two families.
-async function activatePlanSubscription(admin: any, plan: any, userId: number) {
-  if (plan.plan_type === "employer") {
-    await grantEmployerPlan(admin, plan, userId);
-  } else if (plan.plan_type === "candidate") {
-    await grantCandidatePlan(admin, plan, userId);
   }
 }
 
@@ -194,80 +141,5 @@ export async function grantEmployerPlan(admin: any, plan: any, userId: number, o
   // Referral: a referred employer's FIRST paid purchase credits their referrer.
   if (opts.paid !== false && Number(plan.price ?? 0) > 0) {
     await awardReferralOnFirstPurchase(admin, emp);
-  }
-}
-
-export async function grantCandidatePlan(admin: any, plan: any, userId: number) {
-  const { data: profile } = await admin.from("candidate_profiles").select("*").eq("user_id", userId).single();
-  if (!profile) return;
-
-  const update: Record<string, any> = { current_plan_id: plan.id };
-
-  // Plan validity (v3): paid tiers carry `duration` in days → current_plan_expiry,
-  // which every candidate entitlement check reads. NULL (Free / Assisted) = no
-  // expiry. highlight_days, when present, is the lower-bounded highlight window.
-  const validityDays = plan.duration ?? plan.highlight_days ?? null;
-  update.current_plan_expiry = validityDays
-    ? new Date(Date.now() + Number(validityDays) * 86400 * 1000).toISOString()
-    : null;
-
-  // Profile highlight duration (30/45 days) reuses boost_status/boost_expiry.
-  if (plan.highlight_days) {
-    const end = new Date(Date.now() + Number(plan.highlight_days) * 86400 * 1000);
-    update.boost_status = true;
-    update.boost_expiry = end.toISOString();
-    await admin.from("profile_boosts").insert({
-      candidate_id: userId,
-      boost_start: new Date().toISOString(),
-      boost_end: end.toISOString(),
-      boost_level: plan.tier === "premium" ? "premium" : "basic",
-    });
-  }
-
-  // Verified Candidate Badge (pro+). Paid = badge for now; a real phone+email
-  // verification flow can supersede this later (it only ever sets, never clears).
-  const flags = (plan.feature_flags ?? {}) as Record<string, unknown>;
-  if (flags.verified_badge === true) update.verified = true;
-
-  await admin.from("candidate_profiles").update(update).eq("user_id", userId);
-
-  // Ops-only perks (Priority Interview / Assisted support / Fast interview): the
-  // entitlement is real but fulfillment is manual. Queue a tracked request and
-  // notify the team — no fake automation.
-  const opsPerks: Array<[string, string]> = [
-    ["priority_interview", "Priority interview scheduling"],
-    ["assisted_support", "Assisted support"],
-    ["fast_interview", "Fastest interview scheduling"],
-  ];
-  const requested = opsPerks.filter(([f]) => flags[f] === true);
-  for (const [type] of requested) {
-    await admin.from("candidate_assisted_requests").insert({
-      candidate_id: userId, plan_id: plan.id, request_type: type, status: "open",
-    });
-  }
-  if (requested.length) await notifyAdminsAssisted(admin, userId, plan, requested.map(([, label]) => label));
-
-  await admin.from("notifications").insert({
-    user_id: userId,
-    title: `${plan.plan_name} plan activated`,
-    message: plan.highlight_days
-      ? `Your profile is now highlighted for ${plan.highlight_days} days, plus all ${plan.plan_name} features.`
-      : `Your ${plan.plan_name} plan is now active.`,
-    notification_type: "system",
-  });
-}
-
-/** Notify all admins that a candidate's plan grants ops-fulfilled perks. */
-async function notifyAdminsAssisted(admin: any, userId: number, plan: any, labels: string[]) {
-  const { data: admins } = await admin.from("users").select("id").eq("role", "admin");
-  const { data: cand } = await admin.from("users").select("name").eq("id", userId).maybeSingle();
-  const who = cand?.name ?? `candidate #${userId}`;
-  for (const a of admins ?? []) {
-    await admin.from("notifications").insert({
-      user_id: a.id,
-      title: `Action needed: ${plan.plan_name} candidate`,
-      message: `${who} bought ${plan.plan_name}. Please action: ${labels.join(", ")}.`,
-      notification_type: "system",
-    });
   }
 }

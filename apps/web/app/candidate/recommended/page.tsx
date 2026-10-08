@@ -45,8 +45,6 @@ function toCard(r: Rec): JobCardData {
 
 export default function Recommended() {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const { data: ent } = useQuery({ queryKey: ["candidate-ent"], queryFn: () => api("/api/candidate/entitlements") });
-  const canVerifiedFilter = (ent?.features ?? {}).verified_filter === true;
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["recs", verifiedOnly],
     queryFn: () => api(`/api/candidate/recommended-jobs${verifiedOnly ? "?verified_only=true" : ""}`),
@@ -59,14 +57,10 @@ export default function Recommended() {
         title="Jobs matching your profile"
         description="Ranked by our match engine — skills, experience, location, and salary fit."
         action={
-          canVerifiedFilter ? (
-            <label className="flex items-center gap-2 text-sm text-ink-600">
-              <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
-              Verified employers only
-            </label>
-          ) : (
-            <a href="/candidate/booster" className="text-sm font-semibold text-brand-700">🔒 Verified-only filter</a>
-          )
+          <label className="flex items-center gap-2 text-sm text-ink-600">
+            <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} />
+            Verified employers only
+          </label>
         }
       />
 
