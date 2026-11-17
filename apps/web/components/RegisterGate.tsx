@@ -83,7 +83,7 @@ export function RegisterGate() {
         <div className="w-full max-w-md sm:max-w-2xl lg:max-w-4xl">
           <div className="mb-5 flex flex-col items-center text-center">
             <Logo size={44} priority />
-            <BrandName className="mt-3 font-display text-lg font-bold text-white">WorkistoIndia Staffing</BrandName>
+            <BrandName className="mt-3 font-display text-lg font-bold text-white">Jobodaya Staffing</BrandName>
             <p className="mt-1 text-sm text-white/70">
               {stage === "role" ? "Tell us who you are to get started." : "Create your free account to continue."}
             </p>

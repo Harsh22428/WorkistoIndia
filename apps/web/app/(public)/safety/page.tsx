@@ -7,9 +7,9 @@ import { Icon } from "@/components/ui/Icon";
 import { BrandName } from "@/components/ui/BrandName";
 
 export const metadata = {
-  title: "Candidate Safety Center — WorkistoIndia",
+  title: "Candidate Safety Center — Jobodaya",
   description:
-    "How to spot and avoid job scams. WorkistoIndia never asks candidates to pay for a job. Report suspicious jobs here.",
+    "How to spot and avoid job scams. Jobodaya never asks candidates to pay for a job. Report suspicious jobs here.",
 };
 
 const AVOID = [
@@ -80,7 +80,7 @@ export default function SafetyCenter() {
               <h3 className="font-display text-lg font-semibold text-ink-900">Spotted a suspicious job?</h3>
               <p className="mt-1 text-sm text-ink-600">
                 Report it and our team will review it. You can also email{" "}
-                <a className="link font-semibold" href="mailto:report@workistoindia.com">report@workistoindia.com</a>.
+                <a className="link font-semibold" href="mailto:report@jobodaya.com">report@jobodaya.com</a>.
               </p>
             </div>
           </div>

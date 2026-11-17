@@ -74,7 +74,7 @@ export default function JobDetail() {
     // Logged in, but the wrong account type. Employers/partners can't apply —
     // only candidate accounts can. Tell them plainly instead of "went wrong".
     forbidden: "Only candidate accounts can apply. Please sign in with a job-seeker account.",
-    account_suspended: "Your account is suspended. Contact support@workistoindia.com.",
+    account_suspended: "Your account is suspended. Contact support@jobodaya.com.",
   };
   function onActionError(e: any) {
     const code = e?.message ?? "";
@@ -291,7 +291,7 @@ export default function JobDetail() {
                         {j.deposit_timing && <span className="font-normal text-ink-600">({DEPOSIT_TIMING_LABEL[j.deposit_timing] ?? j.deposit_timing})</span>}
                       </div>
                       {j.deposit_reason && <p className="mt-1 text-sm text-ink-600">{j.deposit_reason}</p>}
-                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. <BrandName /> never asks for money to apply. Report scams to report@workistoindia.com.</p>
+                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. <BrandName /> never asks for money to apply. Report scams to report@jobodaya.com.</p>
                     </div>
                   )}
                 </div>
@@ -360,7 +360,7 @@ export default function JobDetail() {
               <div className="flex items-start gap-3">
                 <Icon.ShieldCheck className="mt-0.5 text-brand-700" />
                 <div className="text-sm text-ink-700">
-                  <BrandName /> <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@workistoindia.com">report@workistoindia.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
+                  <BrandName /> <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@jobodaya.com">report@jobodaya.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
                 </div>
               </div>
             </div>

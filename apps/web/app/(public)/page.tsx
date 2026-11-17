@@ -56,31 +56,31 @@ const STATS = [
 ];
 
 const FAQS = [
-  { q: "What is WorkistoIndia Staffing?", a: "WorkistoIndia Staffing is a fast growing recruitment and staffing company in India that connects employers with qualified candidates. We provide job portal services, permanent hiring, contract staffing, bulk hiring, executive search and HR outsourcing solutions across multiple industries." },
-  { q: "Is WorkistoIndia Staffing free for job seekers?", a: "Yes. Job seekers can register for free on WorkistoIndia Staffing, create their profile, upload their resume, search for jobs, and connect with verified employers across India." },
-  { q: "How can employers register on WorkistoIndia Staffing?", a: "Employers can register by creating a company account, completing their business profile, and posting job vacancies. Our recruitment platform helps businesses hire qualified candidates quickly and efficiently." },
-  { q: "What types of jobs are available on WorkistoIndia Staffing?", a: "WorkistoIndia Staffing offers Blue Collar, Grey Collar, White Collar, Fresher, Experienced, Permanent, Contract, Full-Time, Part-Time, Sales, IT, BPO, Healthcare, Manufacturing, Retail, Hospitality, Logistics, Education, Banking, Construction, Automobile, and many other job opportunities." },
-  { q: "What recruitment services does WorkistoIndia Staffing provide?", a: "We provide Permanent Hiring, Contract Staffing, Bulk Hiring, Executive Search, Payroll Management, HR Outsourcing, Digital Recruitment, Joining Support, and Replacement Support for businesses across India." },
-  { q: "Which industries does WorkistoIndia Staffing serve?", a: "Our recruitment and staffing services support Manufacturing, IT, BPO, Healthcare, Retail, Logistics, Hospitality, FMCG, Automobile, Construction, Education, Banking, Real Estate, Security, Facility Management, E-commerce, and many other industries." },
-  { q: "Can freshers find jobs on WorkistoIndia Staffing?", a: "Yes. WorkistoIndia Staffing helps freshers and experienced professionals find suitable job opportunities across different industries and job categories throughout India." },
-  { q: "Does WorkistoIndia Staffing verify employers and job postings?", a: "Yes. We make reasonable efforts to verify employer profiles and job vacancies before publishing them, helping job seekers connect with genuine employment opportunities. However, candidates should always exercise caution and report any suspicious activity." },
-  { q: "Does WorkistoIndia Staffing guarantee a job or employee?", a: "No. WorkistoIndia Staffing is a recruitment and staffing platform that connects employers with suitable candidates. Final hiring decisions are made by the employer based on their recruitment process." },
-  { q: "Why should companies choose WorkistoIndia Staffing?", a: "Companies choose WorkistoIndia Staffing for fast recruitment, verified candidate sourcing, bulk hiring, contract staffing, industry-specific hiring solutions, dedicated recruitment support, and efficient workforce management." },
-  { q: "How can employers hire employees faster through WorkistoIndia Staffing?", a: "Employers can post job vacancies, search candidate profiles, receive job applications, shortlist qualified candidates, send shortlisted or rejected notifications to candidates, and schedule interviews through our recruitment platform for faster hiring." },
+  { q: "What is Jobodaya Staffing?", a: "Jobodaya Staffing is a fast growing recruitment and staffing company in India that connects employers with qualified candidates. We provide job portal services, permanent hiring, contract staffing, bulk hiring, executive search and HR outsourcing solutions across multiple industries." },
+  { q: "Is Jobodaya Staffing free for job seekers?", a: "Yes. Job seekers can register for free on Jobodaya Staffing, create their profile, upload their resume, search for jobs, and connect with verified employers across India." },
+  { q: "How can employers register on Jobodaya Staffing?", a: "Employers can register by creating a company account, completing their business profile, and posting job vacancies. Our recruitment platform helps businesses hire qualified candidates quickly and efficiently." },
+  { q: "What types of jobs are available on Jobodaya Staffing?", a: "Jobodaya Staffing offers Blue Collar, Grey Collar, White Collar, Fresher, Experienced, Permanent, Contract, Full-Time, Part-Time, Sales, IT, BPO, Healthcare, Manufacturing, Retail, Hospitality, Logistics, Education, Banking, Construction, Automobile, and many other job opportunities." },
+  { q: "What recruitment services does Jobodaya Staffing provide?", a: "We provide Permanent Hiring, Contract Staffing, Bulk Hiring, Executive Search, Payroll Management, HR Outsourcing, Digital Recruitment, Joining Support, and Replacement Support for businesses across India." },
+  { q: "Which industries does Jobodaya Staffing serve?", a: "Our recruitment and staffing services support Manufacturing, IT, BPO, Healthcare, Retail, Logistics, Hospitality, FMCG, Automobile, Construction, Education, Banking, Real Estate, Security, Facility Management, E-commerce, and many other industries." },
+  { q: "Can freshers find jobs on Jobodaya Staffing?", a: "Yes. Jobodaya Staffing helps freshers and experienced professionals find suitable job opportunities across different industries and job categories throughout India." },
+  { q: "Does Jobodaya Staffing verify employers and job postings?", a: "Yes. We make reasonable efforts to verify employer profiles and job vacancies before publishing them, helping job seekers connect with genuine employment opportunities. However, candidates should always exercise caution and report any suspicious activity." },
+  { q: "Does Jobodaya Staffing guarantee a job or employee?", a: "No. Jobodaya Staffing is a recruitment and staffing platform that connects employers with suitable candidates. Final hiring decisions are made by the employer based on their recruitment process." },
+  { q: "Why should companies choose Jobodaya Staffing?", a: "Companies choose Jobodaya Staffing for fast recruitment, verified candidate sourcing, bulk hiring, contract staffing, industry-specific hiring solutions, dedicated recruitment support, and efficient workforce management." },
+  { q: "How can employers hire employees faster through Jobodaya Staffing?", a: "Employers can post job vacancies, search candidate profiles, receive job applications, shortlist qualified candidates, send shortlisted or rejected notifications to candidates, and schedule interviews through our recruitment platform for faster hiring." },
   { q: "Can I update my profile after registration?", a: "Yes. Both employers and job seekers can update their profile, resume, company information, contact details, and hiring requirements anytime from their dashboard." },
-  { q: "Does WorkistoIndia Staffing provide bulk hiring solutions?", a: "Yes. We specialize in bulk hiring and mass recruitment services for manufacturing companies, BPOs, logistics companies, retail chains, hospitals, hotels, and other businesses hiring multiple employees." },
-  { q: "Is WorkistoIndia Staffing suitable for small businesses and startups?", a: "Yes. Our recruitment and staffing solutions are designed for startups, MSMEs, growing businesses, and large enterprises looking to hire skilled employees quickly and cost-effectively." },
+  { q: "Does Jobodaya Staffing provide bulk hiring solutions?", a: "Yes. We specialize in bulk hiring and mass recruitment services for manufacturing companies, BPOs, logistics companies, retail chains, hospitals, hotels, and other businesses hiring multiple employees." },
+  { q: "Is Jobodaya Staffing suitable for small businesses and startups?", a: "Yes. Our recruitment and staffing solutions are designed for startups, MSMEs, growing businesses, and large enterprises looking to hire skilled employees quickly and cost-effectively." },
   { q: "How can job seekers apply for jobs?", a: "After completing registration, job seekers can browse available job openings, apply for suitable positions, upload updated resumes, and track their job applications through their account." },
-  { q: "Is my personal and company information secure?", a: "Yes. WorkistoIndia Staffing is committed to protecting the privacy of employers and job seekers. We use appropriate security measures to safeguard personal and business information." },
-  { q: "What should I do if I face a technical issue?", a: "If you experience login issues, OTP problems, payment issues, or any technical difficulty, you can contact the WorkistoIndia Staffing support team through phone, email, or WhatsApp for assistance." },
-  { q: "Does WorkistoIndia Staffing provide recruitment services across India?", a: "Yes. WorkistoIndia Staffing provides recruitment, staffing, and hiring solutions for employers and job seekers across India, helping businesses build strong teams and helping candidates find the right career opportunities." },
-  { q: "How can I contact WorkistoIndia Staffing?", a: "You can contact WorkistoIndia Staffing through our Contact Us page, phone, email, or WhatsApp. Our recruitment experts are available to assist employers with hiring solutions and job seekers with career opportunities." },
+  { q: "Is my personal and company information secure?", a: "Yes. Jobodaya Staffing is committed to protecting the privacy of employers and job seekers. We use appropriate security measures to safeguard personal and business information." },
+  { q: "What should I do if I face a technical issue?", a: "If you experience login issues, OTP problems, payment issues, or any technical difficulty, you can contact the Jobodaya Staffing support team through phone, email, or WhatsApp for assistance." },
+  { q: "Does Jobodaya Staffing provide recruitment services across India?", a: "Yes. Jobodaya Staffing provides recruitment, staffing, and hiring solutions for employers and job seekers across India, helping businesses build strong teams and helping candidates find the right career opportunities." },
+  { q: "How can I contact Jobodaya Staffing?", a: "You can contact Jobodaya Staffing through our Contact Us page, phone, email, or WhatsApp. Our recruitment experts are available to assist employers with hiring solutions and job seekers with career opportunities." },
 ];
 
 const SITE_MAP = [
   { href: "/candidate", title: "Candidate hub", body: "Dashboard, resume, analyzer, saved jobs, and application tracking." },
   { href: "/services", title: "Employer services", body: "Permanent hiring, blue-collar hiring, hiring coverage, and partner flows." },
-  { href: "/about", title: "About WorkistoIndia", body: "Company overview, vision, mission, and values." },
+  { href: "/about", title: "About Jobodaya", body: "Company overview, vision, mission, and values." },
   { href: "/contact", title: "Contact and support", body: "Contact form, office details, and self-serve help routes." },
 ];
 
@@ -125,7 +125,7 @@ export default function HomePage() {
               transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1], delay: 0.18 }}
               className="mx-auto mt-5 max-w-3xl text-base text-ink-600 md:text-lg"
             >
-              WorkistoIndia connects candidates, employers, and staffing partners through one clear hiring journey, with services built for permanent, blue-collar, and pan-India recruitment.
+              Jobodaya connects candidates, employers, and staffing partners through one clear hiring journey, with services built for permanent, blue-collar, and pan-India recruitment.
             </motion.p>
 
             <motion.div

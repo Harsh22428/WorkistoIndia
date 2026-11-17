@@ -69,16 +69,16 @@ async function sendViaResend(to: string, code: string, purpose: EmailOtpPurpose)
   if (!client) return false; // RESEND_API_KEY unset — caller handles dev fallback
   const heading = purpose === "reset" ? "Reset your password" : "Verify your email";
   const intro = purpose === "reset"
-    ? "Use this code to reset your WorkistoIndia password."
-    : "Use this code to finish creating your WorkistoIndia account.";
+    ? "Use this code to reset your Jobodaya password."
+    : "Use this code to finish creating your Jobodaya account.";
   const subjectTail = purpose === "reset" ? "password reset code" : "verification code";
   try {
     const { error } = await client.emails.send({
       from: resendFrom(),
       to,
-      subject: `${code} is your WorkistoIndia ${subjectTail}`,
+      subject: `${code} is your Jobodaya ${subjectTail}`,
       text:
-        `Your WorkistoIndia ${subjectTail} is ${code}.\n\n` +
+        `Your Jobodaya ${subjectTail} is ${code}.\n\n` +
         `It expires in 10 minutes. Do not share this code with anyone.\n\n` +
         `If you didn't request this, you can ignore this email.`,
       html:

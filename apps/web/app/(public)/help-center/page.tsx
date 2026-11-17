@@ -10,7 +10,7 @@ const GUIDES = [
 ];
 
 export const metadata = {
-  title: "Help Center - WorkistoIndia",
+  title: "Help Center - Jobodaya",
 };
 
 export default function HelpCenterPage() {

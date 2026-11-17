@@ -21,7 +21,7 @@ export default function Contact() {
           </p>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             {[
-              ["support@workistoindia.com", "mailto:support@workistoindia.com"],
+              ["support@jobodaya.com", "mailto:support@jobodaya.com"],
               ["+91 95698 65556", "tel:+919569865556"],
               ["Mon-Sat, 9:30 AM to 6:30 PM", "#"],
             ].map(([label, href]) => (

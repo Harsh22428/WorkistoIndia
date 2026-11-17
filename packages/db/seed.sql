@@ -96,5 +96,5 @@ ON CONFLICT DO NOTHING;
 
 -- Default admin user (attach auth_id via Supabase Auth separately)
 INSERT INTO public.users (email, name, role, admin_role, status)
-VALUES ('admin@workistoindia.com', 'Super Admin', 'admin', 'super_admin', 'active')
+VALUES ('admin@jobodaya.com', 'Super Admin', 'admin', 'super_admin', 'active')
 ON CONFLICT (email) DO NOTHING;
