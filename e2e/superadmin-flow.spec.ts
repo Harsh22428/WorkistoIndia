@@ -6,14 +6,14 @@ import { test, expect } from "@playwright/test";
  * Prerequisites (the test does not create these):
  *   1. web + API dev servers running.
  *   2. A demo super_admin exists: `SEED_DEMO_SUPERADMIN=true npm run db:seed:superadmin`
- *      (defaults: superadmin@workistoindia.com / Demo@Superadmin#2026).
+ *      (defaults: superadmin@jobodaya.com / Demo@Superadmin#2026).
  *   3. Migration 0005 applied: `npm run db:migrate`.
  *
  * Override credentials with env: SA_EMAIL, SA_PASSWORD.
  * A plain (non-super) admin for the 403 check: ADMIN_EMAIL, ADMIN_PASSWORD.
  */
 
-const SA_EMAIL = process.env.SA_EMAIL ?? "superadmin@workistoindia.com";
+const SA_EMAIL = process.env.SA_EMAIL ?? "superadmin@jobodaya.com";
 const SA_PASSWORD = process.env.SA_PASSWORD ?? "Demo@Superadmin#2026";
 
 async function login(page: any, email: string, password: string) {

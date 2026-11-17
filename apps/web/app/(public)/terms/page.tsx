@@ -1,18 +1,18 @@
-// Terms & Conditions — WorkistoIndia.
+// Terms & Conditions — Jobodaya.
 // The "market conditions" / availability clause (1.10) lives in this file.
 import { Section } from "@/components/ui/Section";
 import { LegalHeader, LegalSection, LegalList } from "@/components/ui/Legal";
 import Link from "next/link";
 
 export const metadata = {
-  title: "Terms & Conditions — WorkistoIndia",
+  title: "Terms & Conditions — Jobodaya",
 };
 
 export default function Terms() {
   return (
     <>
       <LegalHeader title="Terms & Conditions">
-        Please read these Terms carefully before using WorkistoIndia. See also our{" "}
+        Please read these Terms carefully before using Jobodaya. See also our{" "}
         <Link href="/refund" className="link">Refund Policy</Link>.
       </LegalHeader>
 
@@ -20,7 +20,7 @@ export default function Terms() {
         <div className="mx-auto grid max-w-3xl gap-4">
           <LegalSection number="1.1" title="Purpose of the Site">
             <p>
-              WorkistoIndia is an online job portal that connects job seekers with employers (companies
+              Jobodaya is an online job portal that connects job seekers with employers (companies
               and agencies). It is a job-finding platform and not a direct job-provider.
             </p>
           </LegalSection>
@@ -30,7 +30,7 @@ export default function Terms() {
               items={[
                 "Users must provide accurate and truthful information (name, education, experience, phone number, preferred location) in their profile.",
                 "Fraud, fake information, spam or misuse of the platform is strictly prohibited.",
-                "WorkistoIndia has the right to remove or block any fake, misleading or inappropriate profile/job at any time, without prior notice.",
+                "Jobodaya has the right to remove or block any fake, misleading or inappropriate profile/job at any time, without prior notice.",
               ]}
             />
           </LegalSection>
@@ -49,7 +49,7 @@ export default function Terms() {
             <LegalList
               items={[
                 "Employers can purchase paid plans (for example: extra job posts, boost job visibility, featured listings).",
-                "All payments are processed through secure online payment gateways. Cash payments to WorkistoIndia are not accepted.",
+                "All payments are processed through secure online payment gateways. Cash payments to Jobodaya are not accepted.",
               ]}
             />
           </LegalSection>
@@ -59,7 +59,7 @@ export default function Terms() {
               items={[
                 "The website must be used only for legitimate job search and job posting activities.",
                 "Any attempt to post fake jobs, defraud candidates, or misuse employer data is a violation of these terms.",
-                "If fake jobs or fraudulent behavior is reported, WorkistoIndia may suspend or block the user’s account immediately.",
+                "If fake jobs or fraudulent behavior is reported, Jobodaya may suspend or block the user’s account immediately.",
               ]}
             />
           </LegalSection>
@@ -67,9 +67,9 @@ export default function Terms() {
           <LegalSection number="1.6" title="Limitation of Responsibility">
             <LegalList
               items={[
-                "WorkistoIndia is only a platform that connects job seekers and employers.",
+                "Jobodaya is only a platform that connects job seekers and employers.",
                 "We do not guarantee job offers, salary, payment, or working conditions; these are the responsibility of the employer.",
-                "WorkistoIndia shall not be liable for any loss or damage arising from the user’s own false information, misuse of the platform, or failure to verify employers.",
+                "Jobodaya shall not be liable for any loss or damage arising from the user’s own false information, misuse of the platform, or failure to verify employers.",
               ]}
             />
           </LegalSection>
@@ -86,7 +86,7 @@ export default function Terms() {
           <LegalSection number="1.8" title="Changes to Terms">
             <LegalList
               items={[
-                "WorkistoIndia reserves the right to modify these Terms & Conditions at any time.",
+                "Jobodaya reserves the right to modify these Terms & Conditions at any time.",
                 "By continuing to use the website, users agree to the updated terms.",
               ]}
             />
@@ -98,7 +98,7 @@ export default function Terms() {
               items={[
                 <>
                   Email:{" "}
-                  <a className="link" href="mailto:support@workistoindia.com">support@workistoindia.com</a>
+                  <a className="link" href="mailto:support@jobodaya.com">support@jobodaya.com</a>
                 </>,
                 "Contact form available on the website.",
               ]}
@@ -108,14 +108,14 @@ export default function Terms() {
           <LegalSection number="1.10" title="Availability of Jobs and Candidates">
             <p>
               The availability of vacancies as well as suitable candidates depends entirely on market
-              conditions and is not under the control of WorkistoIndia.
+              conditions and is not under the control of Jobodaya.
             </p>
             <p>
-              WorkistoIndia does not guarantee that a job seeker will get a job or that an employer will
+              Jobodaya does not guarantee that a job seeker will get a job or that an employer will
               get the required candidates through the platform.
             </p>
             <p>
-              If a job seeker or an employer does not get the desired job or candidate, WorkistoIndia
+              If a job seeker or an employer does not get the desired job or candidate, Jobodaya
               will not be held responsible and no refund will be given under such circumstances.
             </p>
           </LegalSection>

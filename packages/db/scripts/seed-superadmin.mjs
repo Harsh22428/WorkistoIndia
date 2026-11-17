@@ -40,7 +40,7 @@ if (!SUPABASE_URL || !SERVICE_KEY || !DB_URL) {
   process.exit(1);
 }
 
-const email = process.env.SUPERADMIN_DEMO_EMAIL ?? "superadmin@workistoindia.com";
+const email = process.env.SUPERADMIN_DEMO_EMAIL ?? "superadmin@jobodaya.com";
 const password = process.env.SUPERADMIN_DEMO_PASSWORD ?? "Demo@Superadmin#2026";
 
 const authHeaders = {

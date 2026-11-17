@@ -24,7 +24,7 @@ async function sendEmail(to: string, subject: string, text: string) {
   if (!process.env.SMTP_HOST) return; // noop in dev without SMTP (warned at module load)
   try {
     await mailer().sendMail({
-      from: process.env.SMTP_FROM ?? "noreply@workistoindia.com",
+      from: process.env.SMTP_FROM ?? "noreply@jobodaya.com",
       to, subject, text,
     });
   } catch (e) {

@@ -12,7 +12,7 @@ export async function geocodeLocation(location: string): Promise<{ lat: number; 
     const url =
       `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(location)}&countrycodes=in&format=json&limit=1`;
     const res = await fetch(url, {
-      headers: { "User-Agent": "WorkistoIndia/1.0 (contact@workistoindia.com)" },
+      headers: { "User-Agent": "Jobodaya/1.0 (contact@jobodaya.com)" },
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) { _cache.set(key, null); return null; }

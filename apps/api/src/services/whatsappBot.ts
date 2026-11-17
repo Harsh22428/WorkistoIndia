@@ -72,7 +72,7 @@ function formatJobList(jobs: any[], showWalkin = false): string {
 }
 
 const MENU =
-  `📋 *WorkistoIndia Bot*\n\n` +
+  `📋 *Jobodaya Bot*\n\n` +
   `Reply with:\n` +
   `• *JOB* — find jobs in your city\n` +
   `• *WALKIN* — walk-in drives near you\n` +

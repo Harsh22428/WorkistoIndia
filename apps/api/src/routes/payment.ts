@@ -25,7 +25,7 @@ function qrUpiId(): string {
 }
 
 function qrPayeeName(): string {
-  return process.env.QR_PAYEE_NAME?.trim() || "WorkistoIndia";
+  return process.env.QR_PAYEE_NAME?.trim() || "Jobodaya";
 }
 
 function qrExpiryMinutes(): number {

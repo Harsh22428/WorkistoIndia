@@ -1,4 +1,4 @@
-# WorkistoIndia — Product Requirements Document (PRD)
+# Jobodaya — Product Requirements Document (PRD)
 
 **Version:** 1.0
 **Last Updated:** 2026-04-16
@@ -9,8 +9,8 @@
 
 ## 1. Product Summary
 
-WorkistoIndia is a full-stack job portal for the Indian market that connects job seekers (candidates) with employers via an AI-powered matching engine. The platform layers ATS resume tooling, a credit-based hiring system for employers, multi-channel notifications (Email + WhatsApp + Push), and a commission-driven partner network on top of a standard apply/hire flow.
-It is similar to WorkIndia but our workistoindia is full web version and It is mobile, desktop and tablet size friendly
+Jobodaya is a full-stack job portal for the Indian market that connects job seekers (candidates) with employers via an AI-powered matching engine. The platform layers ATS resume tooling, a credit-based hiring system for employers, multi-channel notifications (Email + WhatsApp + Push), and a commission-driven partner network on top of a standard apply/hire flow.
+It is similar to WorkIndia but our jobodaya is full web version and It is mobile, desktop and tablet size friendly
 
 **Primary goals**
 - Help candidates find relevant jobs faster via AI matching + resume tools.

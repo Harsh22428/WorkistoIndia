@@ -1,10 +1,10 @@
-// Privacy Policy — WorkistoIndia.
+// Privacy Policy — Jobodaya.
 import { Section } from "@/components/ui/Section";
 import { LegalHeader, LegalSection } from "@/components/ui/Legal";
 import Link from "next/link";
 
 export const metadata = {
-  title: "Privacy Policy - WorkistoIndia",
+  title: "Privacy Policy - Jobodaya",
 };
 
 export default function PrivacyPage() {
