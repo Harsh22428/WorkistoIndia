@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { StateCityFields } from "@/components/StateCityFields";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -70,7 +71,7 @@ export default function PostJob() {
   });
 
   const [f, setF] = useState<any>({
-    job_title: "", job_description: "",
+    job_title: "", job_description: "", screening_questions: [],
     salary_min: 0, salary_max: 0, salary_period: "monthly",
     experience_type: "experienced",
     exp_min_years: 0, exp_min_months: 0, exp_max_years: 0, exp_max_months: 0,
@@ -221,6 +222,7 @@ export default function PostJob() {
     const location = [f.area_address, f.city, f.state].map((p) => String(p || "").trim()).filter(Boolean).join(", ");
     return {
       ...f,
+      screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
       location,
       salary_min: Number(f.salary_min) || 0,
       salary_max: Number(f.salary_max) || 0,
@@ -418,6 +420,8 @@ export default function PostJob() {
             <textarea className="textarea" rows={6} placeholder="What will the candidate do? Who's the ideal fit?" required minLength={20} value={f.job_description} onChange={(e) => setF({ ...f, job_description: e.target.value })} />
             <p className="help">At least 20 characters — describe the role, responsibilities, and ideal candidate.</p>
           </div>
+
+          {f.job_type !== "walk_in" && <ScreeningQuestionsEditor questions={f.screening_questions} onChange={(screening_questions) => setF({ ...f, screening_questions })} />}
 
           {/* Openings & work mode */}
           <div className="grid gap-4 sm:grid-cols-2">

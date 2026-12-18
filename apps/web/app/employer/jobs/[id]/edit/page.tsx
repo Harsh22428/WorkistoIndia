@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -72,6 +73,7 @@ export default function EditJob() {
     setF({
       job_title: job.job_title ?? "",
       job_description: job.job_description ?? "",
+      screening_questions: job.screening_questions ?? [],
       salary_min: job.salary_min ?? 0,
       salary_max: job.salary_max ?? 0,
       experience_required: job.experience_required ?? 0,
@@ -126,6 +128,7 @@ export default function EditJob() {
       method: "PUT",
       body: JSON.stringify({
         ...f,
+        screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
         salary_min: Number(f.salary_min),
         salary_max: Number(f.salary_max),
         experience_required: Number(f.experience_required),
@@ -167,6 +170,8 @@ export default function EditJob() {
         }}>
 
           {/* Sector → Category picker */}
+          {f.job_type !== "walk_in" && <ScreeningQuestionsEditor questions={f.screening_questions} onChange={(screening_questions) => setF({ ...f, screening_questions })} />}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="field">
               <label className="label">Sector <span className="text-ink-400">(optional)</span></label>
