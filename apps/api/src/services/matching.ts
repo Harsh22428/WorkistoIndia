@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../lib/supabase";
 import { computeMatch } from "@workisto/shared";
+import { publishedWalkInFilter } from "./jobPublication";
 
 export async function recommendedJobsForCandidate(
   candidateUserId: number,
@@ -24,6 +25,7 @@ export async function recommendedJobsForCandidate(
     .select(`id, job_title, salary_min, salary_max, experience_required, skills_required, location, city, state, job_type, employer_id, ${employerJoin}`)
     .eq("status", "active")
     .eq("hidden_by_plan", false)  // don't recommend jobs whose employer plan lapsed (they 404 in public detail)
+    .or(publishedWalkInFilter())
     .limit(200);
   if (opts.verifiedOnly) jobsQuery = jobsQuery.eq("employers.verification_status", "verified");
   const { data: jobs } = await jobsQuery;
