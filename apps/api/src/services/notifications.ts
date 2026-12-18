@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import type { Messaging, TokenMessage } from "firebase-admin/messaging";
 import { supabaseAdmin } from "../lib/supabase";
 
 // One-shot warning at module load so a missing SMTP config can't go unnoticed
@@ -51,7 +52,7 @@ async function sendWhatsApp(to: string, body: string) {
   }
 }
 
-let _fcm: any = null;
+let _fcm: Messaging | false | null = null;
 async function fcm() {
   if (_fcm !== null) return _fcm;
   if (!process.env.FIREBASE_PROJECT_ID || !process.env.FIREBASE_CLIENT_EMAIL || !process.env.FIREBASE_PRIVATE_KEY) {
@@ -72,38 +73,47 @@ async function fcm() {
   return _fcm;
 }
 
-async function sendPush(userId: number, title: string, body: string, data: Record<string, string> = {}) {
+async function sendPush(userId: number, title: string, body: string, data: Record<string, string>, locale: "en" | "hi") {
   const m = await fcm();
   if (!m) return;
   const admin = supabaseAdmin();
-  const { data: tokens } = await admin
+  const { data: tokens, error: tokenError } = await admin
     .from("device_tokens")
-    .select("token")
+    .select("token, platform, expires_at")
     .eq("user_id", userId);
-  const list = (tokens ?? []).map((t) => t.token).filter(Boolean);
-  if (!list.length) return;
+  if (tokenError) { console.error("[push] device lookup failed", { code: tokenError.code }); return; }
+  const now = Date.now();
+  const android = tokens.filter((item) => item.platform === "android" && item.expires_at && Date.parse(item.expires_at) > now).map((item) => item.token);
+  const other = tokens.filter((item) => item.platform !== "android").map((item) => item.token);
+  const androidAlert = { title: "Jobodaya", body: locale === "hi" ? "आपके लिए एक नई सूचना है।" : "You have a new update." };
+  // Android v1 opts into transactional application events only.
+  const groups = [{ tokens: other, android: false }, { tokens: data.notification_id ? android : [], android: true }];
   try {
-    const resp = await m.sendEachForMulticast({
-      tokens: list,
-      notification: { title, body },
-      data,
-    });
-    // Prune tokens that Firebase reports as invalid
     const invalid: string[] = [];
-    resp.responses.forEach((r: any, i: number) => {
-      if (!r.success) {
-        const code = r.error?.code ?? "";
-        if (code.includes("registration-token-not-registered") || code.includes("invalid-argument")) {
-          invalid.push(list[i]);
-        }
+    for (const group of groups) {
+      const message: Omit<TokenMessage, "token"> = {
+          notification: group.android ? androidAlert : { title, body }, data,
+          ...(group.android ? { android: { notification: { channelId: "jobodaya-application-updates", visibility: "private" } } } : {}),
+      };
+      // The installed Admin SDK supports individual HTTP v1 sends.
+      for (let offset = 0; offset < group.tokens.length; offset += 16) {
+        const batch = group.tokens.slice(offset, offset + 16);
+        const results = await Promise.allSettled(batch.map((token) => m.send({ ...message, token })));
+        results.forEach((entry, index) => {
+          if (entry.status === "fulfilled") return;
+          const code = entry.reason?.code;
+          if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") invalid.push(batch[index]);
+          else console.error("[push] send failed", { code });
+        });
       }
-    });
+    }
     if (invalid.length) {
-      await admin.from("device_tokens").delete().in("token", invalid);
+      const { error } = await admin.from("device_tokens").delete().eq("user_id", userId).in("token", invalid);
+      if (error) console.error("[push] invalid device cleanup failed", { code: error.code });
     }
   } catch (e) {
     // swallow; push is best-effort
-    console.error("[push] send failed", e);
+    console.error("[push] send failed", { code: (e as { code?: string })?.code });
   }
 }
 
@@ -112,10 +122,10 @@ function render(tpl: string, data: Record<string, any>): string {
   return tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => String(data[k] ?? ""));
 }
 
-export async function sendTemplated(userId: number, templateKey: string, data: Record<string, any> = {}) {
+export async function sendTemplated(userId: number, templateKey: string, data: Record<string, any> = {}, eventKey?: string) {
   const admin = supabaseAdmin();
   const [{ data: user }, { data: tpl }] = await Promise.all([
-    admin.from("users").select("email, mobile, locale").eq("id", userId).single(),
+    admin.from("users").select("email, mobile, locale").eq("id", userId).neq("status", "suspended").maybeSingle(),
     admin.from("notification_templates").select("*").eq("key", templateKey).single(),
   ]);
   if (!user || !tpl) return;
@@ -123,15 +133,19 @@ export async function sendTemplated(userId: number, templateKey: string, data: R
   const title = render((tpl as any)[`title_${locale}`] ?? tpl.title_en ?? "", data);
   const body = render((tpl as any)[`body_${locale}`] ?? tpl.body_en ?? "", data);
 
-  await admin.from("notifications").insert({
+  const { data: inbox, error: inboxError } = await admin.from("notifications").insert({
     user_id: userId, title, message: body, notification_type: tpl.type, meta: data,
-  });
+    ...(eventKey ? { event_key: eventKey } : {}),
+  }).select("id").single();
+  if (inboxError?.code === "23505" && eventKey) return;
+  if (inboxError) throw inboxError;
 
   const channels = tpl.channels ?? ["email", "whatsapp", "push"];
   await Promise.allSettled([
     channels.includes("email") && user.email ? sendEmail(user.email, title, body) : null,
     channels.includes("whatsapp") && user.mobile ? sendWhatsApp(user.mobile, body) : null,
-    channels.includes("push") ? sendPush(userId, title, body, { template: templateKey }) : null,
+    channels.includes("push") ? sendPush(userId, title, body,
+      { template: templateKey, ...(eventKey && inbox ? { notification_id: String(inbox.id) } : {}) }, locale) : null,
   ]);
 }
 
@@ -207,11 +221,11 @@ export async function notifyWalkinAlert(jobId: number) {
   }
 }
 
-export async function notifyApplicationStatus(applicationId: number, status: string, extra: Record<string, any> = {}) {
+export async function notifyApplicationStatus(applicationId: number, status: string, extra: Record<string, any> = {}, eventAt?: string) {
   const admin = supabaseAdmin();
   const { data: app } = await admin
     .from("applications")
-    .select("candidate_id, job_id, jobs(job_title, employer_id, employers(company_name))")
+    .select("candidate_id, job_id, updated_at, jobs(job_title, employers(company_name))")
     .eq("id", applicationId)
     .single();
   if (!app) return;
@@ -219,23 +233,10 @@ export async function notifyApplicationStatus(applicationId: number, status: str
   const data: Record<string, any> = {
     job_title: jobAny?.job_title ?? "",
     company: jobAny?.employers?.company_name ?? "",
+    application_id: applicationId,
+    job_id: app.job_id,
     ...extra,
   };
-  // Shortlisted candidates can call the employer for the next round, so include
-  // the employer's registered mobile (employers.user_id → users.mobile). Looked
-  // up separately so a miss here never blocks the notification itself.
-  if (status === "shortlisted") {
-    let phone: string | null = null;
-    const employerId = jobAny?.employer_id;
-    if (employerId) {
-      const { data: emp } = await admin.from("employers").select("user_id").eq("id", employerId).maybeSingle();
-      if (emp?.user_id) {
-        const { data: u } = await admin.from("users").select("mobile").eq("id", emp.user_id).maybeSingle();
-        phone = u?.mobile ?? null;
-      }
-    }
-    data.employer_phone = phone ?? "the number on your applications page";
-  }
   const keyMap: Record<string, string> = {
     viewed: "app_viewed",
     shortlisted: "app_shortlisted",
@@ -244,5 +245,6 @@ export async function notifyApplicationStatus(applicationId: number, status: str
     rejected: "app_rejected",
   };
   const key = keyMap[status];
-  if (key) await sendTemplated(app.candidate_id, key, data);
+  const revision = status === "interview" ? extra.interview_id : Date.parse(eventAt ?? app.updated_at);
+  if (key) await sendTemplated(app.candidate_id, key, data, `application:${applicationId}:${status}:${revision}`);
 }

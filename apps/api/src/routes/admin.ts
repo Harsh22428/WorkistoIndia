@@ -16,6 +16,7 @@ import { loadCompletePartnerUserIds } from "../services/partnerKyc";
 
 const r = Router();
 r.use(authJwt, requireAdmin());
+const reportStatus = z.enum(["open", "reviewing", "resolved"]);
 
 // Semantic admin audit → unified activity_log (single source of truth for the
 // /superadmin console). Replaces the legacy admin_activity_log writes.
@@ -125,6 +126,30 @@ r.get("/jobs", async (_req, res, next) => {
     const { data } = await supabaseAdmin().from("jobs").select("*, employers(company_name)").order("created_at", { ascending: false }).limit(500);
     res.json({ jobs: data });
   } catch (e) { next(e); }
+});
+
+r.get("/job-reports", requireAdmin("super_admin", "moderator"), async (req, res, next) => {
+  try {
+    const { status } = z.object({ status: reportStatus.default("open") }).parse(req.query);
+    const { data, error } = await supabaseAdmin().from("candidate_job_reports")
+      .select("id, job_id, reason, details, status, created_at, jobs(job_title)")
+      .eq("status", status).order("created_at", { ascending: true }).order("id", { ascending: true }).limit(100);
+    if (error) throw error;
+    res.json({ reports: data });
+  } catch (error) { next(error); }
+});
+
+r.patch("/job-reports/:id", requireAdmin("super_admin", "moderator"), async (req, res, next) => {
+  try {
+    const { id } = z.object({ id: z.coerce.number().int().positive().safe() }).parse(req.params);
+    const { status } = z.object({ status: reportStatus }).parse(req.body);
+    const { data, error } = await supabaseAdmin().from("candidate_job_reports")
+      .update({ status, updated_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, "report_not_found");
+    await logAdmin(req.user!.id, "review_job_report", "job_report", id, { status });
+    res.json({ ok: true });
+  } catch (error) { next(error); }
 });
 
 r.get("/applications", async (_req, res, next) => {

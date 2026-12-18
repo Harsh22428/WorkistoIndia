@@ -61,17 +61,18 @@ function timingSafeEqualHex(a: string, b: string): boolean {
 }
 
 // Signup verifies a new email; reset proves ownership before a password change.
-// The code mechanics are identical — only the wording differs.
-export type EmailOtpPurpose = "signup" | "reset";
+// Codes are bound to the purpose for which they were issued.
+export type EmailOtpPurpose = "signup" | "reset" | "deletion";
 
 async function sendViaResend(to: string, code: string, purpose: EmailOtpPurpose): Promise<boolean> {
   const client = await resendClient();
   if (!client) return false; // RESEND_API_KEY unset — caller handles dev fallback
-  const heading = purpose === "reset" ? "Reset your password" : "Verify your email";
-  const intro = purpose === "reset"
-    ? "Use this code to reset your Jobodaya password."
-    : "Use this code to finish creating your Jobodaya account.";
-  const subjectTail = purpose === "reset" ? "password reset code" : "verification code";
+  const content = {
+    signup: { heading: "Verify your email", intro: "Use this code to finish creating your Jobodaya account.", subject: "verification code" },
+    reset: { heading: "Reset your password", intro: "Use this code to reset your Jobodaya password.", subject: "password reset code" },
+    deletion: { heading: "Confirm account deletion", intro: "Use this code to request deletion of your Jobodaya account.", subject: "account deletion code" },
+  }[purpose];
+  const { heading, intro, subject: subjectTail } = content;
   try {
     const { error } = await client.emails.send({
       from: resendFrom(),
@@ -134,7 +135,7 @@ export async function sendEmailOtp(emailRaw: string, purpose: EmailOtpPurpose = 
 
   const { error: insErr } = await admin
     .from("email_otp_codes")
-    .insert({ email, code_hash, expires_at });
+    .insert({ email, code_hash, expires_at, purpose });
   if (insErr) {
     console.error("[email-otp] persist failed:", insErr.message, insErr.details, insErr.hint);
     throw new HttpError(500, "otp_persist_failed");
@@ -177,17 +178,19 @@ export function assertEmailToken(token: string | undefined, emailRaw: string): v
 export async function verifyEmailOtp(
   emailRaw: string,
   code: string,
+  purpose: EmailOtpPurpose = "signup",
 ): Promise<{ verified: true; email_token: string }> {
   const email = normalizeEmail(emailRaw);
   const admin = supabaseAdmin();
+  const tokenPurpose = purpose === "signup" ? EMAIL_TOKEN_PURPOSE : `${purpose}_email_verified`;
 
   // Dev bypass: short-circuit when running locally and the caller submits the
   // configured bypass code. Still flips email_verified and issues a real token.
-  if (isDevBypassEnabled() && code === devBypassCode()) {
+  if (purpose !== "deletion" && isDevBypassEnabled() && code === devBypassCode()) {
     console.warn(`[email-otp] DEV BYPASS used — email=${email}`);
     await admin.from("users").update({ email_verified: true }).eq("email", email);
     const email_token = jwt.sign(
-      { email, purpose: EMAIL_TOKEN_PURPOSE },
+      { email, purpose: tokenPurpose },
       pepper(),
       { expiresIn: EMAIL_TOKEN_TTL },
     );
@@ -198,12 +201,13 @@ export async function verifyEmailOtp(
     .from("email_otp_codes")
     .select("*")
     .eq("email", email)
-    .is("consumed_at", null)
+    .eq("purpose", purpose)
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (error) throw new HttpError(500, "otp_lookup_failed");
-  if (!row) throw new HttpError(400, "otp_not_found");
+  if (!row || row.consumed_at) throw new HttpError(400, "otp_not_found");
 
   if (new Date(row.expires_at).getTime() < Date.now()) {
     throw new HttpError(400, "otp_expired");
@@ -212,23 +216,34 @@ export async function verifyEmailOtp(
     throw new HttpError(429, "otp_attempts_exceeded");
   }
 
-  const expected = row.code_hash as string;
-  const provided = hashCode(email, code);
-  if (!timingSafeEqualHex(expected, provided)) {
-    await admin.from("email_otp_codes").update({ attempts: row.attempts + 1 }).eq("id", row.id);
-    throw new HttpError(400, "otp_invalid");
-  }
-
-  await admin
+  const timestamp = new Date().toISOString();
+  const { data: claimed, error: claimError } = await admin
     .from("email_otp_codes")
-    .update({ consumed_at: new Date().toISOString() })
-    .eq("id", row.id);
+    .update({ attempts: row.attempts + 1 })
+    .eq("id", row.id)
+    .eq("attempts", row.attempts)
+    .is("consumed_at", null)
+    .gt("expires_at", timestamp)
+    .select("id")
+    .maybeSingle();
+  if (claimError) throw new HttpError(500, "otp_lookup_failed");
+  if (!claimed || !timingSafeEqualHex(row.code_hash, hashCode(email, code))) throw new HttpError(400, "otp_invalid");
+
+  const { data: consumed, error: consumeError } = await admin
+    .from("email_otp_codes")
+    .update({ consumed_at: timestamp })
+    .eq("id", row.id)
+    .is("consumed_at", null)
+    .select("id")
+    .maybeSingle();
+  if (consumeError) throw new HttpError(500, "otp_lookup_failed");
+  if (!consumed) throw new HttpError(400, "otp_not_found");
 
   // Flip email_verified on any existing public.users row with this email.
   await admin.from("users").update({ email_verified: true }).eq("email", email);
 
   const email_token = jwt.sign(
-    { email, purpose: EMAIL_TOKEN_PURPOSE },
+    { email, purpose: tokenPurpose },
     pepper(),
     { expiresIn: EMAIL_TOKEN_TTL },
   );

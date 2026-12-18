@@ -7,6 +7,7 @@ import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
 import { sendEmailOtp as sendEmailOtpService, verifyEmailOtp as verifyEmailOtpService, assertEmailToken } from "../services/emailOtp";
 import { generatePartnerReferralCode, resolvePartnerReferrer } from "../services/partnerReferral";
+import { recordMitraAttribution } from "../services/mitraProgram";
 
 const r = Router();
 
@@ -172,6 +173,7 @@ r.post("/register", async (req, res, next) => {
     // re-registration, nothing re-typed, nothing lost.
     let setupIncomplete: { step: string; reason: string } | null = null;
     try {
+      await recordMitraAttribution(input.referral_code, userRow.id, input.role);
       if (input.role === "candidate") {
         await grantCandidateSignupBonus(admin, userRow.id);
       } else if (input.role === "employer") {
@@ -340,7 +342,7 @@ r.post("/reset-password", async (req, res, next) => {
     const { email, otp, password } = ResetPasswordSchema.parse(req.body);
     const normEmail = email.trim().toLowerCase();
     // Throws on a missing/expired/wrong code — consumes the code on success.
-    await verifyEmailOtpService(normEmail, otp);
+    await verifyEmailOtpService(normEmail, otp, "reset");
 
     const admin = supabaseAdmin();
     // Look up the auth user behind this email. Generic error when absent so the
@@ -357,6 +359,17 @@ r.post("/reset-password", async (req, res, next) => {
 
     res.json({ ok: true });
   } catch (e) { next(e); }
+});
+
+r.post("/account-deletion/status", async (req, res, next) => {
+  try {
+    const { receipt } = z.object({ receipt: z.string().uuid() }).parse(req.body);
+    const { data, error } = await supabaseAdmin().from("candidate_deletion_requests")
+      .select("status, requested_at, completed_at").eq("receipt", receipt).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, "deletion_request_not_found");
+    res.set("Cache-Control", "no-store").json(data);
+  } catch (error) { next(error); }
 });
 
 // Sync: called from the web after OAuth (Google) or first-login. Verifies the Supabase
@@ -413,6 +426,11 @@ r.post("/sync", async (req, res, next) => {
       .single();
     if (uErr) throw new HttpError(400, uErr.message);
 
+    if (typeof req.body?.referral_code === "string") {
+      await recordMitraAttribution(req.body.referral_code, userRow.id, requestedRole).catch(() => {
+        console.error("mitra_referral_attribution_failed", { userId: userRow.id });
+      });
+    }
     if (requestedRole === "candidate") {
       await grantCandidateSignupBonus(admin, userRow.id);
     } else if (requestedRole === "employer") {

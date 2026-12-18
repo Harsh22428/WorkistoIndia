@@ -1,17 +1,10 @@
 import { z } from "zod";
 import { normalizeIndianMobile } from "./phone";
 import {
-  ROLES,
   SIGNUP_ROLES,
-  APPLICATION_STATUSES,
   JOB_TYPES,
-  JOB_STATUSES,
-  VERIFICATION_STATUSES,
   PAYMENT_TYPES,
-  NOTIFICATION_TYPES,
   FEATURE_TYPES,
-  COMMISSION_EVENTS,
-  PLAN_TYPES,
   LOCALES,
   WORK_MODES,
   SALARY_PERIODS,
@@ -338,6 +331,22 @@ export const EmployerProfileSchema = z.object({
 export type EmployerProfileInput = z.infer<typeof EmployerProfileSchema>;
 
 // -------- Job --------
+export const ScreeningQuestionSchema = z.object({
+  id: z.string().uuid(),
+  prompt: z.string().trim().min(3).max(240),
+  required: z.boolean(),
+});
+export type ScreeningQuestion = z.infer<typeof ScreeningQuestionSchema>;
+
+const ScreeningQuestionsSchema = z.array(ScreeningQuestionSchema).max(8).refine(
+  (items) => new Set(items.map((item) => item.id)).size === items.length, "Each screening question must have a unique ID",
+);
+
+export const ApplyForJobSchema = z.object({
+  job_id: z.number().int().positive().safe(),
+  screening_version: z.number().int().nonnegative().optional(),
+  answers: z.array(z.object({ question_id: z.string().uuid(), answer: z.string().trim().min(1).max(500) })).max(8).default([]),
+});
 // Optional DATE/TIME field: empty HTML inputs send "" which Postgres can't cast
 // to date/time — normalize "" (and undefined) to null before validation.
 const optionalDateTime = z.preprocess(
@@ -355,6 +364,7 @@ const optionalText = (max: number) =>
 export const JobBaseSchema = z.object({
   job_title: z.string().min(3),
   job_description: z.string().min(20),
+  screening_questions: ScreeningQuestionsSchema.optional(),
   salary_min: z.number().int().min(0),
   salary_max: z.number().int().min(0),
   // Monthly by default (Pricing/UX 0021). Existing rows are 'yearly'.
@@ -446,8 +456,8 @@ export const JobSearchSchema = z.object({
   sector: z.string().optional(),    // sector slug
   category: z.string().optional(),  // category slug
   // Near Me
-  lat: z.coerce.number().optional(),
-  lng: z.coerce.number().optional(),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
   radius_km: z.coerce.number().min(1).max(200).default(25),
   sort: z.enum(["recent", "salary_desc", "salary_asc", "nearest"]).default("recent"),
   page: z.coerce.number().int().min(1).default(1),
@@ -459,12 +469,21 @@ export const ApplicationActionSchema = z.object({
   application_id: z.number().int(),
 });
 export const ScheduleInterviewSchema = z.object({
-  candidate_id: z.number().int(),
-  application_id: z.number().int(),
-  date: z.string(), // ISO datetime
+  candidate_id: z.number().int().optional(), // accepted from older clients; server derives it from the application
+  application_id: z.number().int().positive().safe(),
+  date: z.string().refine((value) => Number.isFinite(Date.parse(value)), "Invalid interview date"),
   mode: z.enum(["online", "offline", "phone"]),
-  location: z.string().optional(),
-  link: optionalUrl,
+  location: z.string().max(500).optional(),
+  link: optionalUrl.refine((value) => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch { return false; }
+  }, "Use an HTTPS meeting link"),
+  documents_to_bring: z.array(z.string().trim().min(1).max(120)).max(15).default([]),
+  instructions: z.string().trim().max(2000).optional(),
+  share_contact: z.boolean().default(false),
 });
 
 // -------- Entitlements (Pricing v2) --------
