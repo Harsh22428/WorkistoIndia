@@ -46,6 +46,10 @@ export default function PrivacyPage() {
               system can be guaranteed to be completely secure.
             </p>
           </LegalSection>
+
+          <LegalSection title="Candidate account deletion">
+            <p>Use the <Link href="/delete-account" className="link">account deletion page</Link> to submit or track a request for your Jobodaya candidate account.</p>
+          </LegalSection>
         </div>
       </Section>
     </>
