@@ -1,0 +1,54 @@
+{
+  "name": "@workisto/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node scripts/expo.cjs start --go",
+    "start:dev": "node scripts/expo.cjs start --dev-client",
+    "setup": "node scripts/setup.cjs",
+    "check": "node scripts/check-env.cjs",
+    "android": "node scripts/expo.cjs run:android",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test scripts/*.test.cjs",
+    "bundle:android": "node scripts/expo.cjs export --platform android"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@supabase/supabase-js": "2.103.2",
+    "@tanstack/react-query": "^5.99.0",
+    "@workisto/shared": "0.1.0",
+    "expo": "~58.1.0",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-crypto": "~58.0.9",
+    "expo-dev-client": "~58.0.22",
+    "expo-document-picker": "~58.0.5",
+    "expo-font": "~58.0.12",
+    "expo-image-picker": "~58.0.10",
+    "expo-linking": "~58.0.17",
+    "expo-location": "~58.0.23",
+    "expo-notifications": "~58.1.10",
+    "expo-router": "~58.0.33",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.5",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-gesture-handler": "~3.3.0",
+    "react-native-reanimated": "4.7.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.30.1",
+    "react-native-url-polyfill": "3.0.0",
+    "react-native-worklets": "0.13.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}
