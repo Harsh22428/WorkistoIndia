@@ -5,7 +5,7 @@ import { getApi } from "./api";
 export type JobType = (typeof JOB_TYPES)[number];
 export type JobFilters = {
   role: string; city: string; type?: JobType; salary?: string; experience?: string;
-  sector?: string; category?: string; near?: { lat: number; lng: number };
+  sort?: "salary_desc"; sector?: string; category?: string; near?: { lat: number; lng: number };
 };
 
 const employer = z.object({
@@ -64,6 +64,7 @@ export function searchJobs(filters: JobFilters, page: number, signal: AbortSigna
   if (filters.experience) query.set("experience", filters.experience);
   if (filters.sector) query.set("sector", filters.sector);
   if (filters.category) query.set("category", filters.category);
+  if (filters.sort) query.set("sort", filters.sort);
   if (filters.near) {
     query.set("sort", "nearest");
     query.set("lat", String(filters.near.lat));

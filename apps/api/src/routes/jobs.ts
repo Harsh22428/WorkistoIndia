@@ -224,7 +224,7 @@ r.get("/", async (req, res, next) => {
 
     const from = (q.page - 1) * q.limit;
     let orderedQuery = query.range(from, from + q.limit - 1);
-    if (q.sort === "salary_desc") orderedQuery = orderedQuery.order("salary_max", { ascending: false });
+    if (q.sort === "salary_desc") orderedQuery = orderedQuery.order("salary_max", { ascending: false, nullsFirst: false });
     else if (q.sort === "salary_asc") orderedQuery = orderedQuery.order("salary_min", { ascending: true });
     else orderedQuery = orderedQuery.order("created_at", { ascending: false });
     const { data, count, error } = await orderedQuery.order("id", { ascending: false });

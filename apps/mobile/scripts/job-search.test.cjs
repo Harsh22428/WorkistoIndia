@@ -50,10 +50,11 @@ function fixture({ locationGranted = false } = {}) {
     text, navigation, render,
     get filters() { render(); return applied; },
     get refreshes() { return refreshes; },
-    openFilters() { find((node) => node.type === "Pressable" && hasText(node, "Filters")).props.onPress(); render(); },
+    openFilters() { find((node) => node.type === "Pressable" && node.props.accessibilityState?.expanded !== undefined).props.onPress(); render(); },
     edit(label, value) { find((node) => ["Field", "TextInput"].includes(node.type) && (node.props.label ?? node.props.accessibilityLabel) === label).props.onChangeText(value); render(); },
     search() { find((node) => node.props?.accessibilityLabel === text.search).props.onPress(); render(); },
     select(label) { find((node) => node.type === "Pressable" && hasText(node, label)).props.onPress(); render(); },
+    sort(label) { find((node) => node.props.title === label).props.onPress(); render(); },
     hasCity() { return render().some((node) => node.type === "Field" && node.props.label === text.city); },
     async nearby() { find((node) => node.type === "Pressable" && hasText(node, "Near me")).props.onPress(); await new Promise(setImmediate); render(); },
     messages() { return render().filter((node) => node.props?.accessibilityLiveRegion === "polite").map((node) => node.props.children); },
@@ -106,4 +107,14 @@ test("a job row only labels verified employers and opens the correct job", () =>
   unverified[0].props.onPress(); assert.equal(app.navigation[0].params.id, "42");
   const verified = app.job({ ...base, employers: { ...base.employers, verification_status: "verified" } });
   assert.equal(verified.some((node) => node.props?.children === app.text.verified), true);
+});
+
+test("salary and newest sorts replace distance and preserve the search", async () => {
+  const app = fixture({ locationGranted: true });
+  app.edit(app.text.role, "Driver"); await app.nearby();
+  app.openFilters(); app.sort("Highest salary"); app.search();
+  assert.equal(app.filters.sort, "salary_desc"); assert.equal(app.filters.near, undefined);
+  assert.equal(app.filters.role, "Driver");
+  app.openFilters(); app.sort("Newest first"); app.search();
+  assert.equal(app.filters.sort, undefined);
 });

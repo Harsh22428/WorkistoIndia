@@ -36,7 +36,7 @@ export default function JobsScreen() {
   const listings = Array.from(new Map(entries.map((job) => [job.id, job])).values());
   const total = jobs.data?.pages[0]?.total;
   const filtered = Object.values(filters).some(Boolean);
-  const filterCount = [filters.type, filters.salary, filters.experience, filters.sector, filters.category].filter(Boolean).length;
+  const filterCount = [filters.sort, filters.type, filters.salary, filters.experience, filters.sector, filters.category].filter(Boolean).length;
 
   function applySearch(input: JobFilters) {
     const next = { ...input, role: input.role.trim(), city: input.city.trim() };
@@ -71,7 +71,7 @@ export default function JobsScreen() {
         new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error("location_timeout")), 8_000); }),
       ]);
       const near = { lat: Number(position.coords.latitude.toFixed(2)), lng: Number(position.coords.longitude.toFixed(2)) };
-      const next = { ...draft, city: "", near };
+      const next = { ...draft, city: "", near, sort: undefined };
       setDraft(next);
       applySearch(next);
     } catch {
@@ -138,6 +138,11 @@ export default function JobsScreen() {
             {advanced && <View style={styles.filters}>
             <View style={styles.filterHeading}><Text accessibilityRole="header" style={styles.filterTitle}>{hindi ? "अपनी खोज बदलें" : "Refine your search"}</Text><Pressable accessibilityRole="button" accessibilityLabel={hindi ? "फ़िल्टर बंद करें" : "Close filters"} onPress={() => setAdvanced(false)} style={({ pressed }) => [styles.closeFilters, pressed && styles.pressed]}><Icon name="close" size={23} /></Pressable></View>
             <Field label={text.city} placeholder={text.cityPlaceholder} value={draft.city} maxLength={100} onChangeText={(city) => setDraft((previous) => ({ ...previous, city, near: undefined }))} returnKeyType="search" onSubmitEditing={search} />
+            <Text style={styles.label}>{hindi ? "क्रम" : "Sort by"}</Text>
+            <View style={styles.types}>
+              <FilterOption title={hindi ? "सबसे नई" : "Newest first"} selected={!draft.near && !draft.sort} onPress={() => setDraft({ ...draft, near: undefined, sort: undefined })} />
+              <FilterOption title={hindi ? "सबसे अधिक वेतन" : "Highest salary"} selected={!draft.near && draft.sort === "salary_desc"} onPress={() => setDraft({ ...draft, near: undefined, sort: "salary_desc" })} />
+            </View>
             <Text style={styles.label}>{text.jobType}</Text>
             <View style={styles.types}>
               {[undefined, ...JOB_TYPES].map((type) => {
