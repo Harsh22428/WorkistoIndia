@@ -306,7 +306,7 @@ r.get("/interviews", async (req, res, next) => {
   try {
     const { application_id } = z.object({ application_id: z.coerce.number().int().positive().safe().optional() }).parse(req.query);
     let query = supabaseAdmin().from("interviews")
-      .select("id, application_id, scheduled_at, mode, location, link, documents_to_bring, instructions, share_contact, applications!inner(jobs(job_title))")
+      .select("id, application_id, scheduled_at, mode, location, link, documents_to_bring, instructions, share_contact, attendance, applications!inner(application_status,jobs(job_title,status))")
       .eq("applications.candidate_id", req.user!.id)
       .order("scheduled_at", { ascending: false })
       .order("id", { ascending: false });
@@ -314,6 +314,19 @@ r.get("/interviews", async (req, res, next) => {
     const { data, error } = await query;
     if (error) throw error;
     res.json({ interviews: data });
+  } catch (error) { next(error); }
+});
+
+r.patch("/interviews/:id/attendance", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().positive().safe().parse(req.params.id);
+    const { attendance } = z.object({ attendance: z.enum(["coming", "not_coming"]) }).parse(req.body);
+    const { data, error } = await supabaseAdmin().rpc("respond_to_interview", {
+      p_candidate: req.user!.id, p_interview: id, p_response: attendance,
+    });
+    if (error) throw error;
+    if (!data) throw new HttpError(409, "interview_unavailable");
+    res.json({ attendance: data });
   } catch (error) { next(error); }
 });
 

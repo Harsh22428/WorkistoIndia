@@ -348,14 +348,15 @@ r.get("/applications/:job_id", async (req, res, next) => {
     // Verify job belongs to employer
     const { data: job } = await admin.from("jobs").select("id").eq("id", req.params.job_id).eq("employer_id", emp.id).single();
     if (!job) throw new HttpError(404, "job_not_found");
-    const { data } = await admin
+    const { data, error } = await admin
       .from("applications")
-      .select("*, users!applications_candidate_id_fkey(id, name, email, mobile), candidate_profiles:users!applications_candidate_id_fkey(candidate_profiles(*))")
+      .select("*, interviews(id,scheduled_at,attendance), users!applications_candidate_id_fkey(id, name, email, mobile), candidate_profiles:users!applications_candidate_id_fkey(candidate_profiles(*))")
       .eq("job_id", req.params.job_id)
       // Direct Shortlist Queue: premium applicants (priority=true) surface first.
       .order("priority", { ascending: false })
       .order("applied_date", { ascending: false });
 
+    if (error) throw error;
     // Contact details are PII. Reveal phone/email ONLY for candidates this
     // employer has paid to unlock; everyone else is masked. This is enforced
     // server-side so the frontend literally never receives locked data.

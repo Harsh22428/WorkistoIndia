@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
@@ -9,11 +9,13 @@ import { useProfileCopy } from "../src/profile-copy";
 import { useSession } from "../src/session";
 import { Action, Notice, color } from "../src/ui";
 
+const attendance = z.enum(["coming", "not_coming"]);
 const interviews = z.object({ interviews: z.array(z.object({
   id: z.number().int().positive(), application_id: z.number().int().positive(), scheduled_at: z.string(),
   mode: z.enum(["online", "offline", "phone"]), location: z.string().nullish(), link: z.string().nullish(),
   documents_to_bring: z.array(z.string()), instructions: z.string().nullish(), share_contact: z.boolean(),
-  applications: z.object({ jobs: z.object({ job_title: z.string() }).nullish() }).nullish(),
+  attendance: attendance.nullish(),
+  applications: z.object({ application_status: z.string().optional(), jobs: z.object({ status: z.string().optional(), job_title: z.string() }).nullish() }).nullish(),
 })) });
 
 function meetingLink(value: string | null | undefined) {
@@ -40,6 +42,21 @@ function Interviews({ accountId, applicationId }: { accountId: number; applicati
     queryKey: ["candidate", accountId, "interviews", applicationId],
     queryFn: ({ signal }) => candidateRequest(accountId, applicationId ? `/api/candidate/interviews?application_id=${applicationId}` : "/api/candidate/interviews", interviews, { signal }),
   });
+  const cache = useQueryClient();
+  const hindi = locale.startsWith("hi");
+  const answer = useMutation({
+    mutationFn: ({ id, response }: { id: number; response: z.infer<typeof attendance> }) =>
+      candidateRequest(accountId, `/api/candidate/interviews/${id}/attendance`, z.object({ attendance }), {
+        method: "PATCH", body: { attendance: response },
+      }),
+    onSuccess: async (saved, { id }) => {
+      cache.setQueriesData<z.infer<typeof interviews>>({ queryKey: ["candidate", accountId, "interviews"] }, old =>
+        old && { interviews: old.interviews.map(item => item.id === id ? { ...item, attendance: saved.attendance } : item) });
+    },
+    onSettled: () => cache.invalidateQueries({ queryKey: ["candidate", accountId, "interviews"] }),
+  });
+  const coming = hindi ? "आऊँगा / आऊँगी" : "Coming";
+  const declining = hindi ? "नहीं आ पाऊँगा / पाऊँगी" : "Not coming";
   const times = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
 
   async function open(link: string) {
@@ -80,6 +97,15 @@ function Interviews({ accountId, applicationId }: { accountId: number; applicati
             {item.documents_to_bring.map((document, index) => <Text key={index} style={styles.body}>• {document}</Text>)}
           </View>}
           {!!item.instructions && <View style={styles.details}><Text style={styles.label}>{profile.instructions}</Text><Text style={styles.body}>{item.instructions}</Text></View>}
+          <Text style={styles.body} accessibilityLiveRegion="polite">
+            {hindi ? "आपका जवाब" : "Your response"} · {item.attendance === "coming" ? coming : item.attendance === "not_coming" ? declining : hindi ? "जवाब बाकी है" : "Awaiting response"}
+          </Text>
+          {instant > Date.now() && item.applications?.application_status === "shortlisted" && item.applications.jobs?.status === "active" &&
+            <View style={styles.details}>
+              <Action label={coming} secondary disabled={answer.isPending || item.attendance === "coming"} onPress={() => answer.mutate({ id: item.id, response: "coming" })} />
+              <Action label={declining} secondary disabled={answer.isPending || item.attendance === "not_coming"} onPress={() => answer.mutate({ id: item.id, response: "not_coming" })} />
+            </View>}
+          {answer.variables?.id === item.id && answer.isError && <Text accessibilityLiveRegion="polite" style={styles.body}>{problem(answer.error)}</Text>}
           {link && <Action label={profile.join} secondary onPress={() => void open(link)} />}
           {item.share_contact && <Action label={text.call} secondary busy={calling === item.id} onPress={() => void call(item.id)} />}
         </Notice>;

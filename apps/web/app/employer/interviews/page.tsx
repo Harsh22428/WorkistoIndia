@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 
 type App = {
   id: number;
+  interviews?: { id: number; scheduled_at: string; attendance: "coming" | "not_coming" | null }[];
   candidate_id?: number;
   application_status?: string;
   users?: { id?: number; name?: string };
@@ -17,7 +18,7 @@ type App = {
 export default function Interviews() {
   const { data: jobs } = useQuery({ queryKey: ["emp-jobs-iv"], queryFn: () => api("/api/employer/jobs") });
   const [jobId, setJobId] = useState("");
-  const { data: appsData, isFetching: loadingApps } = useQuery({
+  const { data: appsData, isFetching: loadingApps, refetch, error: appsError } = useQuery({
     enabled: !!jobId,
     queryKey: ["iv-apps", jobId],
     queryFn: () => api(`/api/employer/applications/${jobId}`),
@@ -54,6 +55,7 @@ export default function Interviews() {
         }),
       }),
     onSuccess: ({ interview }) => {
+      void refetch();
       setLastShared(interview.share_contact ? interview.id : null);
       setAppId(""); setDate(""); setLocation(""); setLink(""); setDocuments(""); setInstructions(""); setShareContact(false);
     },
@@ -137,6 +139,15 @@ export default function Interviews() {
         {lastShared && <Button type="button" variant="outline" loading={revokeContact.isPending} onClick={() => revokeContact.mutate(lastShared)}>Stop sharing contact for this interview</Button>}
         {revokeContact.isError && <span className="text-sm text-danger-600">{apiErrorMessage(revokeContact.error)}</span>}
       </form>
+      {jobId && <section aria-label="Interview attendance" className="mt-6 space-y-2">
+        <h2 className="font-semibold">Interview attendance</h2>
+        <Button type="button" variant="outline" loading={loadingApps} onClick={() => void refetch()}>Refresh responses</Button>
+        {appsError && <p role="alert">{apiErrorMessage(appsError)}</p>}
+        {!loadingApps && !appsError && !apps.some(a => a.interviews?.length) && <p>No interviews scheduled for this job.</p>}
+        {apps.flatMap(a => (a.interviews ?? []).map(i => <p key={i.id}>
+          {a.users?.name ?? `Applicant #${a.id}`} · {new Date(i.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {i.attendance === "coming" ? "Coming" : i.attendance === "not_coming" ? "Not coming" : "Awaiting response"}
+        </p>))}
+      </section>
     </Card>
   );
 }
