@@ -4,7 +4,7 @@ import { getApi } from "./api";
 
 export type JobType = (typeof JOB_TYPES)[number];
 export type JobFilters = {
-  role: string; city: string; type?: JobType; salary?: string; experience?: string;
+  role: string; city: string; type?: JobType; salary?: string; salaryMax?: string; experience?: string;
   sort?: "salary_desc"; sector?: string; category?: string; near?: { lat: number; lng: number };
 };
 
@@ -61,6 +61,7 @@ export function searchJobs(filters: JobFilters, page: number, signal: AbortSigna
   if (filters.city) query.set("location", filters.city);
   if (filters.type) query.set("job_type", filters.type);
   if (filters.salary) query.set("salary_min", filters.salary);
+  if (filters.salaryMax) query.set("salary_max", filters.salaryMax);
   if (filters.experience) query.set("experience", filters.experience);
   if (filters.sector) query.set("sector", filters.sector);
   if (filters.category) query.set("category", filters.category);

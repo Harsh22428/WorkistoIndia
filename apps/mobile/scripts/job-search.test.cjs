@@ -118,3 +118,14 @@ test("salary and newest sorts replace distance and preserve the search", async (
   app.openFilters(); app.sort("Newest first"); app.search();
   assert.equal(app.filters.sort, undefined);
 });
+
+test("salary range preserves invalid input and applies after correction", () => {
+  const app = fixture();
+  app.openFilters();
+  app.edit("Minimum salary (₹)", "20000"); app.edit("Maximum salary (₹)", "15000"); app.search();
+  assert.equal(app.filters.salary, undefined);
+  assert.ok(app.messages().some((message) => message.includes("Maximum salary")));
+  app.edit("Maximum salary (₹)", "25000"); app.search();
+  assert.equal(app.filters.salary, "20000");
+  assert.equal(app.filters.salaryMax, "25000");
+});

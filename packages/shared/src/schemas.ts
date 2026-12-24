@@ -449,8 +449,8 @@ export type JobUpdateInput = z.infer<typeof JobUpdateSchema>;
 export const JobSearchSchema = z.object({
   q: z.string().optional(),
   location: z.string().optional(),
-  salary_min: z.coerce.number().optional(),
-  salary_max: z.coerce.number().optional(),
+  salary_min: z.coerce.number().finite().nonnegative().optional(),
+  salary_max: z.coerce.number().finite().nonnegative().optional(),
   experience: z.coerce.number().optional(),
   job_type: z.enum(JOB_TYPES).optional(),
   sector: z.string().optional(),    // sector slug
@@ -462,6 +462,9 @@ export const JobSearchSchema = z.object({
   sort: z.enum(["recent", "salary_desc", "salary_asc", "nearest"]).default("recent"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+}).refine(({ salary_min, salary_max }) => salary_min == null || salary_max == null || salary_min <= salary_max, {
+  message: "Maximum salary must be at least the minimum salary.",
+  path: ["salary_max"],
 });
 
 // -------- Applications --------

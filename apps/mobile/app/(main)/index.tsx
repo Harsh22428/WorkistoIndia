@@ -36,12 +36,16 @@ export default function JobsScreen() {
   const listings = Array.from(new Map(entries.map((job) => [job.id, job])).values());
   const total = jobs.data?.pages[0]?.total;
   const filtered = Object.values(filters).some(Boolean);
-  const filterCount = [filters.sort, filters.type, filters.salary, filters.experience, filters.sector, filters.category].filter(Boolean).length;
+  const filterCount = [filters.sort, filters.type, filters.salary || filters.salaryMax, filters.experience, filters.sector, filters.category].filter(Boolean).length;
 
   function applySearch(input: JobFilters) {
     const next = { ...input, role: input.role.trim(), city: input.city.trim() };
-    if (next.salary && !/^\d{1,9}$/.test(next.salary) || next.experience && (!/^\d{1,2}$/.test(next.experience) || Number(next.experience) > 60)) {
+    if ([next.salary, next.salaryMax].some((amount) => amount && !/^\d{1,9}$/.test(amount)) || next.experience && (!/^\d{1,2}$/.test(next.experience) || Number(next.experience) > 60)) {
       setSearchError(hindi ? "मान्य वेतन और 0 से 60 वर्ष के बीच अनुभव दर्ज करें।" : "Enter a valid salary and experience between 0 and 60 years.");
+      return false;
+    }
+    if (next.salary && next.salaryMax && Number(next.salaryMax) < Number(next.salary)) {
+      setSearchError(hindi ? "अधिकतम वेतन न्यूनतम वेतन के बराबर या उससे अधिक होना चाहिए।" : "Maximum salary must be at least the minimum salary.");
       return false;
     }
     setSearchError(undefined);
@@ -161,6 +165,7 @@ export default function JobsScreen() {
               })}
             </View>
               <Field label={hindi ? "न्यूनतम वेतन (₹)" : "Minimum salary (₹)"} keyboardType="number-pad" maxLength={9} value={draft.salary ?? ""} onChangeText={(salary) => setDraft({ ...draft, salary })} />
+              <Field label={hindi ? "अधिकतम वेतन (₹)" : "Maximum salary (₹)"} keyboardType="number-pad" maxLength={9} value={draft.salaryMax ?? ""} onChangeText={(salaryMax) => setDraft({ ...draft, salaryMax })} />
               <Field label={hindi ? "आपका अनुभव (वर्ष)" : "Your experience (years)"} keyboardType="number-pad" maxLength={2} value={draft.experience ?? ""} onChangeText={(experience) => setDraft({ ...draft, experience })} />
               <Text style={styles.label}>{hindi ? "कार्य क्षेत्र" : "Sector"}</Text>
               <View style={styles.types}>{sectors.data?.sectors.map((item) => <FilterOption key={item.slug} title={hindi ? item.name_hi ?? item.name_en : item.name_en} selected={draft.sector === item.slug} onPress={() => setDraft({ ...draft, sector: draft.sector === item.slug ? undefined : item.slug, category: undefined })} />)}</View>

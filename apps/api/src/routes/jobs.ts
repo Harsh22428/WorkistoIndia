@@ -185,7 +185,7 @@ r.get("/", async (req, res, next) => {
     if (q.sort === "nearest" && q.lat != null && q.lng != null) {
       const { data, error } = await admin.rpc("published_nearby_job_page", {
         p_lat: q.lat, p_lng: q.lng, p_radius: q.radius_km, p_search: q.q || null, p_location: q.location || null,
-        p_salary_min: q.salary_min || null, p_salary_max: q.salary_max || null, p_experience: q.experience ?? null,
+        p_salary_min: q.salary_min ?? null, p_salary_max: q.salary_max ?? null, p_experience: q.experience ?? null,
         p_job_type: q.job_type ?? null, p_sector: q.sector || null, p_category: q.category || null, p_page: q.page, p_limit: q.limit,
       });
       if (error) throw error;
@@ -205,8 +205,8 @@ r.get("/", async (req, res, next) => {
 
     if (q.q) query = query.ilike("job_title", `%${q.q}%`);
     if (q.location) query = query.ilike("location", `%${q.location}%`);
-    if (q.salary_min) query = query.gte("salary_max", q.salary_min);
-    if (q.salary_max) query = query.lte("salary_min", q.salary_max);
+    if (q.salary_min != null) query = query.gte("salary_max", q.salary_min);
+    if (q.salary_max != null) query = query.lte("salary_min", q.salary_max);
     if (q.experience !== undefined) query = query.lte("experience_required", q.experience);
     if (q.job_type) query = query.eq("job_type", q.job_type);
 
