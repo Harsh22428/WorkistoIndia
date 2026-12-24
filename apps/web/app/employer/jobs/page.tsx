@@ -10,6 +10,7 @@ import { EmptyState, Skeleton } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ShareJob } from "./ShareJob";
 
 type Job = {
   id: number;
@@ -18,6 +19,9 @@ type Job = {
   featured_status?: boolean;
   application_count?: number;
   created_at?: string;
+  hidden_by_plan?: boolean;
+  job_type?: string;
+  walkin_end_date?: string;
 };
 
 function statusTone(s?: string) {
@@ -43,6 +47,7 @@ export default function EmpJobs() {
   });
 
   const jobs: Job[] = data?.jobs ?? [];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   function feature(jobId: number) {
     if (!featuredPlan) return;
@@ -102,7 +107,10 @@ export default function EmpJobs() {
                   {j.created_at && <span>· Posted {new Date(j.created_at).toLocaleDateString()}</span>}
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap gap-2">
+                {j.status === "active" && j.hidden_by_plan === false && (j.job_type !== "walk_in" || !j.walkin_end_date || j.walkin_end_date >= today) && (
+                  <ShareJob id={j.id} title={j.job_title || "this job"} />
+                )}
                 <Button href={`/employer/applications?job_id=${j.id}`} size="sm" variant="outline">View applicants</Button>
                 {j.status !== "closed" && j.status !== "rejected" && (
                   <Button href={`/employer/jobs/${j.id}/edit`} size="sm" variant="outline" leftIcon={<Icon.Edit size={14} />}>Edit</Button>

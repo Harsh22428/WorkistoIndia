@@ -174,3 +174,27 @@ test("deletion suspends access and completes once under the recorded retention p
   assert.equal(await value("SELECT count(*)::int AS result FROM applications WHERE candidate_id=1"), 1);
   assert.equal(await value("SELECT count(*)::int AS result FROM recruitment_messages WHERE application_id=50"), 0);
 });
+
+test("interview reminder persists once, only for an eligible upcoming interview", async () => {
+  await db.exec(`
+    ALTER TABLE interviews ADD COLUMN id bigserial, ADD COLUMN scheduled_at timestamptz;
+    ALTER TABLE notifications ADD COLUMN id bigserial, ADD COLUMN title text, ADD COLUMN message text,
+      ADD COLUMN notification_type text, ADD COLUMN event_key text, ADD COLUMN meta jsonb;
+    CREATE UNIQUE INDEX reminder_receipt_test ON notifications(user_id,event_key) WHERE event_key IS NOT NULL;
+    ALTER TABLE users ADD COLUMN locale text;
+    UPDATE users SET locale='hi' WHERE id=2;
+    UPDATE jobs SET status='active' WHERE id=101;
+    UPDATE applications SET application_status='shortlisted' WHERE id=51;
+    INSERT INTO interviews(application_id,candidate_id,scheduled_at)
+      SELECT 51,2,now()+delta FROM unnest(ARRAY[interval '1 hour',interval '13 hours',interval '-1 hour']) delta;
+  `);
+  await db.exec(await migration("0055_interview_reminders"));
+  const run = () => execute("SELECT * FROM create_due_interview_reminders()");
+  const first = (await run()).rows;
+  assert.equal(first.length, 1);
+  assert.equal(first[0].locale, "hi");
+  assert.equal((await run()).rows.length, 0);
+  await execute("UPDATE applications SET application_status='rejected' WHERE id=51");
+  await execute("UPDATE interviews SET scheduled_at=now()+interval '2 hours' WHERE application_id=51");
+  assert.equal((await run()).rows.length, 0);
+});
