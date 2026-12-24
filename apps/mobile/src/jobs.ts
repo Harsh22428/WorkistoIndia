@@ -16,6 +16,7 @@ const employer = z.object({
 export const jobSummary = z.object({
   id: z.number().int().positive().safe(),
   job_title: z.string(),
+  created_at: z.string().nullish(),
   location: z.string().nullish(),
   job_type: z.string().nullish(),
   salary_min: z.number().nullish(),
