@@ -73,7 +73,7 @@ async function fcm() {
   return _fcm;
 }
 
-async function sendPush(userId: number, title: string, body: string, data: Record<string, string>, locale: "en" | "hi") {
+export async function sendPush(userId: number, title: string, body: string, data: Record<string, string>, locale: "en" | "hi") {
   const m = await fcm();
   if (!m) return;
   const admin = supabaseAdmin();
