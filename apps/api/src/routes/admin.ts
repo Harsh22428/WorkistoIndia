@@ -420,7 +420,12 @@ r.post("/approve-job", async (req, res, next) => {
     const { job_id } = ApproveJobSchema.parse(req.body);
     const admin = supabaseAdmin();
     const { data: job } = await admin.from("jobs").select("job_type").eq("id", job_id).single();
-    await admin.from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id);
+    if (!job) throw new HttpError(404, "job_not_found");
+    const { error } = await admin.from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id);
+    if (error) {
+      if (["active_job_limit_reached", "plan_expired"].includes(error.message)) throw new HttpError(409, error.message);
+      throw error;
+    }
     await logAdmin(req.user!.id, "approve_job", "job", job_id);
     // Fire-and-forget walk-in city fan-out (non-blocking)
     if (job?.job_type === "walk_in") {

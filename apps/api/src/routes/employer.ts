@@ -96,7 +96,10 @@ r.post("/post-job", async (req, res, next) => {
     const { data: job, error } = await admin.from("jobs").insert({
       employer_id: emp.id, ...input, status: "pending_approval",
     }).select().single();
-    if (error) throw new HttpError(400, error.message);
+    if (error) {
+      const capacityError = ["active_job_limit_reached", "plan_expired"].includes(error.message);
+      throw new HttpError(capacityError ? 402 : 400, error.message);
+    }
     try {
       await chargeEmployer(admin, emp.id, "job_post", job.id);
     } catch (chargeErr) {
@@ -199,10 +202,17 @@ r.post("/activate-free-plan", async (req, res, next) => {
 // leftover credits stay in the wallet.
 r.post("/redeem-referral", async (req, res, next) => {
   try {
-    const { tier } = z.object({ tier: z.enum(["standard", "most_popular", "smart", "corporate"]) }).parse(req.body);
+    const { tier } = z.object({ tier: z.enum(["premium_post", "standard", "most_popular", "smart", "corporate"]) }).parse(req.body);
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
     const cost = REFERRAL_REDEEM_COST[tier];
+    if (tier === "premium_post") {
+      const { data, error } = await admin.rpc("redeem_premium_post", { p_employer: emp.id });
+      if (error) throw error;
+      if (data == null) throw new HttpError(409, "premium_redemption_unavailable");
+      res.json({ ok: true, redeemed: tier, credits_spent: cost, referral_credits: data });
+      return;
+    }
     const balance = Number(emp.referral_credits ?? 0);
     if (balance < cost) throw new HttpError(402, "insufficient_referral_credits");
 
