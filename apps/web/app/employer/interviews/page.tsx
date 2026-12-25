@@ -147,7 +147,7 @@ export default function Interviews() {
         {apps.flatMap(a => (a.interviews ?? []).map(i => <p key={i.id}>
           {a.users?.name ?? `Applicant #${a.id}`} · {new Date(i.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {i.attendance === "coming" ? "Coming" : i.attendance === "not_coming" ? "Not coming" : "Awaiting response"}
         </p>))}
-      </section>
+      </section>}
     </Card>
   );
 }
