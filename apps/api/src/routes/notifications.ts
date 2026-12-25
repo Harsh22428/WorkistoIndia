@@ -20,6 +20,24 @@ r.get("/", authJwt, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+const followupFields = "followup_push, followup_quiet, followup_whatsapp";
+const followupSettings = z.object({ followup_push: z.boolean(), followup_quiet: z.boolean(), followup_whatsapp: z.boolean() }).partial().strict();
+r.get("/followup-settings", authJwt, async (req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin().from("users").select(followupFields).eq("id", req.user!.id).single();
+    if (error) throw error;
+    res.json(data);
+  } catch (error) { next(error); }
+});
+r.patch("/followup-settings", authJwt, async (req, res, next) => {
+  try {
+    const input = followupSettings.parse(req.body);
+    const { data, error } = await supabaseAdmin().from("users").update(input).eq("id", req.user!.id).select(followupFields).single();
+    if (error) throw error;
+    res.json(data);
+  } catch (error) { next(error); }
+});
+
 r.get("/:id", authJwt, async (req, res, next) => {
   try {
     const id = z.coerce.number().int().positive().safe().parse(req.params.id);

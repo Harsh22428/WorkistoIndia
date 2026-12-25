@@ -117,6 +117,35 @@ export async function sendPush(userId: number, title: string, body: string, data
   }
 }
 
+export async function runNotificationFollowups() {
+  const admin = supabaseAdmin();
+  const { data, error } = await admin.rpc("claim_notification_followups");
+  if (error) throw error;
+  for (const row of data ?? []) {
+    const { data: unread, error: checkError } = await admin.from("notifications")
+      .select("id").eq("id", row.notification_id).eq("status", "unread").maybeSingle();
+    if (checkError || !unread) continue;
+    const locale = row.locale === "hi" ? "hi" : "en";
+    const body = locale === "hi" ? "\u091c\u0949\u092c\u094b\u0926\u092f \u092e\u0947\u0902 \u0905\u092a\u0928\u093e \u0905\u092a\u0921\u0947\u091f \u0926\u0947\u0916\u0947\u0902\u0964" : "Open Jobodaya to see your application update.";
+    await sendPush(row.recipient_id, "Jobodaya", body, { notification_id: String(row.notification_id), template: "application_followup" }, locale);
+    const template = locale === "hi" ? process.env.TWILIO_FOLLOWUP_CONTENT_SID_HI : process.env.TWILIO_FOLLOWUP_CONTENT_SID_EN;
+    if (row.critical && row.whatsapp && template && process.env.WHATSAPP_PROVIDER === "twilio" &&
+        process.env.JOBODAYA_WHATSAPP_ESCALATIONS === "true" && process.env.TWILIO_ACCOUNT_SID &&
+        process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_FROM) {
+      const { data: eligible } = await admin.from("notifications").select("id,users!inner(id)")
+        .eq("id", row.notification_id).eq("status", "unread").eq("users.followup_whatsapp", true)
+        .eq("users.followup_push", true).eq("users.mobile_verified", true).eq("users.mobile", row.whatsapp).maybeSingle();
+      if (!eligible) continue;
+      try {
+        const { default: twilio } = await import("twilio");
+        const client = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+        await client.messages.create({ from: process.env.TWILIO_WHATSAPP_FROM, to: `whatsapp:${row.whatsapp}`, contentSid: template });
+      } catch { console.error("[notifications] critical WhatsApp reminder failed", { notification_id: row.notification_id }); }
+    }
+  }
+  return { claimed: data?.length ?? 0 };
+}
+
 // ---------- Template renderer ----------
 function render(tpl: string, data: Record<string, any>): string {
   return tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => String(data[k] ?? ""));
@@ -133,9 +162,12 @@ export async function sendTemplated(userId: number, templateKey: string, data: R
   const title = render((tpl as any)[`title_${locale}`] ?? tpl.title_en ?? "", data);
   const body = render((tpl as any)[`body_${locale}`] ?? tpl.body_en ?? "", data);
 
+  const followupHours = eventKey?.startsWith("application:") ?
+    ({ app_viewed: 3, app_shortlisted: 3, app_rejected: 3, app_interview: 2, app_hired: 2 } as Record<string,number>)[templateKey] : undefined;
   const { data: inbox, error: inboxError } = await admin.from("notifications").insert({
     user_id: userId, title, message: body, notification_type: tpl.type, meta: data,
     ...(eventKey ? { event_key: eventKey } : {}),
+    ...(followupHours ? { followup_due_at: new Date(Date.now() + followupHours * 3_600_000).toISOString() } : {}),
   }).select("id").single();
   if (inboxError?.code === "23505" && eventKey) return;
   if (inboxError) throw inboxError;
