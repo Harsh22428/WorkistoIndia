@@ -1,4 +1,4 @@
-import { JOB_TYPES, ScreeningQuestionSchema } from "@workisto/shared";
+import { JOB_TYPES, RemoteJobSchema, ScreeningQuestionSchema } from "@workisto/shared";
 import { z } from "zod";
 import { getApi } from "./api";
 
@@ -29,6 +29,7 @@ export const jobSummary = z.object({
 const jobDetails = jobSummary.extend({
   screening_questions: z.array(ScreeningQuestionSchema).optional(),
   screening_version: z.number().int().nonnegative().optional(),
+  remote_details: RemoteJobSchema.nullish(),
   job_description: z.string().nullish(),
   experience_type: z.string().nullish(),
   experience_required: z.number().nullish(),

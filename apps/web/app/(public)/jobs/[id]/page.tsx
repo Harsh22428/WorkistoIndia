@@ -1,5 +1,6 @@
 // Screen 3 — Job Details
 "use client";
+import { remoteFields } from "@workisto/shared";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -273,6 +274,8 @@ export default function JobDetail() {
               const rows: { label: string; value: React.ReactNode }[] = [];
               if (typeof j.vacancies === "number") rows.push({ label: "Vacancies", value: `${j.vacancies} ${j.vacancies === 1 ? "opening" : "openings"}` });
               if (j.work_mode) rows.push({ label: "Work mode", value: WORK_MODE_LABEL[j.work_mode] ?? j.work_mode });
+              if (j.work_mode === "wfh" && j.remote_details)
+                rows.push(...remoteFields(j.remote_details).map(({ key, label }) => ({ label, value: j.remote_details[key] })));
               if (timing) rows.push({ label: "Timing", value: timing });
               if (j.working_days) rows.push({ label: "Working days", value: j.working_days });
               if (j.weekly_off) rows.push({ label: "Weekly off", value: j.weekly_off });

@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { RemoteJobFields } from "@/components/RemoteJobFields";
 import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -71,6 +72,8 @@ export default function EditJob() {
   useEffect(() => {
     if (!job || f) return;
     setF({
+      work_mode: job.work_mode ?? "onsite",
+      remote_details: job.remote_details,
       job_title: job.job_title ?? "",
       job_description: job.job_description ?? "",
       screening_questions: job.screening_questions ?? [],
@@ -128,6 +131,7 @@ export default function EditJob() {
       method: "PUT",
       body: JSON.stringify({
         ...f,
+        remote_details: f.work_mode === "wfh" ? f.remote_details : null,
         screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
         salary_min: Number(f.salary_min),
         salary_max: Number(f.salary_max),
@@ -170,6 +174,10 @@ export default function EditJob() {
         }}>
 
           {/* Sector → Category picker */}
+          <label className="field"><span className="label">Work mode</span><select className="select" value={f.work_mode} onChange={e => setF({ ...f, work_mode: e.target.value })}>
+            <option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="wfh">Work from home</option>
+          </select></label>
+          {f.work_mode === "wfh" && <RemoteJobFields value={f.remote_details ?? {}} onChange={remote_details => setF({ ...f, remote_details })} />}
           {f.job_type !== "walk_in" && <ScreeningQuestionsEditor questions={f.screening_questions} onChange={(screening_questions) => setF({ ...f, screening_questions })} />}
 
           <div className="grid gap-4 sm:grid-cols-2">
