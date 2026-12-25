@@ -5,6 +5,7 @@ import { useAccessCopy } from "../../src/access-copy";
 import { AccountPage, AccountPanel } from "../../src/account-ui";
 import { useProfileCopy } from "../../src/profile-copy";
 import { PushPreferences } from "../../src/push-ui";
+import { CandidateShareRewards } from "../../src/share-rewards";
 import { MitraEntry } from "../../src/mitra-entry";
 import { useSession } from "../../src/session";
 import { Action, Icon, MenuRow, Notice, color } from "../../src/ui";
@@ -53,6 +54,7 @@ export default function ProfileScreen() {
             <MenuRow label={profile.interviewDetails} icon="calendar-outline" onPress={() => router.push("/interviews")} />
           </Section>
           <PushPreferences accountId={state.account.id} />
+          <CandidateShareRewards key={state.account.id} accountId={state.account.id} />
           <MitraEntry accountId={state.account.id} />
           <Section title={hindi ? "खाता और सहायता" : "Account and support"}>
             <MenuRow label={hindi ? "मदद और गोपनीयता" : "Help and privacy"} icon="help-circle-outline" onPress={() => router.push("/support")} />

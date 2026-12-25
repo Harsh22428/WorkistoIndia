@@ -77,6 +77,21 @@ r.post("/account-deletion", sensitiveActionLimit, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+r.get("/share-rewards", async (req, res, next) => {
+  try {
+    const admin = supabaseAdmin();
+    const id = req.user!.id;
+    const [profile, referrals] = await Promise.all([
+      admin.from("candidate_profiles").select("share_key,referral_priority_until,referral_resume_unlocked").eq("user_id", id).single(),
+      admin.from("candidate_share_referrals").select("id", { head: true, count: "exact" }).eq("sharer", id).not("qualified_at", "is", null),
+    ]);
+    if (profile.error) throw profile.error;
+    if (referrals.error) throw referrals.error;
+    res.json({ code: "C-" + profile.data.share_key.replace(/-/g, "").slice(0, 24).toUpperCase(),
+      qualified: referrals.count ?? 0, priority_until: profile.data.referral_priority_until, resume_unlocked: profile.data.referral_resume_unlocked });
+  } catch (e) { next(e); }
+});
+
 r.get("/mitra/status", async (req, res, next) => {
   try {
     const { available, eligible, minimum_score, score } = await mitraStatus(req.user!.id);

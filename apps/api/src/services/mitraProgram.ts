@@ -52,15 +52,3 @@ export async function startMitraEnrollment(candidateId: number) {
   if (result.error) throw result.error;
   return result.data;
 }
-
-export async function recordMitraAttribution(code: string | null | undefined, userId: number, role: string) {
-  if (role !== "candidate" && role !== "employer" || !code?.startsWith("MITRA-")) return;
-  const key = code.slice(6).toLowerCase();
-  if (!/^[a-f\d]{24}$/.test(key)) return;
-  const admin = supabaseAdmin();
-  const { data, error } = await admin.from("mitra_enrollments").select("id,candidate_id").eq("referral_key", key).eq("status", "verified").maybeSingle();
-  if (error) throw error;
-  if (!data?.candidate_id || data.candidate_id === userId) return;
-  const linked = await admin.from("mitra_referrals").upsert({ id: randomUUID(), enrollment_id: data.id, referred_user_id: userId, kind: role }, { onConflict: "referred_user_id", ignoreDuplicates: true });
-  if (linked.error) throw linked.error;
-}

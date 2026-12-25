@@ -7,7 +7,6 @@ import { authJwt } from "../middleware/auth";
 import { sendOtp as sendOtpService, verifyOtp as verifyOtpService, assertSignupToken } from "../services/otp";
 import { sendEmailOtp as sendEmailOtpService, verifyEmailOtp as verifyEmailOtpService, assertEmailToken } from "../services/emailOtp";
 import { generatePartnerReferralCode, resolvePartnerReferrer } from "../services/partnerReferral";
-import { recordMitraAttribution } from "../services/mitraProgram";
 
 const r = Router();
 
@@ -137,6 +136,7 @@ r.post("/register", async (req, res, next) => {
         email_verified: emailVerified,   // true only if a valid email_token was supplied
         mobile_verified: mobileVerified, // true only if a valid signup_token (WhatsApp) was supplied
         role: input.role,
+        signup_source_code: input.referral_code?.trim().slice(0,32) || null,
         locale: input.locale ?? "en",
         // Partner referral: a partner code (ARC→candidate, BD→employer/arc) links
         // the new user to the referrer. EMP employer codes are handled separately
@@ -173,7 +173,6 @@ r.post("/register", async (req, res, next) => {
     // re-registration, nothing re-typed, nothing lost.
     let setupIncomplete: { step: string; reason: string } | null = null;
     try {
-      await recordMitraAttribution(input.referral_code, userRow.id, input.role);
       if (input.role === "candidate") {
         await grantCandidateSignupBonus(admin, userRow.id);
       } else if (input.role === "employer") {
@@ -413,6 +412,7 @@ r.post("/sync", async (req, res, next) => {
         email: email ?? `${authId}@unknown.local`,
         mobile: authUser.phone ?? null,
         role: requestedRole,
+        signup_source_code: typeof req.body?.referral_code === "string" ? req.body.referral_code.trim().slice(0,32) : null,
         locale: req.body?.locale ?? "en",
         // OAuth signup with a partner referral code (?ref=… passed through the
         // register form's sessionStorage) links the new user to the referrer.
@@ -426,15 +426,10 @@ r.post("/sync", async (req, res, next) => {
       .single();
     if (uErr) throw new HttpError(400, uErr.message);
 
-    if (typeof req.body?.referral_code === "string") {
-      await recordMitraAttribution(req.body.referral_code, userRow.id, requestedRole).catch(() => {
-        console.error("mitra_referral_attribution_failed", { userId: userRow.id });
-      });
-    }
     if (requestedRole === "candidate") {
       await grantCandidateSignupBonus(admin, userRow.id);
     } else if (requestedRole === "employer") {
-      await grantEmployerSignupBonus(admin, userRow.id, name);
+      await grantEmployerSignupBonus(admin, userRow.id, name, typeof req.body?.referral_code === "string" ? req.body.referral_code : undefined);
     }
     res.status(201).json({ user: userRow, created: true });
   } catch (e) { next(e); }
