@@ -31,7 +31,7 @@ function loadSource(file, mocks) {
 }
 
 const { parseJobId } = loadSource("src/jobs.ts", {
-  "@workisto/shared": { ScreeningQuestionSchema: z.object({}) },
+  "@workisto/shared": require("./load-shared.cjs")("index"),
   "./api": {},
 });
 
