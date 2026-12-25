@@ -307,7 +307,8 @@ r.put("/jobs/:id", async (req, res, next) => {
     const input = JobUpdateSchema.parse(req.body);
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
-    const { data } = await admin.from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
+    const { data, error } = await admin.from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
+    if (error) throw new HttpError(400, error.message);
     if (input.location && data) {
       geocodeLocation(input.location).then((coords) => {
         if (coords) admin.from("jobs").update({ lat: coords.lat, lng: coords.lng }).eq("id", data.id);

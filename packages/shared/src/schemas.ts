@@ -361,7 +361,10 @@ const optionalDateTime = z.preprocess(
 const optionalText = (max: number) =>
   z.preprocess((v) => (v === "" || v == null ? null : v), z.string().max(max).nullable().optional());
 
+import { ContractTermsSchema } from "./contract";
+
 export const JobBaseSchema = z.object({
+  contract_terms: ContractTermsSchema.nullish(),
   job_title: z.string().min(3),
   job_description: z.string().min(20),
   screening_questions: ScreeningQuestionsSchema.optional(),
@@ -438,7 +441,15 @@ const walkinRefine = (
   }
 };
 
-export const JobSchema = JobBaseSchema.superRefine(walkinRefine);
+export const JobSchema = JobBaseSchema.superRefine(walkinRefine).superRefine((job, ctx) => {
+  if (job.job_type === "contract") {
+    if (!job.contract_terms) ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Complete the contract terms." });
+    if (job.salary_period === "yearly" || job.salary_min <= 0 || job.salary_max < job.salary_min)
+      ctx.addIssue({ code: "custom", path: ["salary_min"], message: "Provide a positive monthly or daily salary range." });
+  } else if (job.contract_terms || job.salary_period === "daily") {
+    ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Daily pay and contract terms require a contract job." });
+  }
+});
 export type JobInput = z.infer<typeof JobSchema>;
 
 // Partial schema for PUT/PATCH /jobs/:id. Only the provided fields are validated,

@@ -48,7 +48,7 @@ export const WORK_MODES = ["onsite", "wfh", "hybrid"] as const;
 export type WorkMode = (typeof WORK_MODES)[number];
 
 // Salary entered per-month by default; existing pre-0021 rows are 'yearly'.
-export const SALARY_PERIODS = ["monthly", "yearly"] as const;
+export const SALARY_PERIODS = ["monthly", "yearly", "daily"] as const;
 export type SalaryPeriod = (typeof SALARY_PERIODS)[number];
 
 // Who the job targets on the experience axis.

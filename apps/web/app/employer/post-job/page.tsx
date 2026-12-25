@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { contractFacts } from "@workisto/shared";
+import { ContractFields } from "@/components/ContractFields";
 import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { StateCityFields } from "@/components/StateCityFields";
@@ -229,6 +231,7 @@ export default function PostJob() {
     const location = [f.area_address, f.city, f.state].map((p) => String(p || "").trim()).filter(Boolean).join(", ");
     return {
       ...f,
+      contract_terms: f.job_type === "contract" ? f.contract_terms : null,
       screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
       location,
       salary_min: Number(f.salary_min) || 0,
@@ -316,7 +319,7 @@ export default function PostJob() {
     sendPost();
   }
 
-  const salaryUnit = f.salary_period === "yearly" ? "₹/yr" : "₹/month";
+  const salaryUnit = f.salary_period === "yearly" ? "₹/yr" : f.salary_period === "daily" ? "₹/day" : "₹/month";
   const benefits: string[] = Array.isArray(f.benefits) ? f.benefits : [];
   const requirements: string[] = Array.isArray(f.joining_requirements) ? f.joining_requirements : [];
 
@@ -330,7 +333,7 @@ export default function PostJob() {
             <p>{[f.area_address, f.city, f.state].filter(Boolean).join(", ")}</p>
             <dl className="grid gap-3 sm:grid-cols-2">
               {[
-                ["Salary", [f.salary_min, f.salary_max].some(Number) ? `INR ${Number(f.salary_min).toLocaleString("en-IN")} - INR ${Number(f.salary_max).toLocaleString("en-IN")} / ${f.salary_period === "yearly" ? "year" : "month"}` : "Unspecified"],
+                ["Salary", [f.salary_min, f.salary_max].some(Number) ? `INR ${Number(f.salary_min).toLocaleString("en-IN")} - INR ${Number(f.salary_max).toLocaleString("en-IN")} / ${f.salary_period === "yearly" ? "year" : f.salary_period === "daily" ? "day" : "month"}` : "Unspecified"],
                 ["Job type", JOB_TYPES.find(t => t.v === f.job_type)?.l],
                 ["Work mode", WORK_MODES.find(t => t.v === f.work_mode)?.l],
                 ["Experience", EXPERIENCE_TYPES.find(t => t.v === f.experience_type)?.l],
@@ -342,6 +345,7 @@ export default function PostJob() {
                 ["Benefits", benefits.join(", ")],
                 ["Joining requirements", requirements.join(", ")],
                 ["Security deposit", f.has_deposit ? [`INR ${f.deposit_amount}`, DEPOSIT_TIMINGS.find(t => t.v === f.deposit_timing)?.l, f.deposit_reason].filter(Boolean).join(" - ") : ""],
+                ...(f.job_type === "contract" && f.contract_terms ? contractFacts(f.contract_terms) : []),
                 ...(f.job_type === "walk_in" ? [
                   ["Walk-in dates", [f.walkin_start_date, f.walkin_end_date].filter(Boolean).join(" - ")],
                   ["Walk-in hours", [f.walkin_start_time, f.walkin_end_time].filter(Boolean).join(" - ")],
@@ -527,7 +531,7 @@ export default function PostJob() {
             <div className="flex items-center justify-between">
               <label className="label mb-0">Salary</label>
               <div className="flex gap-1.5">
-                {[{ v: "monthly", l: "Monthly" }, { v: "yearly", l: "Yearly" }].map((p) => (
+                {[{ v: "monthly", l: "Monthly" }, f.job_type === "contract" ? { v: "daily", l: "Daily" } : { v: "yearly", l: "Yearly" }].map((p) => (
                   <button key={p.v} type="button" onClick={() => setF({ ...f, salary_period: p.v })} className={`rounded-full px-3 py-1 text-xs font-semibold ${f.salary_period === p.v ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{p.l}</button>
                 ))}
               </div>
@@ -714,12 +718,13 @@ export default function PostJob() {
             <label className="label">Type of role</label>
             <div className="flex flex-wrap gap-2">
               {JOB_TYPES.map((t) => (
-                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
+                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v, salary_period: t.v === "contract" && f.salary_period === "yearly" || t.v !== "contract" && f.salary_period === "daily" ? "monthly" : f.salary_period })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
               ))}
             </div>
           </div>
 
           {/* Walk-in specific fields */}
+          {f.job_type === "contract" && <ContractFields terms={f.contract_terms ?? {}} onChange={contract_terms => setF({ ...f, contract_terms })} />}
           {f.job_type === "walk_in" && (
             <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 space-y-4">
               <div className="flex items-center gap-2 text-violet-800 font-semibold">

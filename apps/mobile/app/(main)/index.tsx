@@ -206,7 +206,7 @@ export default function JobsScreen() {
           <Text style={styles.jobSalary}>{salary(item, language)}</Text>
           <View style={styles.metadata}>
             {item.location && <View style={styles.metaItem}><Icon name="location-outline" size={15} /><Text style={styles.metaLabel}>{item.location}</Text></View>}
-            {jobTypeLabel(item.job_type, language) && <View style={styles.metaItem}><Icon name="time-outline" size={15} /><Text style={styles.metaLabel}>{jobTypeLabel(item.job_type, language)}</Text></View>}
+            {jobTypeLabel(item.job_type, language) && <View style={styles.metaItem}><Icon name="time-outline" size={15} /><Text style={styles.metaLabel}>{jobTypeLabel(item.job_type, language)}{item.contract_terms && ` · ${item.contract_terms.months} ${hindi ? "महीने" : "mo"}`}</Text></View>}
             {item.distance_km != null && <Text style={styles.metaLabel}>{new Intl.NumberFormat(locale, { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(item.distance_km)}</Text>}
           </View>
         </Pressable>

@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { ContractFields } from "@/components/ContractFields";
 import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -74,6 +75,8 @@ export default function EditJob() {
       job_title: job.job_title ?? "",
       job_description: job.job_description ?? "",
       screening_questions: job.screening_questions ?? [],
+      salary_period: job.salary_period ?? "monthly",
+      contract_terms: job.contract_terms,
       salary_min: job.salary_min ?? 0,
       salary_max: job.salary_max ?? 0,
       experience_required: job.experience_required ?? 0,
@@ -128,7 +131,8 @@ export default function EditJob() {
       method: "PUT",
       body: JSON.stringify({
         ...f,
-        screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
+        contract_terms: f.job_type === "contract" ? f.contract_terms : null,
+      screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
         salary_min: Number(f.salary_min),
         salary_max: Number(f.salary_max),
         experience_required: Number(f.experience_required),
@@ -254,12 +258,14 @@ export default function EditJob() {
             <label className="label">Type of role</label>
             <div className="flex flex-wrap gap-2">
               {JOB_TYPES.map((t) => (
-                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
+                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v, salary_period: t.v === "contract" && f.salary_period === "yearly" || t.v !== "contract" && f.salary_period === "daily" ? "monthly" : f.salary_period })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
               ))}
             </div>
           </div>
 
           {/* Walk-in specific fields */}
+          {f.job_type === "contract" && <label className="block">Pay frequency<select className="input" value={f.salary_period} onChange={e => setF({ ...f, salary_period: e.target.value })}><option value="monthly">Monthly</option><option value="daily">Daily</option></select></label>}
+          {f.job_type === "contract" && <ContractFields terms={f.contract_terms ?? {}} onChange={contract_terms => setF({ ...f, contract_terms })} />}
           {f.job_type === "walk_in" && (
             <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 space-y-4">
               <div className="flex items-center gap-2 text-violet-800 font-semibold">

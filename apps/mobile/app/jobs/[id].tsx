@@ -1,3 +1,4 @@
+import { contractFacts } from "@workisto/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -82,6 +83,7 @@ export default function JobDetailScreen() {
             {shift && <Fact label={text.shift} value={shift} />}
           </View>
         )}
+        {job.contract_terms && <View style={styles.facts}>{contractFacts(job.contract_terms, language.language === "hi").map(([label, value]) => <Fact key={label} label={label} value={value} />)}</View>}
         {job.job_type === "walk_in" && (
           <View style={styles.walkIn}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>{text.walkIn}</Text>

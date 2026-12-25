@@ -1,5 +1,6 @@
 // Screen 3 — Job Details
 "use client";
+import { contractFacts } from "@workisto/shared";
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import { BrandName } from "@/components/ui/BrandName";
 function fmtSalary(min?: number, max?: number, period?: string) {
   if (!min && !max) return "Salary not disclosed";
   const f = (n: number) => n >= 100000 ? `${(n / 100000).toFixed(1)}L` : `${Math.round(n / 1000)}k`;
-  const suffix = period === "yearly" ? "/yr" : "/mo";
+  const suffix = period === "yearly" ? "/yr" : period === "daily" ? "/day" : "/mo";
   return `₹${f(min ?? max!)}${min && max ? ` – ${f(max)}` : ""}${suffix}`;
 }
 
@@ -197,6 +198,7 @@ export default function JobDetail() {
                   <Badge tone="brand" icon={<span>🚶</span>}>Walk-in Drive</Badge>
                 )}
                 <Badge tone="brand" icon={<Icon.Coins size={12} />}>{fmtSalary(j.salary_min, j.salary_max, j.salary_period)}</Badge>
+                {j.contract_terms && contractFacts(j.contract_terms).map(([label, value]) => <span key={label}>{label}: {value}</span>)}
                 {j.work_mode && j.work_mode !== "onsite" && <Badge tone="muted" icon={<Icon.MapPin size={12} />}>{WORK_MODE_LABEL[j.work_mode] ?? j.work_mode}</Badge>}
                 {fmtExperience(j.experience_type, j.experience_min_months, j.experience_max_months) && (
                   <Badge tone="muted">{fmtExperience(j.experience_type, j.experience_min_months, j.experience_max_months)}</Badge>

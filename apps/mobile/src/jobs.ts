@@ -1,4 +1,4 @@
-import { JOB_TYPES, ScreeningQuestionSchema } from "@workisto/shared";
+import { ContractTermsSchema, JOB_TYPES, ScreeningQuestionSchema } from "@workisto/shared";
 import { z } from "zod";
 import { getApi } from "./api";
 
@@ -17,6 +17,7 @@ export const jobSummary = z.object({
   id: z.number().int().positive().safe(),
   job_title: z.string(),
   location: z.string().nullish(),
+  contract_terms: ContractTermsSchema.nullish(),
   job_type: z.string().nullish(),
   salary_min: z.number().nullish(),
   salary_max: z.number().nullish(),
