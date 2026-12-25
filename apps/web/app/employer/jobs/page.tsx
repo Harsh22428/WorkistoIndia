@@ -18,6 +18,7 @@ type Job = {
   status?: string;
   featured_status?: boolean;
   application_count?: number;
+  candidate_view_count?: number;
   created_at?: string;
   hidden_by_plan?: boolean;
   job_type?: string;
@@ -104,6 +105,7 @@ export default function EmpJobs() {
                   <Badge tone={statusTone(j.status)}>{j.status ?? "—"}</Badge>
                   {j.featured_status && <Badge tone="accent" icon={<Icon.Sparkles size={12} />}>Featured</Badge>}
                   {typeof j.application_count === "number" && <span>{j.application_count} applicant{j.application_count === 1 ? "" : "s"}</span>}
+                  {typeof j.candidate_view_count === "number" && <span>{j.candidate_view_count} signed-in candidate view{j.candidate_view_count === 1 ? "" : "s"}</span>}
                   {j.created_at && <span>· Posted {new Date(j.created_at).toLocaleDateString()}</span>}
                 </div>
               </div>

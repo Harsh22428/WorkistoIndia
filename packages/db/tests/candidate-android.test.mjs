@@ -281,3 +281,13 @@ test("notification followups exclude read, future, superseded and disabled remin
   assert.equal(rows[0].whatsapp, null);
   assert.equal((await claim()).rows.length, 0);
 });
+
+test("job views count each signed-in candidate once and exclude unpublished jobs", async () => {
+  await db.exec(await migration("0064_job_candidate_views"));
+  await db.exec("INSERT INTO jobs(id,employer_id,job_type,status) VALUES (8020,30,'full_time','active'),(8021,30,'full_time','pending_approval')");
+  await db.exec("SELECT record_candidate_job_view(8020,6),record_candidate_job_view(8020,6),record_candidate_job_view(8020,3),record_candidate_job_view(8021,6)");
+  assert.deepEqual((await execute("SELECT * FROM job_candidate_views WHERE job_id>=8020")).rows, [{ job_id: 8020, candidate_id: 6 }]);
+  await db.exec("SET ROLE authenticated");
+  try { await assert.rejects(execute("SELECT * FROM job_candidate_views"), { code: "42501" }); }
+  finally { await db.exec("RESET ROLE"); }
+});
