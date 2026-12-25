@@ -1,6 +1,7 @@
 import { useCandidateCopy } from "./candidate-copy";
 
 const en = {
+  dictation: "Use keyboard voice typing", dictationHint: "Choose Hindi or English on your keyboard and tap its microphone. Speak into any text field, then check and edit the words before saving. If the microphone is unavailable, type your answer.",
   edit: "Edit profile", name: "Full name", location: "Current city", summary: "Professional summary",
   education: "Highest qualification", years: "Years of experience", skills: "Skills (comma-separated)",
   jobs: "Preferred job titles (comma-separated)", save: "Save changes", saved: "Profile saved", invalid: "Check your name, experience, and job preferences.",
@@ -21,6 +22,7 @@ const en = {
 };
 
 const hi: typeof en = {
+  dictation: "कीबोर्ड से बोलकर भरें", dictationHint: "कीबोर्ड पर हिंदी या अंग्रेज़ी चुनें और उसका माइक दबाएँ। किसी भी टेक्स्ट फ़ील्ड में बोलें और सेव करने से पहले शब्दों की जाँच करें। माइक उपलब्ध न हो तो टाइप करें।",
   edit: "प्रोफ़ाइल बदलें", name: "पूरा नाम", location: "मौजूदा शहर", summary: "पेशेवर परिचय",
   education: "सबसे ऊँची शैक्षणिक योग्यता", years: "कितने साल का अनुभव है", skills: "कौशल (कॉमा से अलग करें)",
   jobs: "पसंदीदा पद (कॉमा से अलग करें)", save: "बदलाव सेव करें", saved: "प्रोफ़ाइल सेव हो गई", invalid: "अपना नाम, अनुभव और नौकरी की पसंद जाँचें।",

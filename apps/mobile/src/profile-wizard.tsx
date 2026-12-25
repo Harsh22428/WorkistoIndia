@@ -4,8 +4,8 @@ import {
   CANDIDATE_TYPES, GENDERS, type CandidateProfileInput, type CandidateType, type Gender, type WorkExperienceEntry,
 } from "@workisto/shared";
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { z } from "zod";
 import { useProfileCopy } from "./profile-copy";
 import { profileQuery, type ProfileData } from "./profile-data";
@@ -45,6 +45,8 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
     const progress = data.onboarding_step ?? 0;
     return progress >= sectionCount ? 0 : Math.max(0, progress);
   });
+  const dictationTarget = useRef<ComponentRef<typeof TextInput>>(null);
+  const [dictationStep, setDictationStep] = useState<number>();
   const [invalid, setInvalid] = useState(false);
   const [details, setDetails] = useState({ name: data.users?.name ?? "", dob: data.dob ?? "", current_location: data.current_location ?? "" });
   const [gender, setGender] = useState<Gender | undefined>(data.gender ?? undefined);
@@ -109,8 +111,12 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
     <View style={styles.options}>
       {titles.slice(0, Math.min(progress + 1, sectionCount)).map((title, index) => <Choice key={title} label={title} selected={index === step} disabled={!editable} onPress={() => { setStep(index); setInvalid(false); update.reset(); }} />)}
     </View>
+    <Action secondary icon="mic-outline" label={profile.dictation} disabled={!editable} onPress={() => {
+      setDictationStep(step);
+      dictationTarget.current?.focus();
+    }} />
     {step === 0 && <>
-      <Field label={profile.name} value={details.name} editable={editable} onChangeText={(name) => setDetails({ ...details, name })} maxLength={255} />
+      <Field ref={dictationTarget} hint={dictationStep === step ? profile.dictationHint : undefined} label={profile.name} value={details.name} editable={editable} onChangeText={(name) => setDetails({ ...details, name })} maxLength={255} />
       <Field label={profile.location} value={details.current_location} editable={editable} onChangeText={(current_location) => setDetails({ ...details, current_location })} maxLength={255} />
       <Field label={profile.dob} value={details.dob} editable={editable} onChangeText={(dob) => setDetails({ ...details, dob })} maxLength={10} />
       <Text style={styles.label}>{profile.gender}</Text>
@@ -118,7 +124,7 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
       <ProfilePhoto accountId={accountId} photo={data.photo_url} />
     </>}
     {step === 1 && <>
-      <Field label={profile.education} value={education.highest_qualification} editable={editable} onChangeText={(highest_qualification) => setEducation({ ...education, highest_qualification })} maxLength={255} />
+      <Field ref={dictationTarget} hint={dictationStep === step ? profile.dictationHint : undefined} label={profile.education} value={education.highest_qualification} editable={editable} onChangeText={(highest_qualification) => setEducation({ ...education, highest_qualification })} maxLength={255} />
       <Field label={profile.branch} value={education.branch_specialization} editable={editable} onChangeText={(branch_specialization) => setEducation({ ...education, branch_specialization })} maxLength={255} />
       <Field label={profile.college} value={education.college_name} editable={editable} onChangeText={(college_name) => setEducation({ ...education, college_name })} maxLength={255} />
       {courses.map((item, index) => <View key={index} style={styles.entry}>
@@ -131,7 +137,7 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
     </>}
     {step === 2 && <>
       <View style={styles.options}>{CANDIDATE_TYPES.map((item) => <Choice key={item} label={profile[item]} selected={candidateType === item} onPress={() => setCandidateType(item)} disabled={!editable} />)}</View>
-      <Field label={profile.summary} value={summary} editable={editable} onChangeText={setSummary} multiline maxLength={2000} />
+      <Field ref={dictationTarget} hint={dictationStep === step ? profile.dictationHint : undefined} label={profile.summary} value={summary} editable={editable} onChangeText={setSummary} multiline maxLength={2000} />
       {candidateType === "experienced" && <>
         <Field label={profile.years} value={years} editable={editable} onChangeText={setYears} keyboardType="number-pad" maxLength={2} />
         {work.map((item, index) => <View key={index} style={styles.entry}>
@@ -146,7 +152,7 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
       </>}
     </>}
     {step === 3 && <>
-      <Field label={profile.jobs} value={jobs} editable={editable} onChangeText={setJobs} maxLength={820} />
+      <Field ref={dictationTarget} hint={dictationStep === step ? profile.dictationHint : undefined} label={profile.jobs} value={jobs} editable={editable} onChangeText={setJobs} maxLength={820} />
       <Field label={profile.salary} value={salary} editable={editable} onChangeText={setSalary} keyboardType="number-pad" maxLength={9} />
       {locations.map((item, index) => <View key={index} style={styles.entry}>
         <Field label={profile.city} value={item.city} editable={editable} onChangeText={(city) => setLocations(replaceRow(locations, index, { city }))} maxLength={120} />
@@ -155,7 +161,7 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
       </View>)}
       {editable && locations.length < 3 && <Action label={profile.addLocation} secondary onPress={() => setLocations([...locations, { city: "", state: "" }])} />}
     </>}
-    {step === 4 && <Field label={profile.skills} value={skills} editable={editable} onChangeText={setSkills} maxLength={500} />}
+    {step === 4 && <Field ref={dictationTarget} hint={dictationStep === step ? profile.dictationHint : undefined} label={profile.skills} value={skills} editable={editable} onChangeText={setSkills} maxLength={500} />}
     {(invalid || update.isError) && <Text accessibilityLiveRegion="polite" style={styles.label}>{invalid ? profile.invalid : problem(update.error)}</Text>}
     <Action label={step === sectionCount - 1 ? profile.finish : profile.next} busy={!editable} onPress={submit} />
     {step > 0 && editable && <Action label={profile.back} secondary onPress={() => { setStep(step - 1); setInvalid(false); update.reset(); }} />}
