@@ -136,6 +136,7 @@ r.post("/register", async (req, res, next) => {
         email_verified: emailVerified,   // true only if a valid email_token was supplied
         mobile_verified: mobileVerified, // true only if a valid signup_token (WhatsApp) was supplied
         role: input.role,
+        signup_source_code: input.referral_code?.trim().slice(0,32) || null,
         locale: input.locale ?? "en",
         // Partner referral: a partner code (ARC→candidate, BD→employer/arc) links
         // the new user to the referrer. EMP employer codes are handled separately
@@ -340,7 +341,7 @@ r.post("/reset-password", async (req, res, next) => {
     const { email, otp, password } = ResetPasswordSchema.parse(req.body);
     const normEmail = email.trim().toLowerCase();
     // Throws on a missing/expired/wrong code — consumes the code on success.
-    await verifyEmailOtpService(normEmail, otp);
+    await verifyEmailOtpService(normEmail, otp, "reset");
 
     const admin = supabaseAdmin();
     // Look up the auth user behind this email. Generic error when absent so the
@@ -357,6 +358,17 @@ r.post("/reset-password", async (req, res, next) => {
 
     res.json({ ok: true });
   } catch (e) { next(e); }
+});
+
+r.post("/account-deletion/status", async (req, res, next) => {
+  try {
+    const { receipt } = z.object({ receipt: z.string().uuid() }).parse(req.body);
+    const { data, error } = await supabaseAdmin().from("candidate_deletion_requests")
+      .select("status, requested_at, completed_at").eq("receipt", receipt).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, "deletion_request_not_found");
+    res.set("Cache-Control", "no-store").json(data);
+  } catch (error) { next(error); }
 });
 
 // Sync: called from the web after OAuth (Google) or first-login. Verifies the Supabase
@@ -400,6 +412,7 @@ r.post("/sync", async (req, res, next) => {
         email: email ?? `${authId}@unknown.local`,
         mobile: authUser.phone ?? null,
         role: requestedRole,
+        signup_source_code: typeof req.body?.referral_code === "string" ? (req.body.referral_code.trim().slice(0,32) || null) : null,
         locale: req.body?.locale ?? "en",
         // OAuth signup with a partner referral code (?ref=… passed through the
         // register form's sessionStorage) links the new user to the referrer.
@@ -416,7 +429,7 @@ r.post("/sync", async (req, res, next) => {
     if (requestedRole === "candidate") {
       await grantCandidateSignupBonus(admin, userRow.id);
     } else if (requestedRole === "employer") {
-      await grantEmployerSignupBonus(admin, userRow.id, name);
+      await grantEmployerSignupBonus(admin, userRow.id, name, typeof req.body?.referral_code === "string" ? req.body.referral_code : undefined);
     }
     res.status(201).json({ user: userRow, created: true });
   } catch (e) { next(e); }

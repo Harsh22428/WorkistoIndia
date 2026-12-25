@@ -1,10 +1,10 @@
-// Privacy Policy — WorkistoIndia.
+// Privacy Policy — Jobodaya.
 import { Section } from "@/components/ui/Section";
 import { LegalHeader, LegalSection } from "@/components/ui/Legal";
 import Link from "next/link";
 
 export const metadata = {
-  title: "Privacy Policy - WorkistoIndia",
+  title: "Privacy Policy - Jobodaya",
 };
 
 export default function PrivacyPage() {
@@ -45,6 +45,10 @@ export default function PrivacyPage() {
               We use reasonable technical and organizational measures to protect personal data, but no
               system can be guaranteed to be completely secure.
             </p>
+          </LegalSection>
+
+          <LegalSection title="Candidate account deletion">
+            <p>Use the <Link href="/delete-account" className="link">account deletion page</Link> to submit or track a request for your Jobodaya candidate account.</p>
           </LegalSection>
         </div>
       </Section>

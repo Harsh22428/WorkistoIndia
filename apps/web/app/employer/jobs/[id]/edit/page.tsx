@@ -6,6 +6,10 @@ import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { RemoteJobFields } from "@/components/RemoteJobFields";
+import { JoiningUrgencyField } from "@/components/JoiningUrgencyField";
+import { ContractFields } from "@/components/ContractFields";
+import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -70,8 +74,13 @@ export default function EditJob() {
   useEffect(() => {
     if (!job || f) return;
     setF({
+      work_mode: job.work_mode ?? "onsite",
+      remote_details: job.remote_details,
       job_title: job.job_title ?? "",
       job_description: job.job_description ?? "",
+      screening_questions: job.screening_questions ?? [],
+      salary_period: job.salary_period ?? "monthly",
+      contract_terms: job.contract_terms,
       salary_min: job.salary_min ?? 0,
       salary_max: job.salary_max ?? 0,
       experience_required: job.experience_required ?? 0,
@@ -79,6 +88,7 @@ export default function EditJob() {
         ? job.skills_required
         : (job.skills_required ? String(job.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean) : []),
       location: job.location ?? "",
+      joining_urgency: job.joining_urgency,
       job_type: job.job_type ?? "full_time",
       sector_id: job.sector_id ?? null,
       category_id: job.category_id ?? null,
@@ -122,10 +132,13 @@ export default function EditJob() {
   }
 
   const save = useMutation({
-    mutationFn: () => api(`/api/employer/jobs/${jobId}`, {
+    mutationFn: () => api(`/api/employer/jobs/${jobId}${job?.rejection_reason ? "?resubmit=1" : ""}`, {
       method: "PUT",
       body: JSON.stringify({
         ...f,
+        remote_details: f.work_mode === "wfh" ? f.remote_details : null,
+        contract_terms: f.job_type === "contract" ? f.contract_terms : null,
+        screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
         salary_min: Number(f.salary_min),
         salary_max: Number(f.salary_max),
         experience_required: Number(f.experience_required),
@@ -134,7 +147,7 @@ export default function EditJob() {
           : String(f.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean),
       }),
     }),
-    onSuccess: () => router.push("/employer/jobs?updated=1"),
+    onSuccess: () => router.push(job?.rejection_reason ? "/employer/jobs?posted=1" : "/employer/jobs?updated=1"),
     onError: (e: any) => setErr(apiErrorMessage(e)),
   });
 
@@ -155,8 +168,9 @@ export default function EditJob() {
       <Card>
         <CardHeader
           title="Edit job"
-          description="Changes save instantly and stay live — editing does not need re-approval and costs no credits."
+          description={job.rejection_reason ? "Address the review feedback before submitting. Resubmission uses your current posting allowance." : "Update the details candidates see for this job."}
         />
+        {job?.rejection_reason && <p role="note">Reason for rejection: {job.rejection_reason}</p>}
         <form className="space-y-5" onSubmit={(e) => {
           e.preventDefault();
           if (!Array.isArray(f.skills_required) || f.skills_required.length === 0) {
@@ -167,6 +181,12 @@ export default function EditJob() {
         }}>
 
           {/* Sector → Category picker */}
+          <label className="field"><span className="label">Work mode</span><select className="select" value={f.work_mode} onChange={e => setF({ ...f, work_mode: e.target.value })}>
+            <option value="onsite">On-site</option><option value="hybrid">Hybrid</option><option value="wfh">Work from home</option>
+          </select></label>
+          {f.work_mode === "wfh" && <RemoteJobFields value={f.remote_details ?? {}} onChange={remote_details => setF({ ...f, remote_details })} />}
+          {f.job_type !== "walk_in" && <ScreeningQuestionsEditor questions={f.screening_questions} onChange={(screening_questions) => setF({ ...f, screening_questions })} />}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="field">
               <label className="label">Sector <span className="text-ink-400">(optional)</span></label>
@@ -249,12 +269,15 @@ export default function EditJob() {
             <label className="label">Type of role</label>
             <div className="flex flex-wrap gap-2">
               {JOB_TYPES.map((t) => (
-                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
+                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v, salary_period: t.v === "contract" && f.salary_period === "yearly" || t.v !== "contract" && f.salary_period === "daily" ? "monthly" : f.salary_period })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
               ))}
             </div>
           </div>
 
           {/* Walk-in specific fields */}
+          {f.job_type === "contract" && <label className="block">Pay frequency<select className="input" value={f.salary_period} onChange={e => setF({ ...f, salary_period: e.target.value })}><option value="monthly">Monthly</option><option value="daily">Daily</option></select></label>}
+          <JoiningUrgencyField value={f.joining_urgency} onChange={value => setF({ ...f, joining_urgency: value || null })} />
+          {f.job_type === "contract" && <ContractFields terms={f.contract_terms ?? {}} onChange={contract_terms => setF({ ...f, contract_terms })} />}
           {f.job_type === "walk_in" && (
             <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 space-y-4">
               <div className="flex items-center gap-2 text-violet-800 font-semibold">
@@ -299,7 +322,7 @@ export default function EditJob() {
           {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={save.isPending} rightIcon={<Icon.Check size={14} />}>Save changes</Button>
+            <Button type="submit" loading={save.isPending} rightIcon={<Icon.Check size={14} />}>{job?.rejection_reason ? "Resubmit for approval" : "Save changes"}</Button>
             <Button type="button" variant="ghost" onClick={() => router.push("/employer/jobs")}>Cancel</Button>
           </div>
         </form>
@@ -311,7 +334,9 @@ export default function EditJob() {
             <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">Current status</div>
             <Badge tone={statusTone(job.status)}>{job.status ?? "—"}</Badge>
           </div>
-          <p className="mt-2 text-sm text-ink-600">Edits keep this status — a live job stays live, and you won&apos;t be charged again.</p>
+          <p className="mt-2 text-sm text-ink-600">{job.rejection_reason
+            ? "Resubmitting sends this job back for admin review under your current plan quota."
+            : "Edits keep this status — a live job stays live, and you won't be charged again."}</p>
         </Card>
       </aside>
     </div>

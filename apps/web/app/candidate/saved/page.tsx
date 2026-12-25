@@ -17,6 +17,7 @@ type Saved = {
     salary_min?: number;
     salary_max?: number;
     status?: string;
+    screening_questions?: unknown[];
     employers?: { company_name?: string };
   };
 };
@@ -31,6 +32,9 @@ export default function Saved() {
   const apply = useMutation({
     mutationFn: (id: number) => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: id }) }),
     onSuccess: () => router.push("/candidate/applications"),
+    onError: (error, id) => {
+      if (error.message === "screening_changed" || error.message === "screening_required") router.push(`/jobs/${id}`);
+    },
   });
 
   const saved: Saved[] = data?.saved ?? [];
@@ -72,7 +76,10 @@ export default function Saved() {
                 <div className="flex shrink-0 gap-2">
                   <Button
                     size="sm"
-                    onClick={() => apply.mutate(s.job_id)}
+                    onClick={() => {
+                      if (s.jobs?.screening_questions?.length) router.push(`/jobs/${s.job_id}`);
+                      else apply.mutate(s.job_id);
+                    }}
                     loading={apply.isPending && apply.variables === s.job_id}
                     disabled={applied}
                   >

@@ -10,14 +10,20 @@ import { EmptyState, Skeleton } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ShareJob } from "./ShareJob";
 
 type Job = {
   id: number;
   job_title?: string;
   status?: string;
+  rejection_reason?: string;
   featured_status?: boolean;
   application_count?: number;
+  candidate_view_count?: number;
   created_at?: string;
+  hidden_by_plan?: boolean;
+  job_type?: string;
+  walkin_end_date?: string;
 };
 
 function statusTone(s?: string) {
@@ -43,6 +49,7 @@ export default function EmpJobs() {
   });
 
   const jobs: Job[] = data?.jobs ?? [];
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
   function feature(jobId: number) {
     if (!featuredPlan) return;
@@ -67,7 +74,7 @@ export default function EmpJobs() {
           <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success-100 text-success-700"><Icon.Check size={16} /></span>
           <div>
             <div className="font-semibold text-ink-900">Job updated</div>
-            <div className="text-sm text-ink-600">Your changes are live — no re-approval needed.</div>
+            <div className="text-sm text-ink-600">Check the current review status below.</div>
           </div>
         </div>
       )}
@@ -95,17 +102,22 @@ export default function EmpJobs() {
                 <Link href={`/employer/applications?job_id=${j.id}`} className="font-semibold text-ink-900 hover:text-brand-700">
                   {j.job_title}
                 </Link>
+                {j.rejection_reason && <p className="text-sm text-ink-700">Reason for rejection: {j.rejection_reason}</p>}
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-500">
-                  <Badge tone={statusTone(j.status)}>{j.status ?? "—"}</Badge>
+                  <Badge tone={statusTone(j.status)}>{j.rejection_reason ? "Rejected" : j.status ?? "—"}</Badge>
                   {j.featured_status && <Badge tone="accent" icon={<Icon.Sparkles size={12} />}>Featured</Badge>}
                   {typeof j.application_count === "number" && <span>{j.application_count} applicant{j.application_count === 1 ? "" : "s"}</span>}
+                  {typeof j.candidate_view_count === "number" && <span>{j.candidate_view_count} signed-in candidate view{j.candidate_view_count === 1 ? "" : "s"}</span>}
                   {j.created_at && <span>· Posted {new Date(j.created_at).toLocaleDateString()}</span>}
                 </div>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap gap-2">
+                {j.status === "active" && j.hidden_by_plan === false && (j.job_type !== "walk_in" || !j.walkin_end_date || j.walkin_end_date >= today) && (
+                  <ShareJob id={j.id} title={j.job_title || "this job"} />
+                )}
                 <Button href={`/employer/applications?job_id=${j.id}`} size="sm" variant="outline">View applicants</Button>
-                {j.status !== "closed" && j.status !== "rejected" && (
-                  <Button href={`/employer/jobs/${j.id}/edit`} size="sm" variant="outline" leftIcon={<Icon.Edit size={14} />}>Edit</Button>
+                {(j.rejection_reason || (j.status !== "closed" && j.status !== "rejected")) && (
+                  <Button href={`/employer/jobs/${j.id}/edit`} size="sm" variant="outline" leftIcon={<Icon.Edit size={14} />}>{j.rejection_reason ? "Edit and resubmit" : "Edit"}</Button>
                 )}
                 {j.status !== "closed" && (
                   <Button

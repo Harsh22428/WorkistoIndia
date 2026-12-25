@@ -98,7 +98,7 @@ async function sendViaMetaCloudApi(to: string, code: string): Promise<boolean> {
 
 async function sendViaWhatsApp(to: string, code: string): Promise<boolean> {
   const provider = process.env.WHATSAPP_PROVIDER;
-  const body = `Your WorkistoIndia verification code is ${code}. It expires in 5 minutes. Do not share this code with anyone.`;
+  const body = `Your Jobodaya verification code is ${code}. It expires in 5 minutes. Do not share this code with anyone.`;
   try {
     if (provider === "meta") {
       return await sendViaMetaCloudApi(to, code);
@@ -138,7 +138,7 @@ async function sendViaSms(to: string, code: string): Promise<boolean> {
     await client.messages.create({
       from: process.env.TWILIO_SMS_FROM!,
       to,
-      body: `WorkistoIndia: your verification code is ${code}. Expires in 5 min.`,
+      body: `Jobodaya: your verification code is ${code}. Expires in 5 min.`,
     });
     return true;
   } catch (e) {
@@ -164,7 +164,7 @@ async function sendViaVoiceCall(to: string, code: string): Promise<boolean> {
     const twiml =
       `<Response>` +
       `<Pause length="1"/>` +
-      `<Say voice="alice" language="en-IN">Your WorkistoIndia verification code is. ${spoken}. I repeat. ${spoken}.</Say>` +
+      `<Say voice="alice" language="en-IN">Your Jobodaya verification code is. ${spoken}. I repeat. ${spoken}.</Say>` +
       `<Pause length="1"/>` +
       `<Say voice="alice" language="en-IN">${spoken}. Thank you.</Say>` +
       `</Response>`;

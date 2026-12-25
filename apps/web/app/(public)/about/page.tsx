@@ -2,7 +2,7 @@ import { Container, Section } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
 
 export const metadata = {
-  title: "About Us - WorkistoIndia",
+  title: "About Us - Jobodaya",
 };
 
 export default function AboutPage() {
@@ -12,7 +12,7 @@ export default function AboutPage() {
         <Container className="py-12 md:py-16">
           <Badge tone="brand">About Us</Badge>
           <h1 className="mt-4 font-display text-3xl font-bold md:text-5xl">Company overview, vision, mission, and values</h1>
-          <p className="mt-3 max-w-3xl text-ink-600">WorkistoIndia Staffing connects job seekers, employers, and recruitment partners through practical hiring services that reduce friction and improve match quality.</p>
+          <p className="mt-3 max-w-3xl text-ink-600">Jobodaya Staffing connects job seekers, employers, and recruitment partners through practical hiring services that reduce friction and improve match quality.</p>
         </Container>
       </section>
 

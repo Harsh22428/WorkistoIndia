@@ -3,12 +3,14 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
+import { RecruitmentFeatures } from "@workisto/shared";
 import { api } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/Section";
+import { InternshipInvite, RecruitmentChat } from "@/components/RecruitmentChat";
 
 const TONE: Record<string, "brand" | "warning" | "success" | "danger" | "accent" | "muted"> = {
   applied: "brand", viewed: "warning", shortlisted: "success", rejected: "danger", hired: "accent",
@@ -20,8 +22,11 @@ const TABS = [
 export default function EmpApps() {
   const jobId = useSearchParams().get("job_id");
   const { data: jobs } = useQuery({ queryKey: ["emp-jobs-sel"], queryFn: () => api("/api/employer/jobs") });
+  const { data: features } = useQuery({ queryKey: ["employer-recruitment-features"], queryFn: async () => RecruitmentFeatures.parse(await api("/api/recruitment/features")) });
   const [selected, setSelected] = useState(jobId ?? "");
   const [tab, setTab] = useState("all");
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [chat, setChat] = useState<number | null>(null);
   const { data, refetch } = useQuery({ enabled: !!selected, queryKey: ["emp-apps", selected], queryFn: () => api(`/api/employer/applications/${selected}`) });
   const act = useMutation({ mutationFn: ({ p, id }: any) => api(`/api/employer/${p}`, { method: "POST", body: JSON.stringify({ application_id: id }) }), onSuccess: () => refetch() });
   // Unlock a candidate's phone/email (charges quota or 1 credit, server-side).
@@ -36,6 +41,7 @@ export default function EmpApps() {
   });
 
   const apps = data?.applications ?? [];
+  const internships = (jobs?.jobs ?? []).filter((job: { job_type: string; status: string; hidden_by_plan: boolean }) => job.job_type === "internship" && job.status === "active" && !job.hidden_by_plan);
   const filtered = useMemo(() => tab === "all" ? apps : apps.filter((a: any) => a.application_status === tab), [apps, tab]);
   const counts = useMemo(() => apps.reduce((m: any, a: any) => ((m[a.application_status] = (m[a.application_status] ?? 0) + 1), m), {} as Record<string, number>), [apps]);
 
@@ -91,11 +97,32 @@ export default function EmpApps() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone={TONE[a.application_status] ?? "muted"}>{a.application_status}</Badge>
+                      <Button size="sm" variant="outline" onClick={() => {
+                        const opening = expanded !== a.id;
+                        setExpanded(opening ? a.id : null);
+                        if (opening) act.mutate({ p: `applications/${a.id}/viewed`, id: a.id });
+                      }}>{expanded === a.id ? "Hide details" : "View details"}</Button>
+                      {features?.chat && a.application_status !== "applied" && a.application_status !== "viewed" && <Button size="sm" variant="outline" onClick={() => setChat(chat === a.id ? null : a.id)}>{chat === a.id ? "Hide messages" : "Messages"}</Button>}
                       <Button size="sm" variant="outline" onClick={() => act.mutate({ p: "shortlist", id: a.id })} leftIcon={<Icon.Check size={12}/>}>Shortlist</Button>
                       <Button size="sm" variant="ghost" onClick={() => act.mutate({ p: "reject", id: a.id })} leftIcon={<Icon.X size={12}/>}>Reject</Button>
                       <Button size="sm" onClick={() => act.mutate({ p: "hire", id: a.id })} leftIcon={<Icon.Sparkles size={12}/>}>Hire</Button>
                     </div>
                   </div>
+                  {expanded === a.id && (
+                    <div className="space-y-1 text-sm text-ink-600">
+                      {a.profile?.current_location && <p>{a.profile.current_location}</p>}
+                      {a.profile?.education && <p>{a.profile.education}</p>}
+                      {a.profile?.experience_years != null && <p>{a.profile.experience_years} years of experience</p>}
+                      {a.profile?.skills?.length > 0 && <p>{a.profile.skills.join(", ")}</p>}
+                      {!!a.screening_responses?.length && <dl className="mt-2 space-y-2">
+                        {a.screening_responses.map((item: { question_id: string; prompt: string; answer: string }) => <div key={item.question_id}>
+                          <dt className="font-semibold">{item.prompt}</dt><dd className="whitespace-pre-wrap break-words">{item.answer}</dd>
+                        </div>)}
+                      </dl>}
+                      {features?.internship_invites && a.users?.id && <InternshipInvite candidate={a.users.id} jobs={internships} />}
+                    </div>
+                  )}
+                  {features?.chat && chat === a.id && <RecruitmentChat key={a.id} application={a.id} />}
                   <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
                     {!a.unlocked ? (
                       <Button size="sm" variant="outline" leftIcon={<Icon.Phone size={12}/>}

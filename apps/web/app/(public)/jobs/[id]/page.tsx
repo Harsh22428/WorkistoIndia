@@ -1,12 +1,13 @@
 // Screen 3 — Job Details
 "use client";
+import { joiningLabels, type JoiningUrgency, contractFacts, remoteFields } from "@workisto/shared";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
-import { isAuthErrorCode } from "@workisto/shared";
+import { currentScreeningAnswer, isAuthErrorCode, prepareScreeningAnswers, type ScreeningDraft, type ScreeningQuestion } from "@workisto/shared";
 import { Container, Skeleton } from "@/components/ui/Section";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -16,7 +17,7 @@ import { BrandName } from "@/components/ui/BrandName";
 function fmtSalary(min?: number, max?: number, period?: string) {
   if (!min && !max) return "Salary not disclosed";
   const f = (n: number) => n >= 100000 ? `${(n / 100000).toFixed(1)}L` : `${Math.round(n / 1000)}k`;
-  const suffix = period === "yearly" ? "/yr" : "/mo";
+  const suffix = period === "yearly" ? "/yr" : period === "daily" ? "/day" : "/mo";
   return `₹${f(min ?? max!)}${min && max ? ` – ${f(max)}` : ""}${suffix}`;
 }
 
@@ -43,7 +44,17 @@ export default function JobDetail() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [toast, setToast] = useState<{ type: "ok" | "err"; msg: string } | null>(null);
-  const { data, isLoading } = useQuery({ queryKey: ["job", id], queryFn: () => api(`/api/jobs/${id}`) });
+  const [screening, setScreening] = useState<ScreeningDraft>({});
+  const [showQuestions, setShowQuestions] = useState(false);
+  const { data, isLoading, refetch } = useQuery({ queryKey: ["job", id], queryFn: () => api(`/api/jobs/${id}`) });
+  const questions: ScreeningQuestion[] = data?.job?.screening_questions ?? [];
+  const viewed = data?.job?.id;
+  useEffect(() => {
+    if (!viewed) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session) return api(`/api/candidate/job-views/${viewed}`, { method: "POST" });
+    }).catch(() => {});
+  }, [viewed]);
 
   // Has the signed-in candidate already applied to THIS job? Resolves to false
   // for visitors, non-candidate roles (the applications call 403s), and any
@@ -71,10 +82,13 @@ export default function JobDetail() {
   const ACTION_ERRORS: Record<string, string> = {
     already_applied: "You've already applied to this job.",
     job_not_active: "This job is no longer accepting applications.",
+    screening_changed: "The screening questions changed. Review the updated questions before applying.",
+    screening_required: "Answer each required screening question.",
+    screening_invalid: "Check your screening answers and try again.",
     // Logged in, but the wrong account type. Employers/partners can't apply —
     // only candidate accounts can. Tell them plainly instead of "went wrong".
     forbidden: "Only candidate accounts can apply. Please sign in with a job-seeker account.",
-    account_suspended: "Your account is suspended. Contact support@workistoindia.com.",
+    account_suspended: "Your account is suspended. Contact support@jobodaya.com.",
   };
   function onActionError(e: any) {
     const code = e?.message ?? "";
@@ -82,6 +96,7 @@ export default function JobDetail() {
     // Server says this candidate already applied (e.g. from another tab/device
     // before this page's applied-check refreshed) — flip the button too.
     if (code === "already_applied") queryClient.setQueryData(["job-applied", id], { applied: true });
+    if (code === "screening_changed") { setShowQuestions(true); void refetch(); }
     setToast({ type: "err", msg: ACTION_ERRORS[code] ?? "Something went wrong. Please try again." });
   }
 
@@ -100,7 +115,13 @@ export default function JobDetail() {
   }
 
   const apply = useMutation({
-    mutationFn: () => api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({ job_id: Number(id) }) }),
+    mutationFn: () => {
+      const prepared = prepareScreeningAnswers(questions, screening);
+      if (prepared.incomplete) throw new Error("screening_required");
+      return api("/api/candidate/apply-job", { method: "POST", body: JSON.stringify({
+        job_id: Number(id), screening_version: questions.length ? data.job.screening_version : undefined, answers: prepared.answers,
+      }) });
+    },
     onSuccess: () => {
       queryClient.setQueryData(["job-applied", id], { applied: true });
       router.push("/candidate/applications");
@@ -112,6 +133,16 @@ export default function JobDetail() {
     onSuccess: () => setToast({ type: "ok", msg: "Saved to your jobs list." }),
     onError: onActionError,
   });
+
+  async function startApply() {
+    if (!(await ensureLoggedIn())) return;
+    if (!questions.length) { apply.mutate(); return; }
+    setShowQuestions(true);
+    requestAnimationFrame(() => {
+      document.getElementById("screening-questions")?.scrollIntoView({ block: "start" });
+      document.getElementById("screening-questions")?.focus({ preventScroll: true });
+    });
+  }
 
   if (isLoading) {
     return (
@@ -174,6 +205,8 @@ export default function JobDetail() {
                   <Badge tone="brand" icon={<span>🚶</span>}>Walk-in Drive</Badge>
                 )}
                 <Badge tone="brand" icon={<Icon.Coins size={12} />}>{fmtSalary(j.salary_min, j.salary_max, j.salary_period)}</Badge>
+                {j.joining_urgency && <span>Joining urgency: {joiningLabels[j.joining_urgency as JoiningUrgency]?.en}</span>}
+                {j.contract_terms && contractFacts(j.contract_terms).map(([label, value]) => <span key={label}>{label}: {value}</span>)}
                 {j.work_mode && j.work_mode !== "onsite" && <Badge tone="muted" icon={<Icon.MapPin size={12} />}>{WORK_MODE_LABEL[j.work_mode] ?? j.work_mode}</Badge>}
                 {fmtExperience(j.experience_type, j.experience_min_months, j.experience_max_months) && (
                   <Badge tone="muted">{fmtExperience(j.experience_type, j.experience_min_months, j.experience_max_months)}</Badge>
@@ -250,6 +283,8 @@ export default function JobDetail() {
               const rows: { label: string; value: React.ReactNode }[] = [];
               if (typeof j.vacancies === "number") rows.push({ label: "Vacancies", value: `${j.vacancies} ${j.vacancies === 1 ? "opening" : "openings"}` });
               if (j.work_mode) rows.push({ label: "Work mode", value: WORK_MODE_LABEL[j.work_mode] ?? j.work_mode });
+              if (j.work_mode === "wfh" && j.remote_details)
+                rows.push(...remoteFields(j.remote_details).map(({ key, label }) => ({ label, value: j.remote_details[key] })));
               if (timing) rows.push({ label: "Timing", value: timing });
               if (j.working_days) rows.push({ label: "Working days", value: j.working_days });
               if (j.weekly_off) rows.push({ label: "Weekly off", value: j.weekly_off });
@@ -291,7 +326,7 @@ export default function JobDetail() {
                         {j.deposit_timing && <span className="font-normal text-ink-600">({DEPOSIT_TIMING_LABEL[j.deposit_timing] ?? j.deposit_timing})</span>}
                       </div>
                       {j.deposit_reason && <p className="mt-1 text-sm text-ink-600">{j.deposit_reason}</p>}
-                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. <BrandName /> never asks for money to apply. Report scams to report@workistoindia.com.</p>
+                      <p className="mt-2 text-xs text-danger-700">⚠️ Verify the employer before paying any deposit. <BrandName /> never asks for money to apply. Report scams to report@jobodaya.com.</p>
                     </div>
                   )}
                 </div>
@@ -305,6 +340,18 @@ export default function JobDetail() {
                   {skills.map((s) => <span key={s} className="chip">{s}</span>)}
                 </div>
               </div>
+            )}
+            {showQuestions && questions.length > 0 && !alreadyApplied && !isWalkin && (
+              <form id="screening-questions" tabIndex={-1} className="card space-y-3 scroll-mt-24" onSubmit={(event) => { event.preventDefault(); apply.mutate(); }}>
+                <h2 className="text-xl">Screening questions</h2>
+                <p className="text-sm text-ink-600">The employer can read these answers when reviewing your application.</p>
+                {questions.map((question) => <label key={question.id} className="block">
+                  <span className="label">{question.prompt}{question.required ? " (required)" : " (optional)"}</span>
+                  <textarea className="textarea" rows={2} maxLength={500} required={question.required}
+                    value={currentScreeningAnswer(question, screening)} onChange={(event) => setScreening((previous) => ({ ...previous, [question.id]: { prompt: question.prompt, answer: event.target.value } }))} />
+                </label>)}
+                <Button type="submit" loading={apply.isPending}>Submit application</Button>
+              </form>
             )}
           </article>
 
@@ -329,7 +376,7 @@ export default function JobDetail() {
                   {alreadyApplied ? (
                     <Button className="w-full" size="lg" variant="soft" disabled leftIcon={<Icon.Check size={16} />}>Applied</Button>
                   ) : (
-                    <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+                    <Button onClick={() => void startApply()} loading={apply.isPending} className="w-full" size="lg" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
                   )}
                   <Button onClick={async () => { if (await ensureLoggedIn()) save.mutate(); }} variant="outline" className="mt-2 w-full" leftIcon={<Icon.Bookmark size={16} />}>Save job</Button>
                 </>
@@ -360,7 +407,7 @@ export default function JobDetail() {
               <div className="flex items-start gap-3">
                 <Icon.ShieldCheck className="mt-0.5 text-brand-700" />
                 <div className="text-sm text-ink-700">
-                  <BrandName /> <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@workistoindia.com">report@workistoindia.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
+                  <BrandName /> <span className="font-semibold">never charges</span> a fee for applying. Report scams to <a className="link" href="mailto:report@jobodaya.com">report@jobodaya.com</a> or visit the <Link href="/safety" className="link">Safety Center</Link>.
                 </div>
               </div>
             </div>
@@ -379,7 +426,7 @@ export default function JobDetail() {
           ) : alreadyApplied ? (
             <Button className="flex-1" variant="soft" disabled leftIcon={<Icon.Check size={16} />}>Applied</Button>
           ) : (
-            <Button onClick={async () => { if (await ensureLoggedIn()) apply.mutate(); }} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
+            <Button onClick={() => void startApply()} loading={apply.isPending} className="flex-1" rightIcon={<Icon.ArrowRight size={16} />}>Apply now</Button>
           )}
         </div>
       </div>

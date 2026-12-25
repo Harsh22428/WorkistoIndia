@@ -13,10 +13,10 @@ type Props = {
 
 /**
  * Brand mark — renders /public/logo.png at a fixed square size. Use everywhere
- * the WorkistoIndia logo appears (header, footer, sidebar, auth panel) so size,
+ * the Jobodaya logo appears (header, footer, sidebar, auth panel) so size,
  * aspect, and alt text stay consistent.
  */
-export function Logo({ size = 36, className, alt = "WorkistoIndia", priority }: Props) {
+export function Logo({ size = 36, className, alt = "Jobodaya", priority }: Props) {
   return (
     <Image
       src="/logo.png"

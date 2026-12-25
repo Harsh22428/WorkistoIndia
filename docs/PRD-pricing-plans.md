@@ -1,4 +1,4 @@
-# PRD — WorkistoIndia Pricing & Plans (v2)
+# PRD — Jobodaya Pricing & Plans (v2)
 
 **Status:** Draft for implementation
 **Author:** Engineering

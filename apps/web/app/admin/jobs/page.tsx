@@ -2,7 +2,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, apiErrorMessage } from "@/lib/api";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
 
@@ -28,6 +28,12 @@ export default function AdminJobs() {
   const approve = useMutation({
     mutationFn: (id: number) => api("/api/admin/approve-job", { method: "POST", body: JSON.stringify({ job_id: id }) }),
     onSuccess: () => refetch(),
+  });
+  const [reviewId, setReviewId] = useState<number | null>(null);
+  const [reason, setReason] = useState("");
+  const reject = useMutation({
+    mutationFn: () => api("/api/admin/reject-job", { method: "POST", body: JSON.stringify({ job_id: reviewId, reason }) }),
+    onSuccess: () => { setReviewId(null); setReason(""); return refetch(); },
   });
   const feature = useMutation({
     mutationFn: (id: number) =>
@@ -64,10 +70,11 @@ export default function AdminJobs() {
       render: (r) => (
         <div className="flex flex-wrap gap-2">
           {r.status === "pending_approval" && (
-            <button className="btn-primary btn-sm" disabled={approve.isPending} onClick={() => approve.mutate(r.id)}>
+            <button className="btn-primary btn-sm" disabled={approve.isPending || reject.isPending} onClick={() => approve.mutate(r.id)}>
               Approve
             </button>
           )}
+          {r.status === "pending_approval" && <button className="btn-outline btn-sm" disabled={approve.isPending || reject.isPending} onClick={() => { reject.reset(); setReviewId(r.id); setReason(""); }}>Reject</button>}
           {!r.featured_status && (
             <button className="btn-outline btn-sm" disabled={feature.isPending} onClick={() => feature.mutate(r.id)}>
               Feature 7d
@@ -92,6 +99,15 @@ export default function AdminJobs() {
           </select>
         </div>
       </div>
+      {reviewId !== null && <form className="card space-y-2" onSubmit={e => { e.preventDefault(); if (reason.trim() && !reject.isPending) reject.mutate(); }}>
+        <label className="block">Reason for rejecting {allRows.find(row => row.id === reviewId)?.job_title}
+          <textarea className="input" required maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} />
+        </label>
+        <button className="btn-primary" disabled={!reason.trim() || reject.isPending}>Reject and notify employer in dashboard</button>
+        <button className="btn-outline" type="button" disabled={reject.isPending} onClick={() => setReviewId(null)}>Cancel</button>
+        {reject.isError && <p role="alert">{apiErrorMessage(reject.error)}</p>}
+      </form>}
+      {approve.isError && <p role="alert">{apiErrorMessage(approve.error)}</p>}
       <DataTable
         columns={columns}
         rows={rows}

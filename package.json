@@ -1,5 +1,5 @@
 {
-  "name": "workistoindia",
+  "name": "jobodaya",
   "private": true,
   "version": "0.1.0",
   "workspaces": [
@@ -10,6 +10,10 @@
     "dev": "npm-run-all --parallel dev:web dev:api",
     "dev:web": "npm --workspace apps/web run dev",
     "dev:api": "npm --workspace apps/api run dev",
+    "mobile": "npm --workspace apps/mobile run start --",
+    "mobile:setup": "npm --workspace apps/mobile run setup",
+    "mobile:check": "npm --workspace apps/mobile run check --",
+    "mobile:tunnel": "npm --workspace apps/mobile run start -- --tunnel",
     "build": "npm-run-all build:shared build:web build:api",
     "build:shared": "npm --workspace packages/shared run build",
     "build:web": "npm --workspace apps/web run build",

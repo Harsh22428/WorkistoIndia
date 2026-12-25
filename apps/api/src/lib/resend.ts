@@ -16,9 +16,9 @@ export async function resendClient(): Promise<any | false> {
   return _resend;
 }
 
-// Sender identity. Until the workistoindia.com domain is verified in Resend,
+// Sender identity. Until the jobodaya.com domain is verified in Resend,
 // use Resend's shared "onboarding@resend.dev" (can only deliver to the Resend
 // account owner's email). Switch RESEND_FROM to a verified domain for prod.
 export function resendFrom(): string {
-  return process.env.RESEND_FROM ?? "WorkistoIndia <onboarding@resend.dev>";
+  return process.env.RESEND_FROM ?? "Jobodaya <onboarding@resend.dev>";
 }

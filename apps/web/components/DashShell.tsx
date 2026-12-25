@@ -135,7 +135,7 @@ export function DashShell({
       <div className="flex h-16 items-center justify-between px-5 lg:px-6">
         <Link href="/" className="flex items-center gap-2 font-display text-lg font-bold">
           <Logo size={36} priority />
-          <BrandName>WorkistoIndia Staffing</BrandName>
+          <BrandName>Jobodaya Staffing</BrandName>
         </Link>
         <button onClick={() => setDrawer(false)} className="btn-icon btn-ghost lg:hidden" aria-label="Close menu"><Icon.X /></button>
       </div>

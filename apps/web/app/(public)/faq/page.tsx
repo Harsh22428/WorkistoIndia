@@ -9,7 +9,7 @@ const FAQS = [
 ];
 
 export const metadata = {
-  title: "FAQ - WorkistoIndia",
+  title: "FAQ - Jobodaya",
 };
 
 export default function FAQPage() {

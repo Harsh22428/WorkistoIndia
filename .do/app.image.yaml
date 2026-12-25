@@ -1,4 +1,4 @@
-# DigitalOcean App Platform spec — WorkistoIndia (CONTAINER IMAGE deploy)
+# DigitalOcean App Platform spec — Jobodaya (CONTAINER IMAGE deploy)
 # ----------------------------------------------------------------------------
 # This variant pulls PREBUILT images from DigitalOcean Container Registry (DOCR)
 # instead of building from source on the platform. You build + push the images
@@ -16,7 +16,7 @@
 # are passed as --build-arg when building the web image, NOT set here.
 # Set every value marked REPLACE_IN_DASHBOARD in the DO console after first deploy.
 # ----------------------------------------------------------------------------
-name: workistoindia
+name: jobodaya
 region: blr            # Bangalore — closest DO region to India
 
 services:
@@ -84,7 +84,7 @@ services:
       - key: REQUIRE_MOBILE_OTP
         value: "false"
       - key: RESEND_FROM
-        value: "WorkistoIndia <noreply@workistoindia.com>"
+        value: "Jobodaya <noreply@jobodaya.com>"
 
       # ---- required secrets ----
       - key: SUPABASE_URL
@@ -201,11 +201,11 @@ jobs:
 # BUILD + PUSH (run from the repo root). One-time registry setup, then per-deploy:
 #
 #   # 1. One-time: create the Basic-tier registry + log Docker in
-#   doctl registry create workistoindia --subscription-tier basic --region blr
+#   doctl registry create jobodaya --subscription-tier basic --region blr
 #   doctl registry login
 #
 #   # 2. Build images. The WEB build needs REAL NEXT_PUBLIC_* (baked at build).
-#   REG=registry.digitalocean.com/workistoindia
+#   REG=registry.digitalocean.com/jobodaya
 #   docker build -f apps/api/Dockerfile -t $REG/workisto-api:latest .
 #   docker build -f apps/web/Dockerfile -t $REG/workisto-web:latest \
 #     --build-arg NEXT_PUBLIC_SUPABASE_URL="https://<ref>.supabase.co" \

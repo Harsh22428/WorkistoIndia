@@ -20,6 +20,8 @@ const admin = createClient(url, key);
 const RESUMES = process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
 const LOGOS = process.env.SUPABASE_STORAGE_BUCKET_LOGOS ?? "logos";
 const PAYMENT_SCREENS = process.env.SUPABASE_STORAGE_BUCKET_PAYMENT_SCREEN ?? "payment-screenshots";
+const PHOTOS = process.env.SUPABASE_STORAGE_BUCKET_PHOTOS ?? "candidate-photos";
+const MITRA_KYC = process.env.SUPABASE_STORAGE_BUCKET_MITRA_KYC ?? "mitra-kyc";
 
 // resumes: PRIVATE — resumes are PII, read via short-lived signed URLs.
 // logos:   PUBLIC  — company branding, served directly.
@@ -28,6 +30,8 @@ const buckets = [
   { id: RESUMES, public: false, fileSizeLimit: 10 * 1024 * 1024, allowedMimeTypes: ["application/pdf"] },
   { id: LOGOS, public: true, fileSizeLimit: 5 * 1024 * 1024, allowedMimeTypes: ["image/png", "image/jpeg", "image/webp", "image/svg+xml"] },
   { id: PAYMENT_SCREENS, public: false, fileSizeLimit: 3 * 1024 * 1024, allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"] },
+  { id: PHOTOS, public: false, fileSizeLimit: 3 * 1024 * 1024, allowedMimeTypes: ["image/png", "image/jpeg", "image/webp"] },
+  { id: MITRA_KYC, public: false, fileSizeLimit: 3 * 1024 * 1024, allowedMimeTypes: ["image/png", "image/jpeg", "application/pdf"] },
 ];
 
 const { data: existing, error: listErr } = await admin.storage.listBuckets();
@@ -35,11 +39,15 @@ if (listErr) {
   console.error("listBuckets failed:", listErr.message);
   process.exit(1);
 }
-const have = new Set((existing ?? []).map((b) => b.name));
+const have = new Map((existing ?? []).map((b) => [b.name, b]));
 
 let created = 0;
 for (const b of buckets) {
   if (have.has(b.id)) {
+    if (have.get(b.id).public !== b.public) {
+      console.error(`Bucket "${b.id}" has an unexpected access mode. Correct it in Supabase before continuing.`);
+      process.exit(1);
+    }
     console.log(`✓ bucket "${b.id}" already exists`);
     continue;
   }

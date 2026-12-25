@@ -1,17 +1,17 @@
-// Refund Policy — WorkistoIndia.
+// Refund Policy — Jobodaya.
 import { Section } from "@/components/ui/Section";
 import { LegalHeader, LegalSection, LegalList, LegalCallout } from "@/components/ui/Legal";
 import Link from "next/link";
 
 export const metadata = {
-  title: "Refund Policy — WorkistoIndia",
+  title: "Refund Policy — Jobodaya",
 };
 
 export default function Refund() {
   return (
     <>
       <LegalHeader title="Refund Policy">
-        How paid plans and refunds work on WorkistoIndia. See also our{" "}
+        How paid plans and refunds work on Jobodaya. See also our{" "}
         <Link href="/terms" className="link">Terms &amp; Conditions</Link>.
       </LegalHeader>
 
@@ -30,12 +30,12 @@ export default function Refund() {
               tone="check"
               items={[
                 "A payment is made but no job is actually posted or activated.",
-                "The service is not delivered due to a technical issue, system error, or server problem within WorkistoIndia.",
+                "The service is not delivered due to a technical issue, system error, or server problem within Jobodaya.",
               ]}
             />
             <LegalCallout tone="warning">
               The refund request must be sent within 7 days from the date of payment. After 7 days, no
-              refund will be processed except in exceptional cases at WorkistoIndia&rsquo;s discretion.
+              refund will be processed except in exceptional cases at Jobodaya&rsquo;s discretion.
             </LegalCallout>
           </LegalSection>
 
@@ -46,7 +46,7 @@ export default function Refund() {
                 "If the user has already posted jobs and the service was delivered as promised.",
                 "If the user chose the wrong plan or package by mistake (for example, selected a higher plan by accident).",
                 "If the user violated the Terms & Conditions (fake employer, fake job, fraud, or spam activity).",
-                "No refund will be given if the user does not get a job or suitable candidate, as job availability and candidate availability are market-dependent and not guaranteed by WorkistoIndia.",
+                "No refund will be given if the user does not get a job or suitable candidate, as job availability and candidate availability are market-dependent and not guaranteed by Jobodaya.",
               ]}
             />
           </LegalSection>
@@ -54,7 +54,7 @@ export default function Refund() {
           <LegalSection number="2.4" title="How to Request a Refund">
             <p>
               To request a refund, email:{" "}
-              <a className="link" href="mailto:support@workistoindia.com">support@workistoindia.com</a>
+              <a className="link" href="mailto:support@jobodaya.com">support@jobodaya.com</a>
             </p>
             <p>Include the following details:</p>
             <LegalList
@@ -69,7 +69,7 @@ export default function Refund() {
 
           <LegalSection number="2.5" title="Refund Process and Time">
             <p>
-              WorkistoIndia will review your refund request within 3&ndash;5 working days and inform
+              Jobodaya will review your refund request within 3&ndash;5 working days and inform
               you of the decision by email. If approved, the refund will be processed to your original
               payment method, and the time taken to reflect in your account depends on your bank or
               payment provider.

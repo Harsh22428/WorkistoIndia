@@ -5,6 +5,10 @@ import { supabaseAdmin } from "../lib/supabase";
 import { maskUser } from "../lib/superadminMask";
 import { dayDigest, DIGEST_COLUMNS } from "../lib/activityDigest";
 import { getPartnerAnomaly, listFlaggedPartners } from "../services/anomaly";
+import { randomUUID } from "node:crypto";
+import { HttpError } from "../middleware/error";
+import { MITRA_PROOF_TYPES, mitraKycBucket, mitraRateCard } from "../services/mitraProgram";
+import { completeCandidateDeletion, erasurePolicy } from "../services/candidateDeletion";
 
 // ============================================================
 // /api/superadmin — forensic console API. super_admin only.
@@ -40,6 +44,139 @@ const RangeSchema = z.object({
 // the caller is not super_admin).
 r.get("/me", (req, res) => {
   res.json({ id: req.user!.id, email: req.user!.email, role: req.user!.role, admin_role: req.user!.admin_role });
+});
+
+r.get("/recruitment-reports", async (req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin().from("recruitment_message_reports").select("id,reason,created_at,recruitment_messages(body,application_id)")
+      .is("reviewed_at", null).order("created_at").limit(50);
+    if (error) throw error;
+    await logSuperadminView(req.user!.id, "recruitment_reports");
+    res.set("Cache-Control", "no-store").json({ reports: data });
+  } catch (error) { next(error); }
+});
+
+r.post("/recruitment-reports/:id/review", async (req, res, next) => {
+  try {
+    const { id } = z.object({ id: z.coerce.number().int().positive().safe() }).parse(req.params);
+    const { error } = await supabaseAdmin().from("recruitment_message_reports").update({ reviewed_at: new Date().toISOString(), reviewed_by: req.user!.id })
+      .eq("id", id).is("reviewed_at", null);
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+r.get("/mitra/review", async (req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin().from("mitra_enrollments").select("id,candidate_id,required_proofs,created_at")
+      .eq("status", "submitted").order("created_at").limit(50);
+    if (error) throw error;
+    await logSuperadminView(req.user!.id, "mitra_enrollments");
+    res.set("Cache-Control", "no-store").json({ enrollments: data });
+  } catch (error) { next(error); }
+});
+
+r.post("/mitra/documents/download", async (req, res, next) => {
+  try {
+    const input = z.object({ enrollment_id: z.string().uuid(), kind: z.enum(MITRA_PROOF_TYPES) }).parse(req.body);
+    const admin = supabaseAdmin();
+    const { data, error } = await admin.from("mitra_documents").select("object_path,mitra_enrollments!inner(candidate_id)")
+      .eq("mitra_enrollments.status", "submitted").eq("enrollment_id", input.enrollment_id).eq("kind", input.kind).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, "mitra_document_unavailable");
+    const signed = await admin.storage.from(mitraKycBucket()).createSignedUrl(data.object_path, 120, { download: true });
+    if (signed.error) throw signed.error;
+    await logSuperadminView(req.user!.id, "mitra_document", "candidate", undefined, { kind: input.kind, enrollment_id: input.enrollment_id });
+    res.set("Cache-Control", "no-store").json({ url: signed.data.signedUrl });
+  } catch (error) { next(error); }
+});
+
+r.post("/mitra/review", async (req, res, next) => {
+  try {
+    const { id, status } = z.object({ id: z.string().uuid(), status: z.enum(["verified", "changes_requested"]) }).parse(req.body);
+    const { data, error } = await supabaseAdmin().from("mitra_enrollments").update({ status, reviewed_by: req.user!.id, reviewed_at: new Date().toISOString() })
+      .eq("id", id).eq("status", "submitted").not("candidate_id", "is", null).select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(409, "mitra_review_unavailable");
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+r.get("/mitra/awards", async (req, res, next) => {
+  try {
+    const { data, error } = await supabaseAdmin().from("mitra_awards").select("id,referral_id,payment_id,amount_paise,status,rate_card_version,created_at")
+      .order("created_at", { ascending: false }).limit(100);
+    if (error) throw error;
+    await logSuperadminView(req.user!.id, "mitra_awards");
+    res.set("Cache-Control", "no-store").json({ awards: data, rate_card: mitraRateCard() });
+  } catch (error) { next(error); }
+});
+
+r.post("/mitra/awards", async (req, res, next) => {
+  try {
+    const input = z.object({ referral_id: z.string().uuid(), payment_id: z.number().int().positive().safe(), placement_id: z.number().int().positive().safe().optional(),
+      salary_paise: z.number().int().positive().max(999_999_999).optional() }).parse(req.body);
+    const rate = mitraRateCard();
+    if (!rate) throw new HttpError(503, "mitra_rate_card_unavailable");
+    const { data, error } = await supabaseAdmin().rpc("verify_mitra_award", {
+      p_id: randomUUID(), p_referral: input.referral_id, p_payment: input.payment_id, p_placement: input.placement_id ?? null,
+      p_salary_paise: input.salary_paise ?? null, p_rate_card: rate.version, p_rate_date: rate.effective_date, p_operator: req.user!.id,
+    });
+    if (error) throw error;
+    if (data?.error) throw new HttpError(409, data.error);
+    res.status(201).json(data);
+  } catch (error) { next(error); }
+});
+
+r.put("/mitra/awards/:id", async (req, res, next) => {
+  try {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const input = z.object({ status: z.enum(["verified", "payable", "paid", "on_hold", "cancelled"]), payout_reference: z.string().trim().regex(/^[a-z0-9_-]{4,80}$/i).optional() }).parse(req.body);
+    const rate = mitraRateCard();
+    if (!rate) throw new HttpError(503, "mitra_rate_card_unavailable");
+    const { data, error } = await supabaseAdmin().rpc("move_mitra_award", {
+      p_award: id, p_status: input.status, p_minimum: rate.minimum_paise, p_payout: input.payout_reference ?? null, p_operator: req.user!.id,
+    });
+    if (error) throw error;
+    if (data?.error) throw new HttpError(409, data.error);
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+r.get("/candidate-deletions", async (req, res, next) => {
+  try {
+    const { status, page } = z.object({
+      status: z.enum(["queued", "processing", "completed"]).default("queued"),
+      page: z.coerce.number().int().min(1).max(1000).default(1),
+    }).parse(req.query);
+    const start = (page - 1) * 50;
+    const { data, error } = await supabaseAdmin().from("candidate_deletion_requests")
+      .select("receipt, candidate_id, status, requested_at, reviewed_at, reviewed_by, completed_at, completed_by, policy_reference, evidence_reference")
+      .eq("status", status).order("requested_at").order("receipt").range(start, start + 50);
+    if (error) throw error;
+    await logSuperadminView(req.user!.id, "candidate_deletions", undefined, undefined, { status, page });
+    res.set("Cache-Control", "no-store").json({ requests: data.slice(0, 50), has_more: data.length > 50, erasure_ready: !!erasurePolicy() });
+  } catch (error) { next(error); }
+});
+
+r.post("/candidate-deletions/start-review", async (req, res, next) => {
+  try {
+    const { reference } = z.object({ reference: z.string().uuid() }).parse(req.body);
+    const { data, error } = await supabaseAdmin().from("candidate_deletion_requests")
+      .update({ status: "processing", reviewed_at: new Date().toISOString(), reviewed_by: req.user!.id })
+      .eq("receipt", reference).eq("status", "queued").select("candidate_id").maybeSingle();
+    if (error) throw error;
+    if (!data) { res.status(409).json({ error: "request_already_reviewed" }); return; }
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+});
+
+r.post("/candidate-deletions/complete", async (req, res, next) => {
+  try {
+    const { reference, evidence } = z.object({ reference: z.string().uuid(), evidence: z.string().trim().regex(/^[\w.-]{4,80}$/) }).parse(req.body);
+    await completeCandidateDeletion(reference, req.user!.id, evidence);
+    res.set("Cache-Control", "no-store").json({ ok: true });
+  } catch (error) { next(error); }
 });
 
 // Overview KPIs: event volume, by-role breakdown (24h), open anomaly flags.
