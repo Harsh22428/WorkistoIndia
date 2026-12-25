@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useEffect } from "react";
+import { ok } from "../../src/candidate-data";
 import { ApiError } from "../../src/api";
 import { JobActions } from "../../src/job-actions";
 import { dateLabel, jobTypeLabel, salary, timeRange } from "../../src/job-display";
@@ -10,6 +12,7 @@ import { parseJobId, readJob } from "../../src/jobs";
 import { errorText, useLocale } from "../../src/locale";
 import { useReportCopy } from "../../src/report-copy";
 import { Action, Notice, color } from "../../src/ui";
+import { useSession } from "../../src/session";
 
 export default function JobDetailScreen() {
   const { id: routeId } = useLocalSearchParams<{ id?: string | string[] }>();
@@ -18,12 +21,19 @@ export default function JobDetailScreen() {
   const language = useLocale();
   const report = useReportCopy();
   const { locale, text } = language;
+  const { state, candidateRequest } = useSession();
+  const candidateId = state.status === "candidate" ? state.account.id : undefined;
   const id = parseJobId(routeId);
   const result = useQuery({
     queryKey: ["public-job", id],
     enabled: id !== undefined,
     queryFn: ({ signal }) => readJob(id!, signal),
   });
+  const viewed = result.data?.job.id;
+  useEffect(() => {
+    if (!candidateId || !viewed) return;
+    void candidateRequest(candidateId, `/api/candidate/job-views/${viewed}`, ok, { method: "POST" }).catch(() => {});
+  }, [candidateId, candidateRequest, viewed]);
 
   function backToJobs() {
     if (router.canGoBack()) router.back();

@@ -2,7 +2,7 @@
 "use client";
 import { contractFacts, remoteFields } from "@workisto/shared";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
@@ -48,6 +48,13 @@ export default function JobDetail() {
   const [showQuestions, setShowQuestions] = useState(false);
   const { data, isLoading, refetch } = useQuery({ queryKey: ["job", id], queryFn: () => api(`/api/jobs/${id}`) });
   const questions: ScreeningQuestion[] = data?.job?.screening_questions ?? [];
+  const viewed = data?.job?.id;
+  useEffect(() => {
+    if (!viewed) return;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session) return api(`/api/candidate/job-views/${viewed}`, { method: "POST" });
+    }).catch(() => {});
+  }, [viewed]);
 
   // Has the signed-in candidate already applied to THIS job? Resolves to false
   // for visitors, non-candidate roles (the applications call 403s), and any

@@ -347,8 +347,11 @@ r.put("/jobs/:id/close", async (req, res, next) => {
 r.get("/jobs", async (req, res, next) => {
   try {
     const emp = await myEmployer(req.user!.id);
-    const { data } = await supabaseAdmin().from("jobs").select("*").eq("employer_id", emp.id).order("created_at", { ascending: false });
-    res.json({ jobs: data });
+    const { data, error } = await supabaseAdmin().from("jobs")
+      .select("*, job_candidate_views(count)").eq("employer_id", emp.id).order("created_at", { ascending: false });
+    if (error) throw error;
+    const jobs = data.map(({ job_candidate_views, ...job }) => ({ ...job, candidate_view_count: job_candidate_views?.[0]?.count ?? 0 }));
+    res.json({ jobs });
   } catch (e) { next(e); }
 });
 

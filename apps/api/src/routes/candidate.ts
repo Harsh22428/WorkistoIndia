@@ -302,6 +302,15 @@ r.get("/applications", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+r.post("/job-views/:id", async (req, res, next) => {
+  try {
+    const id = z.coerce.number().int().positive().safe().parse(req.params.id);
+    const { error } = await supabaseAdmin().rpc("record_candidate_job_view", { p_job: id, p_candidate: req.user!.id });
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 r.get("/waiting-application-suggestions", async (req, res, next) => {
   try {
     const { data, error } = await supabaseAdmin().rpc("waiting_application_suggestions", { candidate: req.user!.id });
