@@ -206,3 +206,26 @@ test("interview reminder persists once, only for an eligible upcoming interview"
   await execute("UPDATE interviews SET scheduled_at=now()+interval '2 hours' WHERE application_id=51");
   assert.equal((await run()).rows.length, 0);
 });
+
+test("seven-day follow-up reminds the owning employer once and excludes unavailable jobs from suggestions", async () => {
+  await db.exec(`
+    ALTER TABLE applications ADD COLUMN IF NOT EXISTS applied_date timestamptz DEFAULT now();
+    ALTER TABLE jobs ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+    UPDATE applications SET application_status='viewed', applied_date=now()-interval '8 days' WHERE id=50;
+    INSERT INTO jobs(id, employer_id, job_type, status, hidden_by_plan, job_title, location, category_id)
+      VALUES (600,30,'full_time','active',false,'Applied job','Lucknow',1),
+             (601,30,'full_time','active',false,'Similar job','Lucknow',1);
+    INSERT INTO applications(id,candidate_id,job_id,application_status,applied_date)
+      VALUES (600,6,600,'viewed',now()-interval '8 days');
+    UPDATE jobs SET job_title='Hidden job', location='Lucknow', category_id=1, hidden_by_plan=true WHERE id=102;
+  `);
+  await db.exec(await migration("0060_application_followups"));
+  const remind = () => value("SELECT create_application_waiting_reminders() AS result");
+  assert.equal(await remind(), 1);
+  assert.equal(await remind(), 0);
+  assert.deepEqual((await execute("SELECT user_id FROM notifications WHERE event_key='application-waiting:600'")).rows, [{ user_id: 3 }]);
+  assert.deepEqual((await execute("SELECT job_title FROM waiting_application_suggestions(6)")).rows, [{ job_title: "Similar job" }]);
+  assert.deepEqual((await execute("SELECT job_title FROM waiting_application_suggestions(2)")).rows, []);
+  await execute("UPDATE applications SET application_status='shortlisted' WHERE id=600");
+  assert.deepEqual((await execute("SELECT job_title FROM waiting_application_suggestions(6)")).rows, []);
+});
