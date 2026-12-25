@@ -1,4 +1,5 @@
 import { Router } from "express";
+import personProfiles from "./personProfiles";
 import auth from "./auth";
 import candidate from "./candidate";
 import jobs from "./jobs";
@@ -19,6 +20,7 @@ import mitra from "./mitra";
 
 const r = Router();
 r.use("/auth", auth);
+r.use("/person-profiles", personProfiles);
 r.use("/plans", plans);
 r.use("/leads", leads);
 r.use("/candidate", candidate);
