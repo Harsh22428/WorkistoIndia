@@ -317,7 +317,11 @@ r.put("/jobs/:id", async (req, res, next) => {
     const input = JobUpdateSchema.parse(req.body);
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
-    const { data, error } = await admin.from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
+    const resubmit = req.query.resubmit === "1";
+    let edit = admin.from("jobs").update(resubmit ? { ...input, status: "pending_approval", rejection_reason: null } : input)
+      .eq("id", req.params.id).eq("employer_id", emp.id);
+    edit = resubmit ? edit.eq("status", "closed").not("rejection_reason", "is", null) : edit.is("rejection_reason", null);
+    const { data, error } = await edit.select().single();
     if (error) throw new HttpError(error.code === "PGRST116" ? 404 : 400, error.code === "PGRST116" ? "Job not found" : error.message);
     if (input.location && data) {
       geocodeLocation(input.location).then((coords) => {

@@ -127,7 +127,7 @@ export default function EditJob() {
   }
 
   const save = useMutation({
-    mutationFn: () => api(`/api/employer/jobs/${jobId}`, {
+    mutationFn: () => api(`/api/employer/jobs/${jobId}${job?.rejection_reason ? "?resubmit=1" : ""}`, {
       method: "PUT",
       body: JSON.stringify({
         ...f,
@@ -141,7 +141,7 @@ export default function EditJob() {
           : String(f.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean),
       }),
     }),
-    onSuccess: () => router.push("/employer/jobs?updated=1"),
+    onSuccess: () => router.push(job?.rejection_reason ? "/employer/jobs?posted=1" : "/employer/jobs?updated=1"),
     onError: (e: any) => setErr(apiErrorMessage(e)),
   });
 
@@ -162,8 +162,9 @@ export default function EditJob() {
       <Card>
         <CardHeader
           title="Edit job"
-          description="Changes save instantly and stay live — editing does not need re-approval and costs no credits."
+          description={job.rejection_reason ? "Address the review feedback before submitting. Resubmission uses your current posting allowance." : "Update the details candidates see for this job."}
         />
+        {job?.rejection_reason && <p role="note">Reason for rejection: {job.rejection_reason}</p>}
         <form className="space-y-5" onSubmit={(e) => {
           e.preventDefault();
           if (!Array.isArray(f.skills_required) || f.skills_required.length === 0) {
@@ -312,7 +313,7 @@ export default function EditJob() {
           {err && <div className="rounded-xl bg-danger-50 p-3 text-sm text-danger-700">{err}</div>}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" loading={save.isPending} rightIcon={<Icon.Check size={14} />}>Save changes</Button>
+            <Button type="submit" loading={save.isPending} rightIcon={<Icon.Check size={14} />}>{job?.rejection_reason ? "Resubmit for approval" : "Save changes"}</Button>
             <Button type="button" variant="ghost" onClick={() => router.push("/employer/jobs")}>Cancel</Button>
           </div>
         </form>
