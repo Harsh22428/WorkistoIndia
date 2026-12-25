@@ -259,3 +259,25 @@ test("Premium reserves five live or pending slots and releases closed slots", as
   await db.exec("UPDATE employers SET current_plan_expiry=now()-interval '1 hour' WHERE id=62");
   await assert.rejects(post(7017), /plan_expired/);
 });
+
+test("notification followups exclude read, future, superseded and disabled reminders", async () => {
+  await db.exec("ALTER TABLE notifications ADD COLUMN status text DEFAULT 'unread'");
+  await db.exec(await migration("0061_notification_escalation"));
+  const add = (key, application, status, after) => execute(`INSERT INTO notifications
+    (user_id,event_key,meta,notification_type,status,followup_due_at) VALUES
+    (2,$1,jsonb_build_object('application_id',$2::int),'application_update',$3,now()+$4::interval)`,
+    [key,application,status,after]);
+  await add("application:11:viewed:1",11,"unread","-1 minute");
+  await add("application:11:hired:2",11,"unread","-1 minute");
+  await add("application:12:viewed:1",12,"read","-1 minute");
+  await add("application:13:viewed:1",13,"unread","1 hour");
+  const claim = () => execute("SELECT * FROM claim_notification_followups()");
+  await execute("UPDATE users SET followup_push=false WHERE id=2");
+  assert.equal((await claim()).rows.length, 0);
+  await execute("UPDATE users SET followup_push=true WHERE id=2");
+  const rows = (await claim()).rows;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].critical, true);
+  assert.equal(rows[0].whatsapp, null);
+  assert.equal((await claim()).rows.length, 0);
+});
