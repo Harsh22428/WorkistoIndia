@@ -152,16 +152,17 @@ ul{margin:4px 0;padding-left:18px}
 const TEMPLATES = { simple: SIMPLE, modern: MODERN, corporate: CORPORATE, ats: ATS };
 export type ResumeTemplate = keyof typeof TEMPLATES;
 
-export async function generateResumePdf(userId: number, template: ResumeTemplate = "simple") {
+export async function generateResumePdf(userId: number, template: ResumeTemplate = "simple", preview = false) {
   const admin = supabaseAdmin();
   const [account, candidate] = await Promise.all([
     admin.from("users").select("name,email,mobile").eq("id", userId).single(),
-    admin.from("candidate_profiles").select("current_location,preferred_location,professional_summary,experience_years,skills,education,highest_qualification,expected_salary").eq("user_id", userId).maybeSingle(),
+    admin.from("candidate_profiles").select("current_location,preferred_location,professional_summary,experience_years,skills,education,highest_qualification,expected_salary,referral_resume_unlocked").eq("user_id", userId).maybeSingle(),
   ]);
   if (account.error || candidate.error) throw account.error ?? candidate.error;
   const { data: user } = account;
   const { data: profile } = candidate;
   if (!profile) throw new HttpError(409, "profile_required");
+  if (!preview && !profile.referral_resume_unlocked) throw new HttpError(403, "resume_referral_reward_required");
   const render = TEMPLATES[template] ?? SIMPLE;
   const html = render({
     ...user,
@@ -174,7 +175,13 @@ export async function generateResumePdf(userId: number, template: ResumeTemplate
   const browser = await puppeteer.launch({ args: ["--no-sandbox", "--disable-setuid-sandbox"] });
   try {
     const page = await browser.newPage();
+    await page.setViewport({ width: 794, height: 1123 });
     await page.setContent(html, { waitUntil: "domcontentloaded" });
+    if (preview) {
+      const height = Math.min(10000, await page.evaluate(() => Math.max(1123, document.documentElement.scrollHeight)));
+      const data = await page.screenshot({ type: "jpeg", quality: 84, encoding: "base64", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 794, height } });
+      return { image: "data:image/jpeg;base64," + data, width: 794, height };
+    }
     const pdf = await page.pdf({ format: "A4", margin: { top: "20mm", bottom: "20mm", left: "15mm", right: "15mm" } });
     const path = `${userId}/generated_${template}_${randomUUID()}.pdf`;
     const bucket = admin.storage.from(resumesBucket());
@@ -186,7 +193,7 @@ export async function generateResumePdf(userId: number, template: ResumeTemplate
       await bucket.remove([path]);
       throw (save && save.error) || new HttpError(502, "resume_link_unavailable");
     }
-    return url;
+    return { url };
   } finally {
     await browser.close();
   }

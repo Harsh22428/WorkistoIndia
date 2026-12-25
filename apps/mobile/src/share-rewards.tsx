@@ -1,4 +1,4 @@
-﻿import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Share } from "react-native";
 import { z } from "zod";
 import { httpBase } from "./api";
@@ -9,12 +9,16 @@ import { Action, Notice } from "./ui";
 const rewardSummary = z.object({ code: z.string().regex(/^C-[A-F0-9]{24}$/), qualified: z.number().int().nonnegative(),
   priority_until: z.string().nullable(), resume_unlocked: z.boolean() });
 
-export function CandidateShareRewards({ accountId }: { accountId: number }) {
+export function useShareRewards(accountId: number) {
   const { candidateRequest } = useSession();
+  return useQuery({ queryKey: ["candidate", accountId, "share-rewards"],
+    queryFn: ({ signal }) => candidateRequest(accountId, "/api/candidate/share-rewards", rewardSummary, { signal }) });
+}
+
+export function CandidateShareRewards({ accountId }: { accountId: number }) {
   const { language, problem, text } = useProfileCopy();
   const hindi = language === "hi";
-  const summary = useQuery({ queryKey: ["candidate", accountId, "share-rewards"],
-    queryFn: ({ signal }) => candidateRequest(accountId, "/api/candidate/share-rewards", rewardSummary, { signal }) });
+  const summary = useShareRewards(accountId);
   const share = useMutation({ mutationFn: (code: string) => Share.share({
     message: `${httpBase(process.env.EXPO_PUBLIC_WEB_BASE_URL)}/ref/candidate?ref=${encodeURIComponent(code)}`,
   }) });
