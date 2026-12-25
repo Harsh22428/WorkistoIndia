@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import type { ReactElement } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCandidateCopy } from "./candidate-copy";
@@ -6,8 +7,8 @@ import { Action, Icon, LoadingRows, Notice, color } from "./ui";
 
 type Row = { id: number; jobId?: number; title: string; details?: string; status?: string; messageLabel?: string };
 
-export function CandidateList({ rows, empty, pending, error, refreshing, refresh }: {
-  rows: Row[]; empty: string; pending: boolean; error: unknown; refreshing: boolean; refresh: () => void;
+export function CandidateList({ rows, empty, pending, error, refreshing, refresh, footer }: {
+  rows: Row[]; empty: string; pending: boolean; error: unknown; refreshing: boolean; refresh: () => void; footer?: ReactElement;
 }) {
   const { copy, text, problem } = useCandidateCopy();
   const router = useRouter();
@@ -26,6 +27,7 @@ export function CandidateList({ rows, empty, pending, error, refreshing, refresh
         <Notice title={copy.failed} description={problem(error)}><Action label={text.retry} onPress={refresh} /></Notice>
       ) : <Notice title={empty}><Action label={copy.browse} secondary onPress={() => router.navigate("/")} /></Notice>}
       ListHeaderComponent={rows.length && error ? <Text style={styles.error} accessibilityLiveRegion="polite">{problem(error)}</Text> : undefined}
+      ListFooterComponent={footer}
       renderItem={({ item }) => {
         const content = (
           <>

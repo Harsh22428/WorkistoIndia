@@ -13,6 +13,7 @@ export const REFERRAL_AWARD_CREDITS = 10;
 
 // Referral-credit cost to redeem each employer tier (by plans.tier).
 export const REFERRAL_REDEEM_COST: Record<string, number> = {
+  premium_post: 30,
   standard:     30,
   most_popular: 60,
   smart:        90,

@@ -14,6 +14,7 @@ const ACTIVITY_RETAIN_MONTHS = 6;
 
 export function startCron() {
   cron.schedule("* * * * *", () => runCronByKey("interview_reminders").catch(console.error));
+  cron.schedule("15 * * * *", () => runCronByKey("application_waiting_reminders").catch(console.error));
   // 8.1 hourly job alert
   cron.schedule("0 * * * *", () => runCronByKey("job_alert").catch(console.error));
   // 8.2 daily boost expiry at midnight
@@ -40,6 +41,11 @@ export function startCron() {
 
 export async function runCronByKey(key: string) {
   switch (key) {
+    case "application_waiting_reminders": {
+      const { data, error } = await supabaseAdmin().rpc("create_application_waiting_reminders");
+      if (error) throw error;
+      return { reminders: data };
+    }
     case "interview_reminders": {
       const { data, error } = await supabaseAdmin().rpc("create_due_interview_reminders");
       if (error) throw error;
