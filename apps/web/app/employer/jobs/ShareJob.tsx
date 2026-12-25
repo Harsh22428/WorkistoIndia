@@ -2,12 +2,30 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { api } from "@/lib/api";
+import { downloadJobPoster } from "./jobPoster";
 
 export function ShareJob({ id, title }: { id: number; title: string }) {
   const locked = useRef(false);
   const [busy, setBusy] = useState(false);
   const [manual, setManual] = useState("");
   const [status, setStatus] = useState("");
+  async function poster() {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setStatus("");
+    try {
+      const { job } = await api(`/api/jobs/${id}`);
+      await downloadJobPoster(job);
+      setStatus("Job poster downloaded.");
+    } catch {
+      setStatus("Could not download the poster. Check the job is live and try again.");
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
 
   async function share() {
     if (locked.current) return;
@@ -39,6 +57,7 @@ export function ShareJob({ id, title }: { id: number; title: string }) {
   return (
     <div>
       <Button size="sm" variant="outline" loading={busy} onClick={share} aria-label={`Share ${title}`}>Share job</Button>
+      <Button size="sm" variant="outline" disabled={busy} onClick={poster} aria-label={`Download poster for ${title}`}>Download poster</Button>
       <p role="status" className="text-xs text-ink-600">{status}</p>
       {manual && <textarea aria-label="Job sharing message" readOnly value={manual} onFocus={event => event.currentTarget.select()} />}
     </div>
