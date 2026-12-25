@@ -450,20 +450,30 @@ const walkinRefine = (
   }
 };
 
-export const JobSchema = JobBaseSchema.superRefine(walkinRefine).superRefine((job, ctx) => {
+const contractRefine = (job: Partial<z.infer<typeof JobBaseSchema>>, ctx: z.RefinementCtx) => {
   if (job.job_type === "contract") {
-    if (!job.contract_terms) ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Complete the contract terms." });
-    if (job.salary_period === "yearly" || job.salary_min <= 0 || job.salary_max < job.salary_min)
+    if ("contract_terms" in job && !job.contract_terms) ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Complete the contract terms." });
+    if (job.salary_period === "yearly"
+      || (job.salary_min !== undefined && job.salary_min <= 0)
+      || (job.salary_min !== undefined && job.salary_max !== undefined && job.salary_max < job.salary_min)) {
       ctx.addIssue({ code: "custom", path: ["salary_min"], message: "Provide a positive monthly or daily salary range." });
-  } else if (job.contract_terms || job.salary_period === "daily") {
+    }
+  } else if (job.job_type !== undefined && (job.contract_terms || job.salary_period === "daily")) {
     ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Daily pay and contract terms require a contract job." });
   }
+};
+
+export const JobSchema = JobBaseSchema.superRefine(walkinRefine).superRefine((job, ctx) => {
+  if (job.job_type === "contract" && !job.contract_terms) {
+    ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Complete the contract terms." });
+  }
+  contractRefine(job, ctx);
 });
 export type JobInput = z.infer<typeof JobSchema>;
 
 // Partial schema for PUT/PATCH /jobs/:id. Only the provided fields are validated,
-// and the walk-in rule still fires if job_type is being set to 'walk_in'.
-export const JobUpdateSchema = JobBaseSchema.partial().superRefine(walkinRefine);
+// and walk-in / contract cross-field rules still fire when relevant fields are present.
+export const JobUpdateSchema = JobBaseSchema.partial().superRefine(walkinRefine).superRefine(contractRefine);
 export type JobUpdateInput = z.infer<typeof JobUpdateSchema>;
 
 export const JobSearchSchema = z.object({

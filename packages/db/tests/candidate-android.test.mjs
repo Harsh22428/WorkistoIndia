@@ -357,3 +357,74 @@ test("job moderation rejects invalid feedback, refunds quota on rejection, and b
   await execute("UPDATE jobs SET status='pending_approval', rejection_reason=NULL WHERE id=8200");
   assert.equal((await execute("SELECT job_posts_remaining FROM employers WHERE id=63")).rows[0].job_posts_remaining, 0);
 });
+
+test("remote job details require complete fields on new WFH jobs and allow legacy NULL updates", async () => {
+  await db.exec("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS work_mode text DEFAULT 'onsite'");
+  await db.exec(await migration("0057_remote_job_details"));
+  const validRemote = JSON.stringify({
+    region: "India-wide", schedule: "Fixed shift", equipment: "Laptop + 20Mbps",
+    provider: "Candidate provides equipment", tracking: "Daily standup",
+    training: "No training", visits: "No office visits",
+  });
+  await assert.rejects(
+    execute("INSERT INTO jobs(id,employer_id,job_type,status,work_mode) VALUES (8300,30,'full_time','pending_approval','wfh')"),
+    { code: "23514" },
+  );
+  await execute("INSERT INTO jobs(id,employer_id,job_type,status,work_mode,remote_details) VALUES (8301,30,'full_time','pending_approval','wfh',$1::jsonb)", [validRemote]);
+  await assert.rejects(
+    execute("INSERT INTO jobs(id,employer_id,job_type,status,work_mode,remote_details) VALUES (8302,30,'full_time','pending_approval','onsite',$1::jsonb)", [validRemote]),
+    { code: "23514" },
+  );
+  // Historical NULL remote_details remains allowed when unrelated columns change.
+  await db.exec("ALTER TABLE jobs DISABLE TRIGGER jobs_require_remote_details");
+  await db.exec("INSERT INTO jobs(id,employer_id,job_type,status,work_mode,remote_details) VALUES (8303,30,'full_time','active','wfh',NULL)");
+  await db.exec("ALTER TABLE jobs ENABLE TRIGGER jobs_require_remote_details");
+  await execute("UPDATE jobs SET job_title='Legacy WFH role' WHERE id=8303");
+});
+
+test("contract jobs validate duration/terms, daily pay scope, and route changes to review", async () => {
+  await db.exec("DO $$ BEGIN CREATE TYPE public.salary_period AS ENUM ('monthly','yearly','daily'); EXCEPTION WHEN duplicate_object THEN NULL; END $$;");
+  await db.exec("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS salary_period public.salary_period DEFAULT 'monthly'");
+  await db.exec(await migration("0058_contract_jobs"));
+  const terms = JSON.stringify({ months: 6, start_date: "2027-01-15", extension: "performance", benefits: "Travel allowance" });
+  await assert.rejects(
+    execute("INSERT INTO jobs(id,employer_id,job_type,status,salary_period,salary_min,salary_max) VALUES (8400,30,'full_time','active','daily',500,800)"),
+    /Daily pay requires a contract job/,
+  );
+  await assert.rejects(
+    execute("INSERT INTO jobs(id,employer_id,job_type,status,salary_period,salary_min,salary_max) VALUES (8401,30,'contract','active','monthly',15000,20000)"),
+    /Complete the contract terms/,
+  );
+  await execute("INSERT INTO jobs(id,employer_id,job_type,status,salary_period,salary_min,salary_max,contract_terms) VALUES (8402,30,'contract','active','daily',600,900,$1::jsonb)", [terms]);
+  assert.equal((await execute("SELECT status FROM jobs WHERE id=8402")).rows[0].status, "pending_approval");
+});
+
+test("scoped referral attribution enforces RLS, awards employer credits once, and blocks contract/wfh Mitra awards on insert and update", async () => {
+  await db.exec(`
+    ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS profile_score integer DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS boost_status boolean DEFAULT false,
+      ADD COLUMN IF NOT EXISTS boost_expiry timestamptz;
+    ALTER TABLE applications ADD COLUMN IF NOT EXISTS priority boolean DEFAULT false;
+    ALTER TABLE employers ADD COLUMN IF NOT EXISTS referred_by_employer bigint,
+      ADD COLUMN IF NOT EXISTS referral_qualified boolean DEFAULT false,
+      ADD COLUMN IF NOT EXISTS referral_credits integer DEFAULT 0;
+    CREATE TABLE IF NOT EXISTS employer_referrals(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, referrer_employer_id bigint, referred_employer_id bigint UNIQUE, credits_awarded integer);
+    CREATE TABLE IF NOT EXISTS mitra_awards(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, placement_id bigint);
+  `);
+  await db.exec(await migration("0062_scoped_referral_attribution"));
+  await db.exec("UPDATE employers SET referred_by_employer=30, referral_qualified=false WHERE id=40");
+  await execute("SELECT award_employer_plan_referral(40)");
+  await execute("SELECT award_employer_plan_referral(40)");
+  assert.equal((await execute("SELECT referral_credits FROM employers WHERE id=30")).rows[0].referral_credits, 10);
+  await db.exec("INSERT INTO applications(id,candidate_id,job_id,application_status) VALUES (8500,6,8301,'hired'),(8501,6,100,'hired')");
+  await assert.rejects(execute("INSERT INTO mitra_awards(placement_id) VALUES (8500)"), { code: "23514" });
+  const referralId = (await execute("SELECT id FROM mitra_referrals LIMIT 1")).rows[0].id;
+  const awardId = randomUUID();
+  await execute("INSERT INTO mitra_awards(id,referral_id,amount_paise,rate_card_version,rate_card_date,placement_id) VALUES ($1,$2,50000,'v1','2026-12-01',8501)", [awardId, referralId]);
+  await assert.rejects(execute("UPDATE mitra_awards SET placement_id=8500 WHERE id=$1", [awardId]), { code: "23514" });
+  await db.exec("SET ROLE authenticated");
+  try {
+    await assert.rejects(execute("SELECT * FROM candidate_share_referrals"), { code: "42501" });
+    await assert.rejects(execute("SELECT award_employer_plan_referral(40)"), { code: "42501" });
+  } finally { await db.exec("RESET ROLE"); }
+});

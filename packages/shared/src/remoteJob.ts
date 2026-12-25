@@ -20,17 +20,35 @@ export const RemoteJobSchema = z.object({
 });
 export type RemoteJob = z.infer<typeof RemoteJobSchema>;
 export type RemoteField = { key: keyof RemoteJob; label: string; options?: readonly string[] };
-export function remoteFields(details: Partial<RemoteJob>): RemoteField[] {
+const remoteValueHi: Record<string, string> = {
+  "India-wide": "पूरे भारत में",
+  "Uttar Pradesh only": "केवल उत्तर प्रदेश",
+  "Near the listed city": "दर्ज शहर के पास",
+  "Fixed shift": "निश्चित शिफ्ट",
+  "Flexible hours": "लचीले घंटे",
+  "Candidate provides equipment": "उम्मीदवार उपकरण उपलब्ध कराएगा",
+  "Company provides equipment": "कंपनी उपकरण उपलब्ध कराएगी",
+  "No training": "कोई ट्रेनिंग नहीं",
+  "Free training": "निःशुल्क ट्रेनिंग",
+  "Paid training": "पेड ट्रेनिंग",
+  "No office visits": "ऑफिस आना आवश्यक नहीं",
+  "Office visits required": "ऑफिस विज़िट आवश्यक",
+};
+export function remoteValueLabel(value: string | number, hindi = false): string {
+  const text = String(value);
+  return hindi ? (remoteValueHi[text] ?? text) : text;
+}
+export function remoteFields(details: Partial<RemoteJob>, hindi = false): RemoteField[] {
   const fields: RemoteField[] = [
-    { key: "region", label: "Eligible work location", options: region },
-    { key: "schedule", label: "Remote schedule", options: schedule },
-    { key: "equipment", label: "Required devices and internet speed" },
-    { key: "provider", label: "Equipment provider", options: provider },
-    { key: "tracking", label: "How work is tracked" },
-    { key: "training", label: "Training arrangements", options: training },
+    { key: "region", label: hindi ? "कार्य स्थान क्षेत्र" : "Eligible work location", options: region },
+    { key: "schedule", label: hindi ? "रिमोट समय-सारणी" : "Remote schedule", options: schedule },
+    { key: "equipment", label: hindi ? "आवश्यक उपकरण और इंटरनेट स्पीड" : "Required devices and internet speed" },
+    { key: "provider", label: hindi ? "उपकरण उपलब्धता" : "Equipment provider", options: provider },
+    { key: "tracking", label: hindi ? "काम की निगरानी" : "How work is tracked" },
+    { key: "training", label: hindi ? "ट्रेनिंग व्यवस्था" : "Training arrangements", options: training },
   ];
-  if (details.training && details.training !== "No training") fields.push({ key: "training_days", label: "Training duration in days" });
-  fields.push({ key: "visits", label: "Office attendance", options: visits });
-  if (details.visits === "Office visits required") fields.push({ key: "visit_frequency", label: "Office visit frequency" });
+  if (details.training && details.training !== "No training") fields.push({ key: "training_days", label: hindi ? "ट्रेनिंग अवधि (दिन)" : "Training duration in days" });
+  fields.push({ key: "visits", label: hindi ? "ऑफिस उपस्थिति" : "Office attendance", options: visits });
+  if (details.visits === "Office visits required") fields.push({ key: "visit_frequency", label: hindi ? "ऑफिस विज़िट आवृत्ति" : "Office visit frequency" });
   return fields;
 }

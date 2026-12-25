@@ -1,4 +1,4 @@
-import { joiningLabels, contractFacts, remoteFields } from "@workisto/shared";
+import { joiningLabels, contractFacts, remoteFields, remoteValueLabel } from "@workisto/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -11,7 +11,7 @@ import { dateLabel, jobTypeLabel, salary, timeRange } from "../../src/job-displa
 import { parseJobId, readJob } from "../../src/jobs";
 import { errorText, useLocale } from "../../src/locale";
 import { useReportCopy } from "../../src/report-copy";
-import { Action, Notice, color } from "../../src/ui";
+import { Action, Notice, color, radius, space, typography } from "../../src/ui";
 import { useSession } from "../../src/session";
 
 export default function JobDetailScreen() {
@@ -106,7 +106,9 @@ export default function JobDetailScreen() {
           </View>
         )}
         {job.remote_details && <View style={styles.facts}>
-          {remoteFields(job.remote_details).map(({ key, label }) => <Fact key={key} label={label} value={String(job.remote_details![key])} />)}
+          {remoteFields(job.remote_details, language.language === "hi").map(({ key, label }) => (
+            <Fact key={key} label={label} value={remoteValueLabel(job.remote_details![key]!, language.language === "hi")} />
+          ))}
         </View>}
         <JobActions jobId={job.id} walkIn={job.job_type === "walk_in"} questions={job.screening_questions} version={job.screening_version} />
         {job.job_description && (
@@ -139,18 +141,18 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  page: { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 16, paddingTop: 20, gap: 18 },
-  summary: { gap: 8, paddingHorizontal: 4 },
-  type: { color: color.brand, fontWeight: "700", fontSize: 14 },
-  title: { color: color.text, fontSize: 30, lineHeight: 40, fontWeight: "800", letterSpacing: -0.65 },
-  company: { color: color.text, fontSize: 17, fontWeight: "600" },
-  body: { color: color.subtle, fontSize: 16, lineHeight: 24 },
-  verified: { color: color.success, fontSize: 15, fontWeight: "700" },
-  salary: { marginTop: 4, color: color.text, fontSize: 20, fontWeight: "700" },
-  facts: { flexDirection: "row", flexWrap: "wrap", gap: 12, padding: 16, borderColor: color.border, borderWidth: 1, borderRadius: 12, backgroundColor: color.surface },
-  fact: { flex: 1, minWidth: 135, gap: 3 },
-  label: { fontSize: 14, fontWeight: "700", color: color.text },
-  walkIn: { padding: 16, gap: 10, borderRadius: 12, backgroundColor: color.panel },
-  section: { paddingHorizontal: 4, gap: 8 },
-  sectionTitle: { color: color.text, fontSize: 20, fontWeight: "700" },
+  page: { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: space.lg, paddingTop: space.page, gap: space.lg },
+  summary: { gap: space.sm, paddingHorizontal: space.xs },
+  type: { ...typography.label, color: color.brand },
+  title: { ...typography.title, fontSize: 28, lineHeight: 38, color: color.text, letterSpacing: -0.5 },
+  company: { ...typography.body, color: color.text, fontWeight: "600" },
+  body: { ...typography.body, color: color.subtle },
+  verified: { ...typography.label, color: color.success, fontWeight: "700" },
+  salary: { ...typography.heading, marginTop: space.xs, color: color.brandDark, fontVariant: ["tabular-nums"] },
+  facts: { flexDirection: "row", flexWrap: "wrap", gap: space.md, padding: space.lg, borderColor: color.border, borderWidth: 1, borderRadius: radius.md, backgroundColor: color.surface },
+  fact: { flex: 1, minWidth: 135, gap: space.xs },
+  label: { ...typography.label, color: color.text, fontWeight: "700" },
+  walkIn: { padding: space.lg, gap: space.md, borderRadius: radius.md, backgroundColor: color.panel },
+  section: { paddingHorizontal: space.xs, gap: space.sm },
+  sectionTitle: { ...typography.heading, color: color.text },
 });
