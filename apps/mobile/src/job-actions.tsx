@@ -21,20 +21,10 @@ function CandidateActions({ accountId, jobId, walkIn, questions = [], version }:
   const { candidateRequest } = useSession();
   const { copy, text, problem } = useCandidateCopy();
   const cache = useQueryClient();
-  const savedOptions = savedQuery(accountId, candidateRequest);
   const applicationOptions = applicationsQuery(accountId, candidateRequest);
-  const saved = useQuery(savedOptions);
   const applications = useQuery({ ...applicationOptions, enabled: !walkIn });
-  const isSaved = saved.data?.saved.some((item) => item.job_id === jobId) ?? false;
   const [screening, setScreening] = useState<ScreeningDraft>({});
   const [missing, setMissing] = useState(false);
-
-  const save = useMutation({
-    mutationFn: () => isSaved
-      ? candidateRequest(accountId, `/api/candidate/save-job/${jobId}`, ok, { method: "DELETE" })
-      : candidateRequest(accountId, "/api/candidate/save-job", ok, { method: "POST", body: { job_id: jobId } }),
-    onSettled: () => cache.invalidateQueries({ queryKey: savedOptions.queryKey }),
-  });
 
   const apply = useMutation({
     mutationFn: async () => {
@@ -60,7 +50,7 @@ function CandidateActions({ accountId, jobId, walkIn, questions = [], version }:
   });
 
   const applied = apply.isSuccess || applications.data?.applications.some((application) => application.job_id === jobId);
-  const error = apply.error || save.error || saved.error || (!walkIn && applications.error);
+  const error = apply.error || (!walkIn && applications.error);
 
   function confirm() {
     const prepared = prepareScreeningAnswers(questions, screening);
@@ -85,14 +75,35 @@ function CandidateActions({ accountId, jobId, walkIn, questions = [], version }:
           <Action label={copy.apply} busy={apply.isPending} onPress={confirm} />
         </>
       ) : null}
-      {saved.data && <Action label={isSaved ? copy.unsave : copy.save} busy={save.isPending} onPress={() => save.mutate()} secondary />}
-      {(saved.isPending || (!walkIn && applications.isPending)) && <Text style={styles.status}>{copy.loading}</Text>}
+      <SaveJobButton accountId={accountId} jobId={jobId} />
+      {(!walkIn && applications.isPending) && <Text style={styles.status}>{copy.loading}</Text>}
       {!!error && <Text accessibilityLiveRegion="polite" style={styles.status}>{problem(error)}</Text>}
-      {(saved.isError || (!walkIn && applications.isError)) && (
-        <Action label={text.retry} secondary onPress={() => { void saved.refetch(); if (!walkIn) void applications.refetch(); }} />
+      {(!walkIn && applications.isError) && (
+        <Action label={text.retry} secondary onPress={() => { void applications.refetch(); }} />
       )}
     </View>
   );
+}
+
+export function SaveJobButton({ accountId, jobId }: { accountId: number; jobId: number }) {
+  const { candidateRequest } = useSession();
+  const { copy, text, problem } = useCandidateCopy();
+  const cache = useQueryClient();
+  const savedOptions = savedQuery(accountId, candidateRequest);
+  const saved = useQuery({ ...savedOptions, staleTime: 30_000 });
+  const isSaved = saved.data?.saved.some((item) => item.job_id === jobId) ?? false;
+  const save = useMutation({
+    mutationFn: () => isSaved
+      ? candidateRequest(accountId, `/api/candidate/save-job/${jobId}`, ok, { method: "DELETE" })
+      : candidateRequest(accountId, "/api/candidate/save-job", ok, { method: "POST", body: { job_id: jobId } }),
+    onSettled: () => cache.invalidateQueries({ queryKey: savedOptions.queryKey }),
+  });
+
+  return <View style={styles.actions}>
+    {saved.data ? <Action label={isSaved ? copy.unsave : copy.save} busy={save.isPending} secondary onPress={() => save.mutate()} />
+      : <Action label={saved.isError ? text.retry : copy.loading} secondary busy={saved.isPending} onPress={() => void saved.refetch()} />}
+    {!!(save.error || saved.error) && <Text accessibilityLiveRegion="polite" style={styles.status}>{problem(save.error || saved.error)}</Text>}
+  </View>;
 }
 
 const styles = StyleSheet.create({

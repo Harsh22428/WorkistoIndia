@@ -1,3 +1,4 @@
+import { JobCardActions } from "../../src/job-card-actions";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { JOB_TYPES } from "@workisto/shared";
 import { useRouter } from "expo-router";
@@ -193,23 +194,28 @@ export default function JobsScreen() {
         </Notice>
       )}
       renderItem={({ item }) => (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push({ pathname: "/jobs/[id]", params: { id: String(item.id) } })}
-          style={({ pressed }) => [styles.job, pressed && styles.pressed]}
-        >
-          <View style={styles.companyRow}><View style={styles.companyMark}><Icon name="business-outline" size={23} tint={color.brandDark} /></View><View style={styles.companyText}>
-            <Text style={styles.company}>{item.employers?.company_name || (hindi ? "नियोक्ता" : "Employer")}</Text>
-            {item.employers?.verification_status === "verified" && <View style={styles.verifiedRow}><Icon name="shield-checkmark" size={13} tint={color.success} /><Text style={styles.verified}>{text.verified}</Text></View>}
-          </View><Icon name="chevron-forward" size={19} /></View>
-          <Text style={styles.jobTitle}>{item.job_title}</Text>
-          <Text style={styles.jobSalary}>{salary(item, language)}</Text>
-          <View style={styles.metadata}>
-            {item.location && <View style={styles.metaItem}><Icon name="location-outline" size={15} /><Text style={styles.metaLabel}>{item.location}</Text></View>}
-            {jobTypeLabel(item.job_type, language) && <View style={styles.metaItem}><Icon name="time-outline" size={15} /><Text style={styles.metaLabel}>{jobTypeLabel(item.job_type, language)}</Text></View>}
-            {item.distance_km != null && <Text style={styles.metaLabel}>{new Intl.NumberFormat(locale, { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(item.distance_km)}</Text>}
-          </View>
-        </Pressable>
+        <View style={styles.job}>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push({ pathname: "/jobs/[id]", params: { id: String(item.id) } })}
+            style={({ pressed }) => [{ gap: space.sm }, pressed && styles.pressed]}
+          >
+            <View style={styles.companyRow}><View style={styles.companyMark}><Icon name="business-outline" size={23} tint={color.brandDark} /></View><View style={styles.companyText}>
+              <Text style={styles.company}>{item.employers?.company_name || (hindi ? "नियोक्ता" : "Employer")}</Text>
+              {item.employers?.verification_status === "verified" && <View style={styles.verifiedRow}><Icon name="shield-checkmark" size={13} tint={color.success} /><Text style={styles.verified}>{text.verified}</Text></View>}
+            </View><Icon name="chevron-forward" size={19} /></View>
+            <Text style={styles.jobTitle}>{item.job_title}</Text>
+            <Text style={styles.jobSalary}>{salary(item, language)}</Text>
+            <View style={styles.metadata}>
+              <Text style={styles.verified}>{hindi ? "कोई शुल्क नहीं" : "No fees"}</Text>
+              {item.created_at && Number.isFinite(Date.parse(item.created_at)) && <Text style={styles.metaLabel}>{hindi ? "प्रकाशित" : "Posted"} {new Date(item.created_at).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}</Text>}
+              {item.location && <View style={styles.metaItem}><Icon name="location-outline" size={15} /><Text style={styles.metaLabel}>{item.location}</Text></View>}
+              {jobTypeLabel(item.job_type, language) && <View style={styles.metaItem}><Icon name="time-outline" size={15} /><Text style={styles.metaLabel}>{jobTypeLabel(item.job_type, language)}</Text></View>}
+              {item.distance_km != null && <Text style={styles.metaLabel}>{new Intl.NumberFormat(locale, { style: "unit", unit: "kilometer", maximumFractionDigits: 1 }).format(item.distance_km)}</Text>}
+            </View>
+          </Pressable>
+          <JobCardActions job={item} />
+        </View>
       )}
       ListFooterComponent={jobs.hasNextPage ? (
         <View style={styles.footer}>

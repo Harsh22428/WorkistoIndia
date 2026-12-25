@@ -33,6 +33,7 @@ function fixture({ locationGranted = false } = {}) {
     },
     "../../src/job-display": { jobTypeLabel: (type) => text[type], salary: () => "Salary" },
     "../../src/jobs": {},
+    "../../src/job-card-actions": { JobCardActions: "JobCardActions" },
     "../../src/locale": { useLocale: () => ({ text, locale: "en-IN", language: "en" }) },
     "../../src/ui": { Action: "Action", Field: "Field", Icon: "Icon", LoadingRows: "LoadingRows", Notice: "Notice", color: {}, space: {}, radius: {}, typography: {} },
   };
@@ -104,7 +105,9 @@ test("a job row only labels verified employers and opens the correct job", () =>
   const base = { id: 42, job_title: "Delivery", employers: { company_name: "Company", verification_status: "pending" } };
   const unverified = app.job(base);
   assert.equal(unverified.some((node) => node.props?.children === app.text.verified), false);
-  unverified[0].props.onPress(); assert.equal(app.navigation[0].params.id, "42");
+  assert.ok(unverified.some((node) => node.props.children === "No fees"));
+  assert.ok(unverified.some((node) => node.type === "JobCardActions" && node.props.job.id === 42));
+  unverified.find((node) => node.props.accessibilityRole === "link").props.onPress(); assert.equal(app.navigation[0].params.id, "42");
   const verified = app.job({ ...base, employers: { ...base.employers, verification_status: "verified" } });
   assert.equal(verified.some((node) => node.props?.children === app.text.verified), true);
 });
