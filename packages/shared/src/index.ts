@@ -5,5 +5,6 @@ export * from "./matching";
 export * from "./scoring";
 export * from "./apiErrors";
 export * from "./screening";
+export * from "./contract";
 export * from "./recruitment";
 export * from "./remoteJob";

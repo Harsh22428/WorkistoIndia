@@ -4,13 +4,13 @@ import type { useLocale } from "./locale";
 
 type JobLocale = ReturnType<typeof useLocale>;
 
-export function salary(job: JobSummary, { locale, text }: JobLocale) {
+export function salary(job: JobSummary, { locale, text, language }: JobLocale) {
   const min = job.salary_min && job.salary_min > 0 ? job.salary_min : null;
   const max = job.salary_max && job.salary_max > 0 ? job.salary_max : null;
   if (min === null && max === null) return text.salaryUnknown;
   const format = new Intl.NumberFormat(locale, { style: "currency", currency: "INR", maximumFractionDigits: 0 });
   const values = Array.from(new Set([min, max].filter((value) => value !== null))).map((value) => format.format(value));
-  const period = job.salary_period === "yearly" ? text.yearly : job.salary_period === "monthly" ? text.monthly : null;
+  const period = job.salary_period === "daily" ? (language === "hi" ? "प्रतिदिन" : "/day") : job.salary_period === "yearly" ? text.yearly : job.salary_period === "monthly" ? text.monthly : null;
   return [values.join("–"), period].filter(Boolean).join(" ");
 }
 
