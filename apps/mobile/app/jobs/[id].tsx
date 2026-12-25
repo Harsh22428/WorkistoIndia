@@ -87,9 +87,9 @@ export default function JobDetailScreen() {
           {job.employers?.verification_status === "verified" && <Text style={styles.verified}>{text.verified}</Text>}
           <Text style={styles.salary}>{salary(job, language)}</Text>
         </View>
-        {job.joining_urgency && <Fact label={language.language === "hi" ? "कब जॉइन करना है" : "Joining urgency"} value={joiningLabels[job.joining_urgency][language.language]} />}
-        {(experience || shift) && (
+        {(job.joining_urgency || experience || shift) && (
           <View style={styles.facts}>
+            {job.joining_urgency && <Fact label={language.language === "hi" ? "कब जॉइन करना है" : "Joining urgency"} value={joiningLabels[job.joining_urgency][language.language]} />}
             {experience && <Fact label={text.experience} value={experience} />}
             {shift && <Fact label={text.shift} value={shift} />}
           </View>
@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   page: { width: "100%", maxWidth: 680, alignSelf: "center", paddingHorizontal: 16, paddingTop: 20, gap: 18 },
   summary: { gap: 8, paddingHorizontal: 4 },
   type: { color: color.brand, fontWeight: "700", fontSize: 14 },
-  title: { color: color.text, fontSize: 30, fontWeight: "800", letterSpacing: -0.65 },
+  title: { color: color.text, fontSize: 30, lineHeight: 40, fontWeight: "800", letterSpacing: -0.65 },
   company: { color: color.text, fontSize: 17, fontWeight: "600" },
   body: { color: color.subtle, fontSize: 16, lineHeight: 24 },
   verified: { color: color.success, fontSize: 15, fontWeight: "700" },

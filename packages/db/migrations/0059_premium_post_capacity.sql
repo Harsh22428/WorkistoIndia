@@ -21,7 +21,7 @@ BEGIN
   FROM public.employers e LEFT JOIN public.plans p ON p.id = e.current_plan_id
   WHERE e.id = NEW.employer_id FOR UPDATE OF e;
   IF plan_key IS DISTINCT FROM 'emp_premium_post_v1' THEN RETURN NEW; END IF;
-  IF plan_expiry <= now() THEN RAISE EXCEPTION 'plan_expired' USING ERRCODE = 'P0001'; END IF;
+  IF plan_expiry IS NULL OR plan_expiry <= now() THEN RAISE EXCEPTION 'plan_expired' USING ERRCODE = 'P0001'; END IF;
   SELECT count(*) INTO occupied FROM public.jobs
   WHERE employer_id = NEW.employer_id AND status IN ('active','pending_approval') AND id <> NEW.id;
   IF occupied >= 5 THEN RAISE EXCEPTION 'active_job_limit_reached' USING ERRCODE = 'P0001'; END IF;

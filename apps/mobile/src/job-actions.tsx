@@ -102,11 +102,11 @@ export function SaveJobButton({ accountId, jobId }: { accountId: number; jobId: 
   return <View style={styles.actions}>
     {saved.data ? <Action label={isSaved ? copy.unsave : copy.save} busy={save.isPending} secondary onPress={() => save.mutate()} />
       : <Action label={saved.isError ? text.retry : copy.loading} secondary busy={saved.isPending} onPress={() => void saved.refetch()} />}
-    {!!(save.error || saved.error) && <Text accessibilityLiveRegion="polite" style={styles.status}>{problem(save.error || saved.error)}</Text>}
+    {!!(save.error || saved.error) && <Text accessibilityLiveRegion="polite" style={[styles.status, styles.error]}>{problem(save.error || saved.error)}</Text>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  actions: { gap: 8 }, status: { color: color.subtle, fontSize: 15 },
+  actions: { gap: 8 }, status: { color: color.subtle, fontSize: 15 }, error: { color: color.error },
   applied: { fontSize: 16, color: color.success, fontWeight: "700" },
 });

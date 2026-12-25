@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { z } from "zod";
 import { AccountPage, AccountPanel } from "../src/account-ui";
@@ -68,6 +69,7 @@ function Inbox({ accountId }: { accountId: number }) {
     }
   }, [focused, markOpened]);
 
+  const { bottom } = useSafeAreaInsets();
   const labels = language === "hi" ? {
     followup_push: "अनपढ़े अपडेट के रिमाइंडर", followup_quiet: "रात 10 से सुबह 8 बजे तक शांत (IST)", followup_whatsapp: "ज़रूरी अपडेट के लिए WhatsApp रिमाइंडर",
     on: "चालू", off: "बंद",
@@ -76,19 +78,20 @@ function Inbox({ accountId }: { accountId: number }) {
     on: "On", off: "Off",
   };
   return (
-    <FlatList data={visible} keyExtractor={(item) => String(item.id)} contentContainerStyle={styles.list}
+    <FlatList data={visible} keyExtractor={(item) => String(item.id)} contentContainerStyle={[styles.list, { paddingBottom: bottom + 24 }]}
       onRefresh={() => void query.refetch()} refreshing={query.isRefetching}
       ItemSeparatorComponent={() => <View style={styles.divider} />}
       ListHeaderComponent={(
         <View style={styles.header}>
           {prefs.data && (["followup_push", "followup_quiet", "followup_whatsapp"] as const).map(key =>
-            <Action key={key} secondary disabled={setting.isPending || (key !== "followup_push" && !prefs.data?.followup_push)}
+            <Action key={key} secondary busy={setting.isPending && setting.variables !== undefined && key in setting.variables}
+              disabled={(setting.isPending && !(setting.variables !== undefined && key in setting.variables)) || (key !== "followup_push" && !prefs.data?.followup_push)}
               label={`${labels[key]} · ${prefs.data?.[key] ? labels.on : labels.off}`}
               onPress={() => setting.mutate({ [key]: !prefs.data?.[key] })} />)}
           {prefs.isError && <Action label={text.retry} secondary onPress={() => void prefs.refetch()} />}
-          {setting.isError && <Text accessibilityLiveRegion="polite" style={styles.body}>{problem(setting.error)}</Text>}
+          {setting.isError && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem(setting.error)}</Text>}
           {visible.some((item) => item.status === "unread") && <Action label={profile.markAll} secondary busy={read.isPending} onPress={() => read.mutate(null)} />}
-          {(read.error || query.isRefetchError) && <Text accessibilityLiveRegion="polite" style={styles.body}>{problem(read.error ?? query.error)}</Text>}
+          {(read.error || query.isRefetchError) && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem(read.error ?? query.error)}</Text>}
         </View>
       )}
       ListEmptyComponent={query.isPending ? <Notice title={copy.loading} /> : query.isError ? (
@@ -115,5 +118,7 @@ function Inbox({ accountId }: { accountId: number }) {
 
 const styles = StyleSheet.create({
   list: { width: "100%", maxWidth: 680, alignSelf: "center", padding: 16, paddingBottom: 40 },
-  header: { marginBottom: 12, gap: 8 }, divider: { height: 10 }, body: { fontSize: 14, color: color.subtle },
+  header: { marginBottom: 12, gap: 8 }, divider: { height: 10 },
+  body: { fontSize: 14, lineHeight: 21, color: color.subtle },
+  error: { fontSize: 14, lineHeight: 21, color: color.error },
 });

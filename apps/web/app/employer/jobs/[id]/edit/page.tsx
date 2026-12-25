@@ -334,7 +334,9 @@ export default function EditJob() {
             <div className="text-xs font-semibold uppercase tracking-wide text-ink-500">Current status</div>
             <Badge tone={statusTone(job.status)}>{job.status ?? "—"}</Badge>
           </div>
-          <p className="mt-2 text-sm text-ink-600">Edits keep this status — a live job stays live, and you won&apos;t be charged again.</p>
+          <p className="mt-2 text-sm text-ink-600">{job.rejection_reason
+            ? "Resubmitting sends this job back for admin review under your current plan quota."
+            : "Edits keep this status — a live job stays live, and you won't be charged again."}</p>
         </Card>
       </aside>
     </div>

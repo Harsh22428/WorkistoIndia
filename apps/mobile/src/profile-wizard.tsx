@@ -162,7 +162,7 @@ function Wizard({ accountId, data }: { accountId: number; data: ProfileData }) {
       {editable && locations.length < 3 && <Action label={profile.addLocation} secondary onPress={() => setLocations([...locations, { city: "", state: "" }])} />}
     </>}
     {step === 4 && <Field ref={dictationTarget} hint={dictationStep === step ? profile.dictationHint : undefined} label={profile.skills} value={skills} editable={editable} onChangeText={setSkills} maxLength={500} />}
-    {(invalid || update.isError) && <Text accessibilityLiveRegion="polite" style={styles.label}>{invalid ? profile.invalid : problem(update.error)}</Text>}
+    {(invalid || update.isError) && <Text accessibilityLiveRegion="polite" style={styles.error}>{invalid ? profile.invalid : problem(update.error)}</Text>}
     <Action label={step === sectionCount - 1 ? profile.finish : profile.next} busy={!editable} onPress={submit} />
     {step > 0 && editable && <Action label={profile.back} secondary onPress={() => { setStep(step - 1); setInvalid(false); update.reset(); }} />}
     {update.isPending && <Text accessibilityLiveRegion="polite" style={styles.label}>{copy.loading}</Text>}
@@ -176,7 +176,8 @@ function Choice({ label, selected, disabled, onPress }: { label: string; selecte
 
 const styles = StyleSheet.create({
   form: { gap: 12 }, entry: { padding: 12, borderRadius: 10, borderWidth: 1, borderColor: color.border, gap: 10 },
-  label: { color: color.text, fontSize: 15 }, options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  label: { color: color.text, fontSize: 15 },
+  error: { color: color.error, fontSize: 14, lineHeight: 21, fontWeight: "600" }, options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   choice: { minHeight: 48, justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: color.border, paddingHorizontal: 12 },
   selected: { backgroundColor: color.brand, borderColor: color.brand }, selectedText: { color: color.onBrand, fontWeight: "700" },
 });

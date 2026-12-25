@@ -49,7 +49,7 @@ begin
   if total=1 then
     update public.candidate_profiles set boost_status=true, boost_expiry=greatest(coalesce(boost_expiry,now()),now()+interval '7 days') where user_id=owner_id;
   elsif total in (3,5) then
-    update public.candidate_profiles set referral_priority_until=now()+interval '15 days',
+    update public.candidate_profiles set referral_priority_until=greatest(coalesce(referral_priority_until,now()),now()+interval '15 days'),
       referral_resume_unlocked=(referral_resume_unlocked or total=5) where user_id=owner_id;
   end if;
   return new;
@@ -91,4 +91,4 @@ begin
   return new;
 end;
 $$;
-create trigger mitra_placement_scope before insert on public.mitra_awards for each row execute function public.check_mitra_placement_scope();
+create trigger mitra_placement_scope before insert or update of placement_id on public.mitra_awards for each row execute function public.check_mitra_placement_scope();

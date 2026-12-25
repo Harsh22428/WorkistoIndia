@@ -85,7 +85,7 @@ function Interviews({ accountId, applicationId }: { accountId: number; applicati
   if (!data.data.interviews.length) return <Notice title={profile.noInterview} />;
   return (
     <>
-      {actionError && <Text style={styles.body} accessibilityLiveRegion="polite">{actionError}</Text>}
+      {actionError && <Text style={styles.error} accessibilityLiveRegion="polite">{actionError}</Text>}
       {data.data.interviews.map((item) => {
         const instant = Date.parse(item.scheduled_at);
         const time = Number.isFinite(instant) ? `${times.format(instant)} IST` : item.scheduled_at;
@@ -102,10 +102,10 @@ function Interviews({ accountId, applicationId }: { accountId: number; applicati
           </Text>
           {instant > Date.now() && item.applications?.application_status === "shortlisted" && item.applications.jobs?.status === "active" &&
             <View style={styles.details}>
-              <Action label={coming} secondary disabled={answer.isPending || item.attendance === "coming"} onPress={() => answer.mutate({ id: item.id, response: "coming" })} />
-              <Action label={declining} secondary disabled={answer.isPending || item.attendance === "not_coming"} onPress={() => answer.mutate({ id: item.id, response: "not_coming" })} />
+              <Action label={item.attendance === "coming" ? `✓ ${coming}` : coming} secondary={item.attendance !== "coming"} busy={answer.isPending && answer.variables?.id === item.id && answer.variables.response === "coming"} disabled={(answer.isPending && !(answer.variables?.id === item.id && answer.variables.response === "coming")) || item.attendance === "coming"} onPress={() => answer.mutate({ id: item.id, response: "coming" })} />
+              <Action label={item.attendance === "not_coming" ? `✓ ${declining}` : declining} secondary={item.attendance !== "not_coming"} busy={answer.isPending && answer.variables?.id === item.id && answer.variables.response === "not_coming"} disabled={(answer.isPending && !(answer.variables?.id === item.id && answer.variables.response === "not_coming")) || item.attendance === "not_coming"} onPress={() => answer.mutate({ id: item.id, response: "not_coming" })} />
             </View>}
-          {answer.variables?.id === item.id && answer.isError && <Text accessibilityLiveRegion="polite" style={styles.body}>{problem(answer.error)}</Text>}
+          {answer.variables?.id === item.id && answer.isError && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem(answer.error)}</Text>}
           {link && <Action label={profile.join} secondary onPress={() => void open(link)} />}
           {item.share_contact && <Action label={text.call} secondary busy={calling === item.id} onPress={() => void call(item.id)} />}
         </Notice>;
@@ -114,4 +114,8 @@ function Interviews({ accountId, applicationId }: { accountId: number; applicati
   );
 }
 
-const styles = StyleSheet.create({ body: { fontSize: 15, color: color.subtle, lineHeight: 23 }, label: { fontWeight: "700", color: color.text }, details: { gap: 4 } });
+const styles = StyleSheet.create({
+  body: { fontSize: 15, color: color.subtle, lineHeight: 23 },
+  error: { fontSize: 15, color: color.error, lineHeight: 23 },
+  label: { fontWeight: "700", color: color.text }, details: { gap: 4 },
+});

@@ -2,7 +2,7 @@
 "use client";
 import { useState, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, apiForm } from "@/lib/api";
+import { api, apiErrorMessage, apiForm } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -103,12 +103,12 @@ export default function ResumePage() {
               </div>
             </div>
             <Button onClick={() => preview.mutate()} loading={preview.isPending}>Preview resume</Button>
-            {preview.isError && <p role="alert">Preview unavailable. Try again.</p>}
+            {preview.isError && <p role="alert" className="text-sm text-danger-600">{apiErrorMessage(preview.error)}</p>}
             {preview.data?.image && <img alt="Your resume preview" src={preview.data.image} className="w-full" />}
             {rewards.isError && <Button onClick={() => void rewards.refetch()}>Retry referral status</Button>}
             {rewards.data && !rewards.data.resume_unlocked && <p>PDF download unlocks at five qualified referrals. Your progress is {rewards.data.qualified}/5.</p>}
             <Button disabled={!rewards.data?.resume_unlocked} onClick={() => generate.mutate()} loading={generate.isPending} leftIcon={<Icon.Sparkles size={14} />}>Generate PDF</Button>
-            {generate.isError && <p className="text-sm text-danger-600">Couldn&apos;t generate the PDF. Try again.</p>}
+            {generate.isError && <p role="alert" className="text-sm text-danger-600">{apiErrorMessage(generate.error)}</p>}
             {generate.data?.url && (
               <a className="link inline-flex items-center gap-1 text-sm" href={generate.data.url} target="_blank" rel="noreferrer">
                 <Icon.Download size={14} /> Download generated PDF

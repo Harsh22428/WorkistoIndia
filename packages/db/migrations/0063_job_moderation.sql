@@ -28,7 +28,7 @@ BEGIN
   ELSE
     IF NEW.status <> 'pending_approval' THEN RAISE EXCEPTION 'Resubmit this job for review'; END IF;
     SELECT * INTO plan FROM public.plans WHERE id = emp.current_plan_id;
-    IF emp.current_plan_expiry <= now() THEN RAISE EXCEPTION 'plan_expired'; END IF;
+    IF emp.current_plan_expiry IS NULL OR emp.current_plan_expiry <= now() THEN RAISE EXCEPTION 'plan_expired'; END IF;
     IF (SELECT count(*) FROM public.jobs WHERE employer_id = emp.id AND status IN ('active','pending_approval')) > coalesce(plan.active_job_limit,1)
       THEN RAISE EXCEPTION 'active_job_limit_reached'; END IF;
     charge := 'job_post_unlimited';

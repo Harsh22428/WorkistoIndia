@@ -69,19 +69,22 @@ function CareerTools({ accountId }: { accountId: number }) {
 
   return <>
     <Notice title={hindi ? "रिज़्यूमे बनाएँ" : "Generate resume"} description={hindi ? "अपनी प्रोफ़ाइल से PDF बनाएँ।" : "Create a PDF using your saved profile."}>
-      {(Object.keys(templates) as (keyof typeof templates)[]).map((key) => <Action key={key} secondary={key !== template} label={templates[key][hindi ? 1 : 0]} onPress={() => { if (!generate.isPending && !preview.isPending) { setTemplate(key); preview.reset(); generate.reset(); } }} />)}
-      {generate.error && <Text accessibilityLiveRegion="polite" style={styles.line}>{problem(generate.error)}</Text>}
-      <Action label={hindi ? "प्रीव्यू देखें" : "Preview resume"} busy={preview.isPending} onPress={() => preview.mutate()} />
-      {preview.error && <Text accessibilityLiveRegion="polite" style={styles.line}>{problem(preview.error)}</Text>}
+      {(Object.keys(templates) as (keyof typeof templates)[]).map((key) => {
+        const selected = key === template;
+        return <Action key={key} secondary={!selected} disabled={generate.isPending || preview.isPending} label={`${selected ? "✓ " : ""}${templates[key][hindi ? 1 : 0]}`} onPress={() => { setTemplate(key); preview.reset(); generate.reset(); }} />;
+      })}
+      <Action label={hindi ? "प्रीव्यू देखें" : "Preview resume"} busy={preview.isPending} disabled={generate.isPending} onPress={() => preview.mutate()} />
+      {preview.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem(preview.error)}</Text>}
       {preview.data && <Image accessible accessibilityLabel={hindi ? "आपके रिज़्यूमे का प्रीव्यू" : "Your resume preview"} resizeMode="contain" source={{ uri: preview.data.image }} style={{ width: "100%", aspectRatio: preview.data.width / preview.data.height }} />}
-      {rewards.isPending ? <Text>{copy.loading}</Text> : rewards.isError ?
-        <><Text>{problem(rewards.error)}</Text><Action label={text.retry} onPress={() => void rewards.refetch()} /></> :
+      {rewards.isPending ? <Text style={styles.line}>{copy.loading}</Text> : rewards.isError ?
+        <><Text accessibilityLiveRegion="polite" style={styles.error}>{problem(rewards.error)}</Text><Action label={text.retry} secondary onPress={() => void rewards.refetch()} /></> :
         rewards.data.resume_unlocked ? <>
-          <Action label={hindi ? "PDF डाउनलोड करें" : "Open PDF to download"} busy={generate.isPending} onPress={() => generate.mutate("download")} />
-          <Action label={hindi ? "अस्थायी PDF लिंक शेयर करें" : "Share a temporary PDF link"} secondary disabled={generate.isPending} onPress={() => generate.mutate("share")} />
+          <Action label={hindi ? "PDF डाउनलोड करें" : "Open PDF to download"} busy={generate.isPending && generate.variables === "download"} disabled={generate.isPending && generate.variables !== "download"} onPress={() => generate.mutate("download")} />
+          <Action label={hindi ? "अस्थायी PDF लिंक शेयर करें" : "Share a temporary PDF link"} secondary busy={generate.isPending && generate.variables === "share"} disabled={generate.isPending && generate.variables !== "share"} onPress={() => generate.mutate("share")} />
+          {generate.error && <Text accessibilityLiveRegion="polite" style={styles.error}>{problem(generate.error)}</Text>}
         </> : <Text accessibilityLiveRegion="polite" style={styles.line}>{hindi
-          ? `डाउनलोड और शेयर करने के लिए 5 योग्य रेफ़रल चाहिए। अभी ${rewards.data.qualified}/5 हैं।`
-          : `Download and sharing unlock at 5 qualified referrals. Your progress: ${rewards.data.qualified}/5.`}</Text>}
+          ? `डाउनलोड और शेयर करने के लिए ${format.format(5)} योग्य रेफ़रल चाहिए। अभी ${format.format(rewards.data.qualified)}/${format.format(5)} हैं।`
+          : `Download and sharing unlock at ${format.format(5)} qualified referrals. Your progress: ${format.format(rewards.data.qualified)}/${format.format(5)}.`}</Text>}
     </Notice>
     <Notice title={hindi ? "ATS रिज़्यूमे जाँच" : "ATS resume analysis"}>
       {analysis.isPending && <Text style={styles.line}>{copy.loading}</Text>}
@@ -108,4 +111,8 @@ function CareerTools({ accountId }: { accountId: number }) {
   </>;
 }
 
-const styles = StyleSheet.create({ line: { color: color.subtle, fontSize: 15 }, score: { color: color.brand, fontSize: 23, fontWeight: "700" } });
+const styles = StyleSheet.create({
+  line: { color: color.subtle, fontSize: 15, lineHeight: 22 },
+  error: { color: color.error, fontSize: 15, lineHeight: 22 },
+  score: { color: color.brand, fontSize: 23, lineHeight: 30, fontWeight: "700", fontVariant: ["tabular-nums"] },
+});

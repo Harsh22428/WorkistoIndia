@@ -179,11 +179,11 @@ export default function JobsScreen() {
                 <Text style={styles.label}>{hindi ? "श्रेणी" : "Category"}</Text>
                 <View style={styles.types}>{categories.data?.categories.filter((item) => item.sector_slug === draft.sector).map((item) => <FilterOption key={item.slug} title={hindi ? item.name_hi ?? item.name_en : item.name_en} selected={draft.category === item.slug} onPress={() => setDraft({ ...draft, category: draft.category === item.slug ? undefined : item.slug })} />)}</View>
               </>}
-              {(sectors.isPending || !!draft.sector && categories.isPending) && <Text style={styles.errorText}>{text.loading}</Text>}
+              {(sectors.isPending || !!draft.sector && categories.isPending) && <Text style={styles.hint}>{text.loading}</Text>}
               {(sectors.isError || categories.isError) && <Action label={text.retry} secondary onPress={() => { void sectors.refetch(); if (draft.sector) void categories.refetch(); }} />}
               <Action label={hindi ? "फ़िल्टर लागू करें" : "Apply filters"} onPress={search} />
             </View>}
-            {searchError && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{searchError}</Text>}
+            {searchError && <Text accessibilityLiveRegion="polite" style={[styles.errorText, styles.inlineError]}>{searchError}</Text>}
           </View>
           <View style={styles.resultsHeading}><View style={styles.resultText}><Text accessibilityRole="header" style={styles.resultsTitle}>{hindi ? "नौकरियाँ खोजें" : "Explore jobs"}</Text>{total !== undefined && <Text style={styles.count}>{text.results(new Intl.NumberFormat(locale).format(total))}</Text>}</View>{filtered && <Pressable accessibilityRole="button" onPress={clear} style={({ pressed }) => [styles.clearButton, pressed && styles.pressed]}><Text style={styles.clearLabel}>{text.clear}</Text></Pressable>}</View>
           {jobs.isRefetchError && <Text accessibilityLiveRegion="polite" style={styles.errorText}>{text.stale}</Text>}
@@ -292,4 +292,6 @@ const styles = StyleSheet.create({
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: color.border, marginHorizontal: space.page },
   footer: { padding: space.page, gap: space.sm },
   errorText: { color: color.error, fontSize: 14, lineHeight: 22, paddingHorizontal: space.page },
+  inlineError: { paddingHorizontal: 0 },
+  hint: { color: color.subtle, fontSize: 14, lineHeight: 21 },
 });

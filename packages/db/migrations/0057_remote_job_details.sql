@@ -7,7 +7,7 @@ alter table jobs add constraint jobs_remote_details_mode check (
   )
 );
 
-create function check_remote_job_details() returns trigger language plpgsql as $$
+create function check_remote_job_details() returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.work_mode = 'wfh' and new.remote_details is null then
     if tg_op = 'INSERT' then

@@ -322,7 +322,12 @@ r.put("/jobs/:id", async (req, res, next) => {
       .eq("id", req.params.id).eq("employer_id", emp.id);
     edit = resubmit ? edit.eq("status", "closed").not("rejection_reason", "is", null) : edit.is("rejection_reason", null);
     const { data, error } = await edit.select().single();
-    if (error) throw new HttpError(error.code === "PGRST116" ? 404 : 400, error.code === "PGRST116" ? "Job not found" : error.message);
+    if (error) {
+      const code = error.code === "PGRST116" ? 404
+        : resubmit && /active_job_limit_reached|plan_expired/.test(error.message) ? 402
+        : 400;
+      throw new HttpError(code, error.code === "PGRST116" ? "Job not found" : error.message);
+    }
     if (input.location && data) {
       geocodeLocation(input.location).then((coords) => {
         if (coords) admin.from("jobs").update({ lat: coords.lat, lng: coords.lng }).eq("id", data.id);

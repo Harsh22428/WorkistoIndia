@@ -412,7 +412,7 @@ r.post("/sync", async (req, res, next) => {
         email: email ?? `${authId}@unknown.local`,
         mobile: authUser.phone ?? null,
         role: requestedRole,
-        signup_source_code: typeof req.body?.referral_code === "string" ? req.body.referral_code.trim().slice(0,32) : null,
+        signup_source_code: typeof req.body?.referral_code === "string" ? (req.body.referral_code.trim().slice(0,32) || null) : null,
         locale: req.body?.locale ?? "en",
         // OAuth signup with a partner referral code (?ref=… passed through the
         // register form's sessionStorage) links the new user to the referrer.

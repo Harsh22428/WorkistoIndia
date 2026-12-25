@@ -30,17 +30,27 @@ Integration branch: `integration/jobodaya-flow` (worktree: `tmp/jobodaya-integra
 
 ## Latest integrated verification (`integration/jobodaya-flow`)
 
-All checks ran cleanly after merging `feature/jobodaya-role-profiles` and `feature/jobodaya-joining-urgency`:
+All checks ran cleanly after merging all feature branches and applying the multi-agent DB/API/web/mobile audit fixes:
 
 - `build:shared`: **passed**
-- `typecheck` (all 4 workspaces — `api`, `mobile`, `web`, `shared`): **passed**
-- `test` (**160 passed, 0 failed**):
+- `build:api`: **passed**
+- `typecheck` (all 4 workspaces — `api`, `mobile`, `web`, `shared`): **passed** (0 errors)
+- `test` (**163 passed, 0 failed**):
   - `@workisto/api`: 62 passed
   - `@workisto/mobile`: 43 passed
-  - `@workisto/db`: 13 passed
+  - `@workisto/db`: 16 passed (includes `0063`, `0064`, `0065`, and `0066` PostgreSQL regressions)
   - `@workisto/shared`: 42 passed
 
-Note: PostgreSQL migrations `0065` and `0066` have not yet been applied to a staging database or given dedicated DB regression tests in `packages/db/tests/candidate-android.test.mjs`.
+### Audit fixes applied
+
+- **Database**: Added `SET search_path = ''` in `0057`; closed `NULL` `plan_expiry` bypass in `0059` and `0063`; preserved extended `referral_priority_until` and added `UPDATE OF placement_id` trigger coverage in `0062`.
+- **API & Web**: Returned `402` on quota/expiry errors during `?resubmit=1`; normalized blank `referral_code` to `null` in `/auth/sync`; hid screening questions on walk-in job previews; passed `Boolean(user.mobile && user.mobile_verified)` to `PersonProfiles`; surfaced `apiErrorMessage(...)` in `PersonProfiles` and candidate resume page; used Next `<Link>` for `/verify-phone`; corrected edit-page status copy for rejected jobs.
+- **Mobile**: Fixed loading text styled as red error and double horizontal padding on Jobs; fixed template selection/busy states, error placement, separate download/share spinners, tabular numerals, and localized counts on Career Tools and Share Rewards; added bottom safe-area inset and per-button busy states in Inbox; fixed error colors and RSVP state in Interviews, Profile Wizard, and Job Card Actions; moved `joining_urgency` inside `styles.facts` and added `lineHeight` on Job Detail title.
+
+### Remaining known items
+
+- **Metro worktree bundling (`bundle:android`)**: In `tmp/jobodaya-integration`, Expo export failed to resolve `@workisto/shared` (junction/Metro resolution inside `tmp/` worktree). Verify `bundle:android` after merging into the root checkout or adding monorepo Metro resolution if running from a worktree.
+- **Physical device & hosted QA**: Actual Android font/Devanagari rendering, TalkBack focus order, keyboard dictation, safe-area bars, native share sheet, QR scan, live OTP/WhatsApp/push delivery, and staging acceptance steps below.
 
 ## Open decisions & configuration before release
 

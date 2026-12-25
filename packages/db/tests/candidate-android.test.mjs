@@ -288,6 +288,72 @@ test("job views count each signed-in candidate once and exclude unpublished jobs
   await db.exec("SELECT record_candidate_job_view(8020,6),record_candidate_job_view(8020,6),record_candidate_job_view(8020,3),record_candidate_job_view(8021,6)");
   assert.deepEqual((await execute("SELECT * FROM job_candidate_views WHERE job_id>=8020")).rows, [{ job_id: 8020, candidate_id: 6 }]);
   await db.exec("SET ROLE authenticated");
-  try { await assert.rejects(execute("SELECT * FROM job_candidate_views"), { code: "42501" }); }
-  finally { await db.exec("RESET ROLE"); }
+  try {
+    await assert.rejects(execute("SELECT * FROM job_candidate_views"), { code: "42501" });
+    await assert.rejects(execute("SELECT record_candidate_job_view(8020,6)"), { code: "42501" });
+  } finally { await db.exec("RESET ROLE"); }
+});
+
+test("person profiles enforce verified mobile, role scope, stable IDs, and RLS", async () => {
+  await db.exec(await migration("0065_person_profiles"));
+  const candAuth = randomUUID(), unverifiedAuth = randomUUID(), adminAuth = randomUUID();
+  await execute("UPDATE users SET auth_id=$1, mobile='9876543210', mobile_verified=true, status='active' WHERE id=6", [candAuth]);
+  await execute("UPDATE users SET auth_id=$1, mobile=NULL, mobile_verified=true, status='active' WHERE id=2", [unverifiedAuth]);
+  await execute("UPDATE users SET auth_id=$1 WHERE id=5", [adminAuth]);
+  await assert.rejects(execute("SELECT * FROM ensure_person_profiles($1, NULL)", [adminAuth]), /account_unavailable/);
+  await assert.rejects(execute("SELECT * FROM ensure_person_profiles($1, 'mitra')", [candAuth]), /invalid_profile_kind/);
+  await assert.rejects(execute("SELECT * FROM ensure_person_profiles($1, 'employer')", [unverifiedAuth]), /verified_mobile_required/);
+  const first = (await execute("SELECT * FROM ensure_person_profiles($1, NULL)", [candAuth])).rows;
+  assert.equal(first.length, 2);
+  assert.match(first[0].public_id, /^C-[0-9a-f]{32}$/);
+  assert.equal(first[0].kind, "candidate");
+  assert.equal(first[0].is_primary, true);
+  assert.match(first[1].public_id, /^JM-[0-9a-f]{32}$/);
+  assert.equal(first[1].kind, "mitra");
+  assert.equal(first[1].is_primary, false);
+  const all = (await execute("SELECT * FROM ensure_person_profiles($1, 'employer')", [candAuth])).rows;
+  assert.deepEqual(all.map((r) => [r.kind, r.is_primary]), [["candidate", true], ["mitra", false], ["employer", false]]);
+  assert.equal(all[0].public_id, first[0].public_id);
+  assert.equal(all[1].public_id, first[1].public_id);
+  assert.match(all[2].public_id, /^E-[0-9a-f]{32}$/);
+  await db.exec("SET ROLE authenticated");
+  try {
+    await assert.rejects(execute("SELECT * FROM person_profiles"), { code: "42501" });
+    await assert.rejects(execute("SELECT * FROM ensure_person_profiles($1, NULL)", [candAuth]), { code: "42501" });
+  } finally { await db.exec("RESET ROLE"); }
+});
+
+test("joining urgency validates values, filters 14-param nearby RPC, and keeps execute revoked", async () => {
+  await db.exec(await migration("0066_job_joining_urgency"));
+  await db.exec("INSERT INTO jobs(id,employer_id,job_type,status,lat,lng,job_title,joining_urgency) VALUES (8100,30,'full_time','active',18.52,73.85,'Urgent role','immediate'),(8101,30,'full_time','active',18.52,73.85,'Flexible role','flexible'),(8102,30,'full_time','active',18.52,73.85,'Unspecified role',NULL)");
+  await assert.rejects(execute("INSERT INTO jobs(id,employer_id,job_type,status,joining_urgency) VALUES (8103,30,'full_time','active','someday')"), { code: "23514" });
+  const urgent = await value("SELECT public.published_nearby_job_page(18.52,73.85,25,'role',NULL,NULL,NULL,NULL,NULL,NULL,NULL,1,10,'immediate') AS result");
+  assert.deepEqual(urgent.jobs.map((j) => j.id), [8100]);
+  const all = await value("SELECT public.published_nearby_job_page(18.52,73.85,25,'role',NULL,NULL,NULL,NULL,NULL,NULL,NULL,1,10,NULL) AS result");
+  assert.deepEqual(all.jobs.map((j) => j.id), [8102, 8101, 8100]);
+  await db.exec("SET ROLE authenticated");
+  try {
+    await assert.rejects(execute("SELECT public.published_nearby_job_page(18.52,73.85,25,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,1,10,NULL)"), { code: "42501" });
+  } finally { await db.exec("RESET ROLE"); }
+});
+
+test("job moderation rejects invalid feedback, refunds quota on rejection, and blocks NULL plan expiry on resubmit", async () => {
+  await db.exec(await migration("0063_job_moderation"));
+  await db.exec(`
+    ALTER TABLE plans ADD COLUMN IF NOT EXISTS active_job_limit integer, ADD COLUMN IF NOT EXISTS job_post_quota integer;
+    ALTER TABLE employers ADD COLUMN IF NOT EXISTS job_posts_remaining integer;
+    CREATE TABLE IF NOT EXISTS employer_credit_ledger(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, employer_id bigint, delta integer, reason text, ref_id bigint);
+    INSERT INTO plans(id,plan_key,active,active_job_limit,job_post_quota,unlock_quota) VALUES (91,'emp_quota_test',true,2,2,0) ON CONFLICT (id) DO NOTHING;
+    INSERT INTO employers(id,user_id,current_plan_id,current_plan_expiry,job_posts_remaining) VALUES (63,4,91,now()+interval '10 days',0) ON CONFLICT (id) DO NOTHING;
+    INSERT INTO jobs(id,employer_id,job_type,status) VALUES (8200,63,'full_time','pending_approval');
+    INSERT INTO employer_credit_ledger(employer_id,delta,reason,ref_id) VALUES (63,0,'job_post_quota',8200);
+  `);
+  await assert.rejects(execute("UPDATE jobs SET status='active', rejection_reason='bad' WHERE id=8200"), { code: "23514" });
+  await execute("UPDATE jobs SET status='closed', rejection_reason='Missing salary details' WHERE id=8200");
+  assert.equal((await execute("SELECT job_posts_remaining FROM employers WHERE id=63")).rows[0].job_posts_remaining, 1);
+  await execute("UPDATE employers SET current_plan_expiry=NULL WHERE id=63");
+  await assert.rejects(execute("UPDATE jobs SET status='pending_approval', rejection_reason=NULL WHERE id=8200"), /plan_expired/);
+  await execute("UPDATE employers SET current_plan_expiry=now()+interval '10 days' WHERE id=63");
+  await execute("UPDATE jobs SET status='pending_approval', rejection_reason=NULL WHERE id=8200");
+  assert.equal((await execute("SELECT job_posts_remaining FROM employers WHERE id=63")).rows[0].job_posts_remaining, 0);
 });

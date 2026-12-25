@@ -360,7 +360,7 @@ export default function PostJob() {
               ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="text-sm text-ink-600">{label}</dt><dd className="break-words">{value}</dd></div>)}
             </dl>
             <p className="whitespace-pre-wrap break-words">{f.job_description}</p>
-            {f.screening_questions.length > 0 && <div><h3 className="font-semibold">Application questions</h3>
+            {f.job_type !== "walk_in" && f.screening_questions.length > 0 && <div><h3 className="font-semibold">Application questions</h3>
               <ol className="list-decimal pl-5">{f.screening_questions.map((q: { id: string; prompt: string; required: boolean }) => <li key={q.id}>{q.prompt} ({q.required ? "required" : "optional"})</li>)}</ol>
             </div>}
           </article>
