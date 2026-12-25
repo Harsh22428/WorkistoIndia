@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
-const { resolve, dirname } = require("node:path");
+const { resolve } = require("node:path");
 const { test } = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
@@ -20,24 +20,10 @@ function compile(file, mocks, globals = {}) {
   return exports;
 }
 
-const sharedCache = new Map();
-function shared(file) {
-  const filename = resolve(__dirname, "../../../packages/shared/src", `${file}.ts`);
-  if (sharedCache.has(filename)) return sharedCache.get(filename);
-  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
-  const exports = {};
-  sharedCache.set(filename, exports);
-  vm.runInNewContext(outputText, { exports, require(name) {
-    if (name === "zod") return { z };
-    if (name.startsWith("./")) return shared(resolve(dirname(filename), name).split(/[\\/]/).pop());
-    throw new Error(`Unexpected shared import ${name}`);
-  } });
-  return exports;
-}
-
+const shared = require("./load-shared.cjs");
 const schemas = shared("schemas");
 const api = compile("src/api.ts", {});
-const { parseJobId } = compile("src/jobs.ts", { "@workisto/shared": {}, "./api": {} });
+const { parseJobId } = compile("src/jobs.ts", { "@workisto/shared": shared("index"), "./api": {} });
 const copy = { signIn: "Sign in", signInHint: "Use your account", identifier: "Email or mobile", password: "Password", invalidLogin: "Invalid login" };
 const locale = { language: "en", copy, problem: (error) => error.code ?? error.kind ?? "failed" };
 const { useAccessCopy } = compile("src/access-copy.ts", { "./api": api, "./candidate-copy": { useCandidateCopy: () => locale } });
