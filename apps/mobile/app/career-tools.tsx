@@ -2,11 +2,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { Image, Share, StyleSheet, Text } from "react-native";
 import { z } from "zod";
 import { AccountPage, AccountPanel } from "../src/account-ui";
 import { httpBase } from "../src/api";
 import { useProfileCopy } from "../src/profile-copy";
+import { useShareRewards } from "../src/share-rewards";
 import { useSession } from "../src/session";
 import { Action, Notice, color } from "../src/ui";
 
@@ -37,14 +38,22 @@ function CareerTools({ accountId }: { accountId: number }) {
   const [template, setTemplate] = useState<keyof typeof templates>("simple");
   const analysis = useQuery({ queryKey: ["candidate", accountId, "resume-analysis"], queryFn: ({ signal }) => candidateRequest(accountId, "/api/candidate/analyze-resume", analysisShape, { signal }) });
   const views = useQuery({ queryKey: ["candidate", accountId, "profile-views"], queryFn: ({ signal }) => candidateRequest(accountId, "/api/candidate/profile-views", viewsShape, { signal }) });
+  const rewards = useShareRewards(accountId);
+  const preview = useMutation({
+    gcTime: 0,
+    mutationFn: () => candidateRequest(accountId, "/api/candidate/generate-resume", z.object({
+      image: z.string().startsWith("data:image/jpeg;base64,"), width: z.number().positive(), height: z.number().positive(),
+    }), { method: "POST", body: { template, preview: true }, timeoutMs: 60_000 }),
+  });
   const generate = useMutation({
     gcTime: 0,
-    mutationFn: async () => {
+    mutationFn: async (action: "download" | "share") => {
       const { url } = await candidateRequest(accountId, "/api/candidate/generate-resume", z.object({ url: z.string().url() }), { method: "POST", body: { template }, timeoutMs: 60_000 });
       const signed = new URL(url);
       const storage = new URL(httpBase(process.env.EXPO_PUBLIC_SUPABASE_URL));
       if (signed.origin !== storage.origin || !signed.pathname.startsWith("/storage/v1/object/sign/")) throw new Error("resume_link_unavailable");
-      await WebBrowser.openBrowserAsync(signed.href);
+      if (action === "share") await Share.share({ message: signed.href });
+      else await WebBrowser.openBrowserAsync(signed.href);
     },
   });
   const format = new Intl.NumberFormat(locale);
@@ -60,9 +69,19 @@ function CareerTools({ accountId }: { accountId: number }) {
 
   return <>
     <Notice title={hindi ? "रिज़्यूमे बनाएँ" : "Generate resume"} description={hindi ? "अपनी प्रोफ़ाइल से PDF बनाएँ।" : "Create a PDF using your saved profile."}>
-      {(Object.keys(templates) as (keyof typeof templates)[]).map((key) => <Action key={key} secondary={key !== template} label={templates[key][hindi ? 1 : 0]} onPress={() => { if (!generate.isPending) setTemplate(key); }} />)}
+      {(Object.keys(templates) as (keyof typeof templates)[]).map((key) => <Action key={key} secondary={key !== template} label={templates[key][hindi ? 1 : 0]} onPress={() => { if (!generate.isPending && !preview.isPending) { setTemplate(key); preview.reset(); generate.reset(); } }} />)}
       {generate.error && <Text accessibilityLiveRegion="polite" style={styles.line}>{problem(generate.error)}</Text>}
-      <Action label={hindi ? "PDF बनाएँ और खोलें" : "Generate and open PDF"} busy={generate.isPending} onPress={() => generate.mutate()} />
+      <Action label={hindi ? "प्रीव्यू देखें" : "Preview resume"} busy={preview.isPending} onPress={() => preview.mutate()} />
+      {preview.error && <Text accessibilityLiveRegion="polite" style={styles.line}>{problem(preview.error)}</Text>}
+      {preview.data && <Image accessible accessibilityLabel={hindi ? "आपके रिज़्यूमे का प्रीव्यू" : "Your resume preview"} resizeMode="contain" source={{ uri: preview.data.image }} style={{ width: "100%", aspectRatio: preview.data.width / preview.data.height }} />}
+      {rewards.isPending ? <Text>{copy.loading}</Text> : rewards.isError ?
+        <><Text>{problem(rewards.error)}</Text><Action label={text.retry} onPress={() => void rewards.refetch()} /></> :
+        rewards.data.resume_unlocked ? <>
+          <Action label={hindi ? "PDF डाउनलोड करें" : "Open PDF to download"} busy={generate.isPending} onPress={() => generate.mutate("download")} />
+          <Action label={hindi ? "अस्थायी PDF लिंक शेयर करें" : "Share a temporary PDF link"} secondary disabled={generate.isPending} onPress={() => generate.mutate("share")} />
+        </> : <Text accessibilityLiveRegion="polite" style={styles.line}>{hindi
+          ? `डाउनलोड और शेयर करने के लिए 5 योग्य रेफ़रल चाहिए। अभी ${rewards.data.qualified}/5 हैं।`
+          : `Download and sharing unlock at 5 qualified referrals. Your progress: ${rewards.data.qualified}/5.`}</Text>}
     </Notice>
     <Notice title={hindi ? "ATS रिज़्यूमे जाँच" : "ATS resume analysis"}>
       {analysis.isPending && <Text style={styles.line}>{copy.loading}</Text>}

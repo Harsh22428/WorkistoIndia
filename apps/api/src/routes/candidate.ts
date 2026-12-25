@@ -464,9 +464,9 @@ r.post("/job-reports", reportLimiter, async (req, res, next) => {
 const resumeGenerationLimit = rateLimit({ windowMs: 60_000, max: 5, keyGenerator: (req) => String(req.user!.id), standardHeaders: true, legacyHeaders: false, message: { error: "too_many_requests" } });
 r.post("/generate-resume", resumeGenerationLimit, async (req, res, next) => {
   try {
-    const { template } = z.object({ template: z.enum(["corporate", "modern", "simple", "ats"]).default("simple") }).parse(req.body);
-    const url = await generateResumePdf(req.user!.id, template);
-    res.set("Cache-Control", "no-store").json({ url });
+    const { template, preview } = z.object({ preview: z.boolean().default(false), template: z.enum(["corporate", "modern", "simple", "ats"]).default("simple") }).parse(req.body);
+    const result = await generateResumePdf(req.user!.id, template, preview);
+    res.set("Cache-Control", "private, no-store").json(result);
   } catch (e) { next(e); }
 });
 
