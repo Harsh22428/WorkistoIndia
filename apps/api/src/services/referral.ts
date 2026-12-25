@@ -36,25 +36,6 @@ export async function awardReferralOnFirstPurchase(
 ): Promise<void> {
   if (!employer.referred_by_employer || employer.referral_qualified) return;
 
-  const { error } = await admin.from("employer_referrals").insert({
-    referrer_employer_id: employer.referred_by_employer,
-    referred_employer_id: employer.id,
-    credits_awarded: REFERRAL_AWARD_CREDITS,
-  });
-
-  // 23505 = unique violation → already awarded for this referred employer.
-  if (!error) {
-    const { data: ref } = await admin
-      .from("employers").select("referral_credits").eq("id", employer.referred_by_employer).single();
-    if (ref) {
-      await admin.from("employers")
-        .update({ referral_credits: Number(ref.referral_credits ?? 0) + REFERRAL_AWARD_CREDITS })
-        .eq("id", employer.referred_by_employer);
-    }
-  } else if ((error as { code?: string }).code !== "23505") {
-    throw error;
-  }
-
-  // Mark the referred employer so we never re-evaluate them on later purchases.
-  await admin.from("employers").update({ referral_qualified: true }).eq("id", employer.id);
+  const { error } = await admin.rpc("award_employer_plan_referral", { p_employer: employer.id });
+  if (error) throw error;
 }
