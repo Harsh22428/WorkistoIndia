@@ -4,6 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { RemoteJobFields } from "@/components/RemoteJobFields";
+import { remoteFields } from "@workisto/shared";
 import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { StateCityFields } from "@/components/StateCityFields";
@@ -229,7 +231,8 @@ export default function PostJob() {
     const location = [f.area_address, f.city, f.state].map((p) => String(p || "").trim()).filter(Boolean).join(", ");
     return {
       ...f,
-      screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
+      remote_details: f.work_mode === "wfh" ? f.remote_details : null,
+        screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
       location,
       salary_min: Number(f.salary_min) || 0,
       salary_max: Number(f.salary_max) || 0,
@@ -334,6 +337,7 @@ export default function PostJob() {
                 ["Job type", JOB_TYPES.find(t => t.v === f.job_type)?.l],
                 ["Work mode", WORK_MODES.find(t => t.v === f.work_mode)?.l],
                 ["Experience", EXPERIENCE_TYPES.find(t => t.v === f.experience_type)?.l],
+                ...(f.work_mode === "wfh" && f.remote_details ? remoteFields(f.remote_details).map(({ key, label }) => [label, f.remote_details[key]]) : []),
                 ["Openings", f.vacancies],
                 ["Shift", [f.shift_start, f.shift_end].filter(Boolean).join(" - ")],
                 ["Working days", f.working_days],
@@ -480,6 +484,7 @@ export default function PostJob() {
             <p className="help">At least 20 characters — describe the role, responsibilities, and ideal candidate.</p>
           </div>
 
+          {f.work_mode === "wfh" && <RemoteJobFields value={f.remote_details ?? {}} onChange={remote_details => setF({ ...f, remote_details })} />}
           {f.job_type !== "walk_in" && <ScreeningQuestionsEditor questions={f.screening_questions} onChange={(screening_questions) => setF({ ...f, screening_questions })} />}
 
           {/* Openings & work mode */}

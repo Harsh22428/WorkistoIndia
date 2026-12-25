@@ -1,3 +1,4 @@
+import { RemoteJobSchema } from "./remoteJob";
 import { z } from "zod";
 import { normalizeIndianMobile } from "./phone";
 import {
@@ -387,6 +388,7 @@ export const JobBaseSchema = z.object({
   vacancies: z.number().int().min(1).max(9999).default(1),
   // Where the work happens.
   work_mode: z.enum(WORK_MODES).default("onsite"),
+  remote_details: RemoteJobSchema.nullish(),
   // Incentives / extra benefits (e.g. "Food", "Insurance", "Accommodation").
   benefits: z.array(z.string()).default([]),
   // Job timing + week structure.
@@ -419,6 +421,8 @@ export const JobBaseSchema = z.object({
 // a security deposit must say how much and when. Used for CREATE (and UPDATE).
 const walkinRefine = (
   data: {
+    work_mode?: string;
+    remote_details?: unknown;
     job_type?: string;
     walkin_start_date?: string | null;
     walkin_venue?: string | null;
@@ -428,6 +432,10 @@ const walkinRefine = (
   },
   ctx: z.RefinementCtx,
 ) => {
+  if (data.work_mode === "wfh" && !data.remote_details)
+    ctx.addIssue({ code: "custom", path: ["remote_details"], message: "Complete the work from home requirements." });
+  if (data.remote_details && data.work_mode !== "wfh")
+    ctx.addIssue({ code: "custom", path: ["work_mode"], message: "Select work from home to supply remote details." });
   if (data.job_type === "walk_in") {
     if (!data.walkin_start_date) ctx.addIssue({ code: "custom", path: ["walkin_start_date"], message: "Walk-in start date is required" });
     if (!data.walkin_venue) ctx.addIssue({ code: "custom", path: ["walkin_venue"], message: "Walk-in venue is required" });

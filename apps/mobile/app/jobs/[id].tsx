@@ -1,3 +1,4 @@
+import { remoteFields } from "@workisto/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -92,6 +93,9 @@ export default function JobDetailScreen() {
             {callUrl && <Action label={text.call} onPress={() => void open(callUrl)} secondary />}
           </View>
         )}
+        {job.remote_details && <View style={styles.facts}>
+          {remoteFields(job.remote_details).map(({ key, label }) => <Fact key={key} label={label} value={String(job.remote_details![key])} />)}
+        </View>}
         <JobActions jobId={job.id} walkIn={job.job_type === "walk_in"} questions={job.screening_questions} version={job.screening_version} />
         {job.job_description && (
           <View style={styles.section}>
