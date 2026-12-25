@@ -3,7 +3,7 @@ import { z } from "zod";
 import { normalizeIndianMobile } from "./phone";
 import {
   SIGNUP_ROLES,
-  JOB_TYPES,
+  JOB_TYPES, JOINING_URGENCIES,
   PAYMENT_TYPES,
   FEATURE_TYPES,
   LOCALES,
@@ -386,6 +386,7 @@ export const JobBaseSchema = z.object({
   area_address: optionalText(300),
   city: optionalText(120),
   state: optionalText(120),
+  joining_urgency: z.enum(JOINING_URGENCIES).nullish(),
   job_type: z.enum(JOB_TYPES),
   // Number of openings for this role.
   vacancies: z.number().int().min(1).max(9999).default(1),
@@ -471,6 +472,7 @@ export const JobSearchSchema = z.object({
   salary_min: z.coerce.number().finite().nonnegative().optional(),
   salary_max: z.coerce.number().finite().nonnegative().optional(),
   experience: z.coerce.number().optional(),
+  joining_urgency: z.enum(JOINING_URGENCIES).optional(),
   job_type: z.enum(JOB_TYPES).optional(),
   sector: z.string().optional(),    // sector slug
   category: z.string().optional(),  // category slug
