@@ -1,11 +1,11 @@
-import { ContractTermsSchema, JOB_TYPES, RemoteJobSchema, ScreeningQuestionSchema } from "@workisto/shared";
+import { JOINING_URGENCIES, type JoiningUrgency, ContractTermsSchema, JOB_TYPES, RemoteJobSchema, ScreeningQuestionSchema } from "@workisto/shared";
 import { z } from "zod";
 import { getApi } from "./api";
 
 export type JobType = (typeof JOB_TYPES)[number];
 export type JobFilters = {
   role: string; city: string; type?: JobType; salary?: string; salaryMax?: string; experience?: string;
-  sort?: "salary_desc"; sector?: string; category?: string; near?: { lat: number; lng: number };
+  urgency?: JoiningUrgency; sort?: "salary_desc"; sector?: string; category?: string; near?: { lat: number; lng: number };
 };
 
 const employer = z.object({
@@ -18,6 +18,7 @@ export const jobSummary = z.object({
   job_title: z.string(),
   created_at: z.string().nullish(),
   location: z.string().nullish(),
+  joining_urgency: z.enum(JOINING_URGENCIES).nullish(),
   contract_terms: ContractTermsSchema.nullish(),
   job_type: z.string().nullish(),
   salary_min: z.number().nullish(),
@@ -68,6 +69,7 @@ export function searchJobs(filters: JobFilters, page: number, signal: AbortSigna
   if (filters.experience) query.set("experience", filters.experience);
   if (filters.sector) query.set("sector", filters.sector);
   if (filters.category) query.set("category", filters.category);
+  if (filters.urgency) query.set("joining_urgency", filters.urgency);
   if (filters.sort) query.set("sort", filters.sort);
   if (filters.near) {
     query.set("sort", "nearest");

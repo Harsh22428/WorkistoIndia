@@ -1,4 +1,4 @@
-import { contractFacts, remoteFields } from "@workisto/shared";
+import { joiningLabels, contractFacts, remoteFields } from "@workisto/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -87,6 +87,7 @@ export default function JobDetailScreen() {
           {job.employers?.verification_status === "verified" && <Text style={styles.verified}>{text.verified}</Text>}
           <Text style={styles.salary}>{salary(job, language)}</Text>
         </View>
+        {job.joining_urgency && <Fact label={language.language === "hi" ? "कब जॉइन करना है" : "Joining urgency"} value={joiningLabels[job.joining_urgency][language.language]} />}
         {(experience || shift) && (
           <View style={styles.facts}>
             {experience && <Fact label={text.experience} value={experience} />}

@@ -1,6 +1,6 @@
 import { JobCardActions } from "../../src/job-card-actions";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { JOB_TYPES } from "@workisto/shared";
+import { JOB_TYPES, JOINING_URGENCIES, joiningLabels } from "@workisto/shared";
 import { useRouter } from "expo-router";
 import * as Location from "expo-location";
 import { useState } from "react";
@@ -37,7 +37,7 @@ export default function JobsScreen() {
   const listings = Array.from(new Map(entries.map((job) => [job.id, job])).values());
   const total = jobs.data?.pages[0]?.total;
   const filtered = Object.values(filters).some(Boolean);
-  const filterCount = [filters.sort, filters.type, filters.salary || filters.salaryMax, filters.experience, filters.sector, filters.category].filter(Boolean).length;
+  const filterCount = [filters.sort, filters.urgency, filters.type, filters.salary || filters.salaryMax, filters.experience, filters.sector, filters.category].filter(Boolean).length;
 
   function applySearch(input: JobFilters) {
     const next = { ...input, role: input.role.trim(), city: input.city.trim() };
@@ -147,6 +147,11 @@ export default function JobsScreen() {
             <View style={styles.types}>
               <FilterOption title={hindi ? "सबसे नई" : "Newest first"} selected={!draft.near && !draft.sort} onPress={() => setDraft({ ...draft, near: undefined, sort: undefined })} />
               <FilterOption title={hindi ? "सबसे अधिक वेतन" : "Highest salary"} selected={!draft.near && draft.sort === "salary_desc"} onPress={() => setDraft({ ...draft, near: undefined, sort: "salary_desc" })} />
+            </View>
+            <Text style={styles.label}>{hindi ? "कब जॉइन करना है" : "Joining urgency"}</Text>
+            <View style={styles.types}>
+              <FilterOption title={text.all} selected={!draft.urgency} onPress={() => setDraft({ ...draft, urgency: undefined })} />
+              {JOINING_URGENCIES.map(urgency => <FilterOption key={urgency} title={joiningLabels[urgency][hindi ? "hi" : "en"]} selected={draft.urgency === urgency} onPress={() => setDraft({ ...draft, urgency })} />)}
             </View>
             <Text style={styles.label}>{text.jobType}</Text>
             <View style={styles.types}>

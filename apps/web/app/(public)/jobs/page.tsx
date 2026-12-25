@@ -1,5 +1,6 @@
 // Screen 2 — Job Search (with sector/category browsing)
 "use client";
+import { JoiningUrgencyField } from "@/components/JoiningUrgencyField";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -96,7 +97,8 @@ function FilterPanel({ filters, setFilters }: any) {
           ))}
         </div>
       </div>
-      <Button variant="ghost" size="sm" onClick={() => setFilters({ q: "", location: "", salary_min: "", experience: "", job_type: "", sector: "", category: "", page: 1 })}>
+      <JoiningUrgencyField emptyLabel="Any" value={filters.joining_urgency} onChange={joining_urgency => setFilters({ ...filters, joining_urgency, page: 1 })} />
+      <Button variant="ghost" size="sm" onClick={() => setFilters({ q: "", location: "", salary_min: "", experience: "", job_type: "", joining_urgency: "", sector: "", category: "", page: 1 })}>
         Clear all
       </Button>
     </div>
@@ -111,7 +113,7 @@ export default function JobsPage() {
     location: params.get("location") ?? "",
     salary_min: "",
     experience: "",
-    job_type: "",
+    job_type: "", joining_urgency: "",
     sector: params.get("sector") ?? "",
     category: params.get("category") ?? "",
     page: 1,
@@ -178,7 +180,7 @@ export default function JobsPage() {
 
   const activeSector = sectors.find((s) => s.slug === filters.sector);
 
-  const activeCount = [filters.q, filters.location, filters.salary_min, filters.experience, filters.job_type, filters.sector, filters.category].filter(Boolean).length;
+  const activeCount = [filters.q, filters.location, filters.salary_min, filters.experience, filters.job_type, filters.joining_urgency, filters.sector, filters.category].filter(Boolean).length;
   const total = data?.total ?? data?.jobs?.length ?? 0;
 
   function selectSector(slug: string) {
@@ -327,7 +329,7 @@ export default function JobsPage() {
               icon={<Icon.Search />}
               title="No jobs match your filters"
               description="Try removing a filter or broadening your search."
-              action={<Button variant="primary" onClick={() => setFilters({ q: "", location: "", salary_min: "", experience: "", job_type: "", sector: "", category: "", page: 1 })}>Reset filters</Button>}
+              action={<Button variant="primary" onClick={() => setFilters({ q: "", location: "", salary_min: "", experience: "", job_type: "", joining_urgency: "", sector: "", category: "", page: 1 })}>Reset filters</Button>}
             />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
@@ -342,7 +344,7 @@ export default function JobsPage() {
       <Drawer open={drawer} onClose={() => setDrawer(false)} side="bottom" title="Filters">
         <FilterPanel filters={filters} setFilters={setFilters} />
         <div className="mt-6 flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => setFilters({ q: "", location: "", salary_min: "", experience: "", job_type: "", sector: "", category: "", page: 1 })}>Reset</Button>
+          <Button variant="outline" className="flex-1" onClick={() => setFilters({ q: "", location: "", salary_min: "", experience: "", job_type: "", joining_urgency: "", sector: "", category: "", page: 1 })}>Reset</Button>
           <Button className="flex-1" onClick={() => setDrawer(false)}>Apply</Button>
         </div>
       </Drawer>

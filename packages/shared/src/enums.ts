@@ -31,6 +31,15 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
+export const JOINING_URGENCIES = ["immediate", "within_week", "within_month", "flexible"] as const;
+export type JoiningUrgency = (typeof JOINING_URGENCIES)[number];
+export const joiningLabels: Record<JoiningUrgency, { en: string; hi: string }> = {
+  immediate: { en: "Immediate", hi: "तुरंत" },
+  within_week: { en: "Within a week", hi: "एक सप्ताह में" },
+  within_month: { en: "Within a month", hi: "एक महीने में" },
+  flexible: { en: "Flexible", hi: "सुविधानुसार" },
+};
+
 export const JOB_TYPES = [
   "full_time",
   "part_time",

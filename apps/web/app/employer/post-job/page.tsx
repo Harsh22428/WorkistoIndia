@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
 import { RemoteJobFields } from "@/components/RemoteJobFields";
-import { contractFacts, remoteFields } from "@workisto/shared";
+import { joiningLabels, type JoiningUrgency, contractFacts, remoteFields } from "@workisto/shared";
+import { JoiningUrgencyField } from "@/components/JoiningUrgencyField";
 import { ContractFields } from "@/components/ContractFields";
 import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { usePaymentFlow } from "@/hooks/usePaymentFlow";
@@ -336,6 +337,7 @@ export default function PostJob() {
             <dl className="grid gap-3 sm:grid-cols-2">
               {[
                 ["Salary", [f.salary_min, f.salary_max].some(Number) ? `INR ${Number(f.salary_min).toLocaleString("en-IN")} - INR ${Number(f.salary_max).toLocaleString("en-IN")} / ${f.salary_period === "yearly" ? "year" : f.salary_period === "daily" ? "day" : "month"}` : "Unspecified"],
+                ["Joining urgency", joiningLabels[f.joining_urgency as JoiningUrgency]?.en],
                 ["Job type", JOB_TYPES.find(t => t.v === f.job_type)?.l],
                 ["Work mode", WORK_MODES.find(t => t.v === f.work_mode)?.l],
                 ["Experience", EXPERIENCE_TYPES.find(t => t.v === f.experience_type)?.l],
@@ -728,6 +730,7 @@ export default function PostJob() {
           </div>
 
           {/* Walk-in specific fields */}
+          <JoiningUrgencyField value={f.joining_urgency} onChange={value => setF({ ...f, joining_urgency: value || null })} />
           {f.job_type === "contract" && <ContractFields terms={f.contract_terms ?? {}} onChange={contract_terms => setF({ ...f, contract_terms })} />}
           {f.job_type === "walk_in" && (
             <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 space-y-4">

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { PersonProfiles } from "./PersonProfiles";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
@@ -80,6 +81,8 @@ export function BasicProfileForm() {
         <h3 className="font-display text-lg font-bold text-ink-900">Account details</h3>
         <p className="mt-1 text-sm text-ink-500">Your basic account info. Email and phone changes have separate flows.</p>
       </div>
+
+      {["candidate", "employer"].includes(user.role) && <PersonProfiles ownerId={user.id} verified={user.mobile_verified} />}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="field">

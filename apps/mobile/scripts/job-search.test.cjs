@@ -26,7 +26,7 @@ function fixture({ locationGranted = false } = {}) {
     "expo-router": { useRouter: () => ({ push: (target) => navigation.push(target) }) },
     "expo-location": { Accuracy: { Low: 1 }, requestForegroundPermissionsAsync: async () => ({ granted: locationGranted }), getCurrentPositionAsync: async () => ({ coords: { latitude: 26.9124, longitude: 75.7873 } }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ bottom: 0 }) },
-    "@workisto/shared": { JOB_TYPES: ["full_time", "part_time"] },
+    "@workisto/shared": { JOB_TYPES: ["full_time", "part_time"], JOINING_URGENCIES: ["immediate"], joiningLabels: { immediate: { en: "Immediate", hi: "तुरंत" } } },
     "@tanstack/react-query": {
       useQuery: () => ({ data: { sectors: [], categories: [] }, isPending: false }),
       useInfiniteQuery: ({ queryKey }) => { applied = queryKey[1]; return { data: { pages: [{ jobs: [], total: 0 }] }, refetch: () => { refreshes++; } }; },
@@ -131,4 +131,11 @@ test("salary range preserves invalid input and applies after correction", () => 
   app.edit("Maximum salary (₹)", "25000"); app.search();
   assert.equal(app.filters.salary, "20000");
   assert.equal(app.filters.salaryMax, "25000");
+});
+
+test("joining urgency combines with role and resets with other filters", () => {
+  const app = fixture();
+  app.edit(app.text.role, "Driver"); app.openFilters(); app.sort("Immediate"); app.search();
+  assert.equal(app.filters.urgency, "immediate"); assert.equal(app.filters.role, "Driver");
+  app.select(app.text.clear); assert.equal(app.filters.urgency, undefined);
 });

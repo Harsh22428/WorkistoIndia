@@ -7,6 +7,7 @@ import { useRouter, useParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
 import { RemoteJobFields } from "@/components/RemoteJobFields";
+import { JoiningUrgencyField } from "@/components/JoiningUrgencyField";
 import { ContractFields } from "@/components/ContractFields";
 import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -87,6 +88,7 @@ export default function EditJob() {
         ? job.skills_required
         : (job.skills_required ? String(job.skills_required).split(",").map((s: string) => s.trim()).filter(Boolean) : []),
       location: job.location ?? "",
+      joining_urgency: job.joining_urgency,
       job_type: job.job_type ?? "full_time",
       sector_id: job.sector_id ?? null,
       category_id: job.category_id ?? null,
@@ -274,6 +276,7 @@ export default function EditJob() {
 
           {/* Walk-in specific fields */}
           {f.job_type === "contract" && <label className="block">Pay frequency<select className="input" value={f.salary_period} onChange={e => setF({ ...f, salary_period: e.target.value })}><option value="monthly">Monthly</option><option value="daily">Daily</option></select></label>}
+          <JoiningUrgencyField value={f.joining_urgency} onChange={value => setF({ ...f, joining_urgency: value || null })} />
           {f.job_type === "contract" && <ContractFields terms={f.contract_terms ?? {}} onChange={contract_terms => setF({ ...f, contract_terms })} />}
           {f.job_type === "walk_in" && (
             <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 space-y-4">
