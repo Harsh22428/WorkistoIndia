@@ -2,7 +2,7 @@
 "use client";
 import { useState, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api, apiForm } from "@/lib/api";
+import { api, apiErrorMessage, apiForm } from "@/lib/api";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -36,6 +36,8 @@ export default function ResumePage() {
     if (file.size > MAX_SIZE) { setFileError("Resume must be 10 MB or smaller."); return; }
     upload.mutate(file);
   };
+  const rewards = useQuery({ queryKey: ["candidate-share-rewards"], queryFn: () => api("/api/candidate/share-rewards") });
+  const preview = useMutation({ mutationFn: () => api("/api/candidate/generate-resume", { method: "POST", body: JSON.stringify({ template: tpl, preview: true }) }) });
   const generate = useMutation({ mutationFn: () => api("/api/candidate/generate-resume", { method: "POST", body: JSON.stringify({ template: tpl }) }), onSuccess: () => refetch() });
 
   return (
@@ -78,7 +80,7 @@ export default function ResumePage() {
                 {TEMPLATES.map((t) => {
                   const active = tpl === t.v;
                   return (
-                    <button key={t.v} type="button" onClick={() => setTpl(t.v)} className={`relative rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 hover:border-ink-200"}`}>
+                    <button key={t.v} type="button" disabled={preview.isPending || generate.isPending} onClick={() => { setTpl(t.v); preview.reset(); generate.reset(); }} className={`relative rounded-2xl border p-3 text-left transition ${active ? "border-brand bg-brand-50" : "border-ink-100 hover:border-ink-200"}`}>
                       <div className="aspect-[3/4] overflow-hidden rounded-lg border border-ink-100 bg-white">
                         <div className={`h-full w-full ${t.v === "modern" ? "bg-gradient-to-r from-brand-100 via-white to-white" : t.v === "corporate" ? "bg-[linear-gradient(to_right,#1e293b_25%,white_25%)]" : "bg-white"}`}>
                           <div className="space-y-1 p-3">
@@ -100,8 +102,13 @@ export default function ResumePage() {
                 })}
               </div>
             </div>
-            <Button onClick={() => generate.mutate()} loading={generate.isPending} leftIcon={<Icon.Sparkles size={14} />}>Generate PDF</Button>
-            {generate.isError && <p className="text-sm text-danger-600">Couldn&apos;t generate the PDF. Try again.</p>}
+            <Button onClick={() => preview.mutate()} loading={preview.isPending}>Preview resume</Button>
+            {preview.isError && <p role="alert" className="text-sm text-danger-600">{apiErrorMessage(preview.error)}</p>}
+            {preview.data?.image && <img alt="Your resume preview" src={preview.data.image} className="w-full" />}
+            {rewards.isError && <Button onClick={() => void rewards.refetch()}>Retry referral status</Button>}
+            {rewards.data && !rewards.data.resume_unlocked && <p>PDF download unlocks at five qualified referrals. Your progress is {rewards.data.qualified}/5.</p>}
+            <Button disabled={!rewards.data?.resume_unlocked} onClick={() => generate.mutate()} loading={generate.isPending} leftIcon={<Icon.Sparkles size={14} />}>Generate PDF</Button>
+            {generate.isError && <p role="alert" className="text-sm text-danger-600">{apiErrorMessage(generate.error)}</p>}
             {generate.data?.url && (
               <a className="link inline-flex items-center gap-1 text-sm" href={generate.data.url} target="_blank" rel="noreferrer">
                 <Icon.Download size={14} /> Download generated PDF

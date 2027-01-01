@@ -1,6 +1,6 @@
 import cron from "node-cron";
 import { supabaseAdmin } from "../lib/supabase";
-import { sendTemplated } from "../services/notifications";
+import { runNotificationFollowups, sendPush, sendTemplated } from "../services/notifications";
 import { dayDigest, DIGEST_COLUMNS } from "../lib/activityDigest";
 import { listFlaggedPartners } from "../services/anomaly";
 import { cleanupExpiredOtps } from "../services/otp";
@@ -13,6 +13,9 @@ import { whatsappDailyAlertCron } from "../services/whatsappBot";
 const ACTIVITY_RETAIN_MONTHS = 6;
 
 export function startCron() {
+  cron.schedule("* * * * *", () => runCronByKey("interview_reminders").catch(console.error));
+  cron.schedule("15 * * * *", () => runCronByKey("application_waiting_reminders").catch(console.error));
+  cron.schedule("* * * * *", () => runCronByKey("notification_followups").catch(console.error));
   // 8.1 hourly job alert
   cron.schedule("0 * * * *", () => runCronByKey("job_alert").catch(console.error));
   // 8.2 daily boost expiry at midnight
@@ -39,6 +42,21 @@ export function startCron() {
 
 export async function runCronByKey(key: string) {
   switch (key) {
+    case "application_waiting_reminders": {
+      const { data, error } = await supabaseAdmin().rpc("create_application_waiting_reminders");
+      if (error) throw error;
+      return { reminders: data };
+    }
+    case "notification_followups": return runNotificationFollowups();
+    case "interview_reminders": {
+      const { data, error } = await supabaseAdmin().rpc("create_due_interview_reminders");
+      if (error) throw error;
+      for (const reminder of data ?? []) {
+        await sendPush(reminder.recipient_id, reminder.title, reminder.body,
+          { template: "interview_reminder", notification_id: String(reminder.notification_id) }, reminder.locale);
+      }
+      return { reminders: data?.length ?? 0 };
+    }
     case "job_alert": return jobAlertCron();
     case "boost_expiry": return boostExpiryCron();
     case "employer_inactivity": return employerInactivityCron();

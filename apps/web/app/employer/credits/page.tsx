@@ -19,7 +19,7 @@ type Plan = {
 
 type RedeemOption = { plan_id: number; name: string; tier: string; cost_credits: number; duration?: number | null };
 
-const TIER_ORDER = ["free", "basic", "standard", "most_popular", "smart", "corporate", "assisted"];
+const TIER_ORDER = ["free", "basic", "premium_post", "standard", "most_popular", "smart", "corporate", "assisted"];
 
 function formatDate(iso?: string | null) {
   if (!iso) return null;

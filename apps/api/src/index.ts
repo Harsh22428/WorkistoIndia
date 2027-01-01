@@ -26,7 +26,11 @@ app.use(
     },
   }),
 );
-app.use(morgan("tiny"));
+morgan.token("safe-url", (req) => {
+  const url = req.url ?? "";
+  return url.startsWith("/api/jobs?") ? "/api/jobs" : url;
+});
+app.use(morgan(":method :safe-url :status :res[content-length] - :response-time ms"));
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "workisto-api" }));
 

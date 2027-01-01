@@ -33,7 +33,7 @@ const notoDeva = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: "WorkistoIndia Staffing — Jobs for India",
+  title: "Jobodaya Staffing — Jobs for India",
   description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
   icons: {
     icon: "/logo.png",
@@ -41,14 +41,14 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "WorkistoIndia Staffing — Jobs for India",
+    title: "Jobodaya Staffing — Jobs for India",
     description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
     images: [{ url: "/logo.png" }],
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: "WorkistoIndia Staffing — Jobs for India",
+    title: "Jobodaya Staffing — Jobs for India",
     description: "AI-powered job portal with ATS resume tools, employer hiring, and partner commissions.",
     images: ["/logo.png"],
   },

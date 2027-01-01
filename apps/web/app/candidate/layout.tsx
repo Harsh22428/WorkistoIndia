@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 const NAV: NavItem[] = [
   { href: "/candidate", label: "Dashboard", labelKey: "dashboard", icon: <Icon.Sparkles size={16} />, group: "Main" },
   { href: "/candidate/profile", label: "Profile", labelKey: "profile", icon: <Icon.Users size={16} />, group: "Main" },
+  { href: "/mitra/enrollment", label: "Jobodaya Mitra", icon: <Icon.ShieldCheck size={16} />, group: "Main" },
   { href: "/candidate/resume", label: "Resume", labelKey: "resume", icon: <Icon.Document size={16} />, group: "Main" },
   { href: "/candidate/analyzer", label: "Resume Analyzer", labelKey: "analyzer", icon: <Icon.TrendingUp size={16} />, group: "Tools" },
   { href: "/candidate/recommended", label: "Recommended Jobs", labelKey: "recommended", icon: <Icon.Briefcase size={16} />, group: "Jobs" },

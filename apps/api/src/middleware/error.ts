@@ -14,6 +14,10 @@ export function errorHandler(err: any, _req: Request, res: Response, _next: Next
   if (err instanceof HttpError) {
     return res.status(err.status).json({ error: err.message, meta: err.meta });
   }
+  if (process.env.NODE_ENV === "production") {
+    console.error("api_unexpected_error", { method: _req.method, base: _req.baseUrl, route: _req.route?.path, code: err?.code });
+    return res.status(500).json({ error: "internal_error" });
+  }
   console.error(err);
   res.status(500).json({ error: "internal_error", message: err?.message });
 }

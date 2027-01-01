@@ -1,4 +1,4 @@
-# Deploying WorkistoIndia to DigitalOcean App Platform
+# Deploying Jobodaya to DigitalOcean App Platform
 
 One app, one domain, auto-deploy on every push to **`main`**. A pre-deploy job
 runs DB migrations before the new code goes live.

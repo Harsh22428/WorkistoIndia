@@ -1,9 +1,14 @@
 // Screen 18 — Post Job (with Sector → Category → Role picker)
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiErrorMessage } from "@/lib/api";
+import { RemoteJobFields } from "@/components/RemoteJobFields";
+import { joiningLabels, type JoiningUrgency, contractFacts, remoteFields } from "@workisto/shared";
+import { JoiningUrgencyField } from "@/components/JoiningUrgencyField";
+import { ContractFields } from "@/components/ContractFields";
+import { ScreeningQuestionsEditor } from "@/components/ScreeningQuestionsEditor";
 import { usePaymentFlow } from "@/hooks/usePaymentFlow";
 import { StateCityFields } from "@/components/StateCityFields";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -70,7 +75,7 @@ export default function PostJob() {
   });
 
   const [f, setF] = useState<any>({
-    job_title: "", job_description: "",
+    job_title: "", job_description: "", screening_questions: [],
     salary_min: 0, salary_max: 0, salary_period: "monthly",
     experience_type: "experienced",
     exp_min_years: 0, exp_min_months: 0, exp_max_years: 0, exp_max_months: 0,
@@ -87,6 +92,13 @@ export default function PostJob() {
     walkin_start_date: "", walkin_end_date: "", walkin_start_time: "",
     walkin_end_time: "", walkin_venue: "", walkin_contact_name: "", walkin_contact_phone: "",
   });
+  const [preview, setPreview] = useState(false);
+  const sending = useRef(false);
+  const previewTitle = useRef<HTMLHeadingElement>(null);
+  const reviewButton = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preview) previewTitle.current?.focus();
+  }, [preview]);
   const [err, setErr] = useState("");
   const [skillInput, setSkillInput] = useState("");
   const [reqInput, setReqInput] = useState("");
@@ -221,6 +233,9 @@ export default function PostJob() {
     const location = [f.area_address, f.city, f.state].map((p) => String(p || "").trim()).filter(Boolean).join(", ");
     return {
       ...f,
+      remote_details: f.work_mode === "wfh" ? f.remote_details : null,
+      contract_terms: f.job_type === "contract" ? f.contract_terms : null,
+      screening_questions: f.job_type === "walk_in" ? [] : f.screening_questions,
       location,
       salary_min: Number(f.salary_min) || 0,
       salary_max: Number(f.salary_max) || 0,
@@ -244,8 +259,8 @@ export default function PostJob() {
       method: "POST",
       body: JSON.stringify(buildPayload()),
     }),
-    onSuccess: () => router.push("/employer/jobs?posted=1"),
-    onError: (e: any) => setErr(apiErrorMessage(e)),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["emp-entitlements"] }); void qc.invalidateQueries({ queryKey: ["emp-jobs"] }); router.push("/employer/jobs?posted=1"); },
+    onError: (e: any) => { sending.current = false; setErr(apiErrorMessage(e)); },
   });
 
   // After a plan is acquired from the interstitial, refresh entitlements and
@@ -257,7 +272,7 @@ export default function PostJob() {
     await qc.invalidateQueries({ queryKey: ["emp-entitlements"] });
     setShowPlans(false);
     setErr("");
-    if (mode === "publish") post.mutate();
+    if (mode === "publish") sendPost();
   }
 
   const activateFree = useMutation({
@@ -290,18 +305,73 @@ export default function PostJob() {
       return;
     }
     setErr("");
-    // No posting capacity (no plan / out of posts / expired) → surface the
-    // "Buy a plan" step. The filled form stays intact behind it.
-    if (!canPost) { setPlansMode("publish"); setShowPlans(true); return; }
+    setPreview(true);
+  }
+
+  function sendPost() {
+    if (sending.current) return;
+    sending.current = true;
     post.mutate();
   }
 
-  const salaryUnit = f.salary_period === "yearly" ? "₹/yr" : "₹/month";
+  function confirmPost() {
+    setErr("");
+    // No posting capacity (no plan / out of posts / expired) → surface the
+    // "Buy a plan" step. The filled form stays intact behind it.
+    if (!canPost) { setPlansMode("publish"); setShowPlans(true); return; }
+    sendPost();
+  }
+
+  const salaryUnit = f.salary_period === "yearly" ? "₹/yr" : f.salary_period === "daily" ? "₹/day" : "₹/month";
   const benefits: string[] = Array.isArray(f.benefits) ? f.benefits : [];
   const requirements: string[] = Array.isArray(f.joining_requirements) ? f.joining_requirements : [];
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+      {preview && <section className="lg:col-span-2 mx-auto w-full max-w-3xl">
+        <Card>
+          <h1 className="text-2xl font-bold" tabIndex={-1} ref={previewTitle}>Candidate preview</h1>
+          <article className="my-5 space-y-4 rounded-xl border border-ink-200 p-5">
+            <h2 className="break-words text-xl font-semibold">{f.job_title}</h2>
+            <p>{[f.area_address, f.city, f.state].filter(Boolean).join(", ")}</p>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {[
+                ["Salary", [f.salary_min, f.salary_max].some(Number) ? `INR ${Number(f.salary_min).toLocaleString("en-IN")} - INR ${Number(f.salary_max).toLocaleString("en-IN")} / ${f.salary_period === "yearly" ? "year" : f.salary_period === "daily" ? "day" : "month"}` : "Unspecified"],
+                ["Joining urgency", joiningLabels[f.joining_urgency as JoiningUrgency]?.en],
+                ["Job type", JOB_TYPES.find(t => t.v === f.job_type)?.l],
+                ["Work mode", WORK_MODES.find(t => t.v === f.work_mode)?.l],
+                ["Experience", EXPERIENCE_TYPES.find(t => t.v === f.experience_type)?.l],
+                ...(f.work_mode === "wfh" && f.remote_details ? remoteFields(f.remote_details).map(({ key, label }) => [label, f.remote_details[key]]) : []),
+                ["Openings", f.vacancies],
+                ["Shift", [f.shift_start, f.shift_end].filter(Boolean).join(" - ")],
+                ["Working days", f.working_days],
+                ["Weekly off", f.weekly_off],
+                ["Required skills", f.skills_required.join(", ")],
+                ["Benefits", benefits.join(", ")],
+                ["Joining requirements", requirements.join(", ")],
+                ["Security deposit", f.has_deposit ? [`INR ${f.deposit_amount}`, DEPOSIT_TIMINGS.find(t => t.v === f.deposit_timing)?.l, f.deposit_reason].filter(Boolean).join(" - ") : ""],
+                ...(f.job_type === "contract" && f.contract_terms ? contractFacts(f.contract_terms) : []),
+                ...(f.job_type === "walk_in" ? [
+                  ["Walk-in dates", [f.walkin_start_date, f.walkin_end_date].filter(Boolean).join(" - ")],
+                  ["Walk-in hours", [f.walkin_start_time, f.walkin_end_time].filter(Boolean).join(" - ")],
+                  ["Venue", f.walkin_venue],
+                  ["Contact", [f.walkin_contact_name, f.walkin_contact_phone].filter(Boolean).join(" - ")],
+                ] : []),
+              ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt className="text-sm text-ink-600">{label}</dt><dd className="break-words">{value}</dd></div>)}
+            </dl>
+            <p className="whitespace-pre-wrap break-words">{f.job_description}</p>
+            {f.job_type !== "walk_in" && f.screening_questions.length > 0 && <div><h3 className="font-semibold">Application questions</h3>
+              <ol className="list-decimal pl-5">{f.screening_questions.map((q: { id: string; prompt: string; required: boolean }) => <li key={q.id}>{q.prompt} ({q.required ? "required" : "optional"})</li>)}</ol>
+            </div>}
+          </article>
+          {err && <p role="alert" className="mb-3 text-danger-600">{err}</p>}
+          <div className="flex flex-wrap gap-3">
+            <Button type="button" loading={post.isPending} disabled={post.isSuccess || ent.isLoading} onClick={confirmPost}>{canPost ? "Submit job for approval" : "Choose a plan to submit"}</Button>
+            <Button type="button" variant="outline" disabled={post.isPending || post.isSuccess} onClick={() => { setPreview(false); setErr(""); requestAnimationFrame(() => reviewButton.current?.querySelector("button")?.focus()); }}>Edit details</Button>
+          </div>
+        </Card>
+      </section>}
+      <div className={preview ? "hidden" : "contents"}>
       {/* Explore plans — lets employers buy a plan up-front, before filling in
           the job. Spans both columns so it sits above the form + sidebar. */}
       <div className="lg:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50/60 p-4 md:p-5">
@@ -312,7 +382,7 @@ export default function PostJob() {
             <p className="text-sm text-ink-600">
               {canPost
                 ? "You're ready to post. Explore plans anytime to add more posts or upgrade."
-                : "Pick a plan first so your job publishes the moment you hit Publish."}
+                : "You can choose your plan after reviewing the job."}
             </p>
           </div>
         </div>
@@ -419,6 +489,9 @@ export default function PostJob() {
             <p className="help">At least 20 characters — describe the role, responsibilities, and ideal candidate.</p>
           </div>
 
+          {f.work_mode === "wfh" && <RemoteJobFields value={f.remote_details ?? {}} onChange={remote_details => setF({ ...f, remote_details })} />}
+          {f.job_type !== "walk_in" && <ScreeningQuestionsEditor questions={f.screening_questions} onChange={(screening_questions) => setF({ ...f, screening_questions })} />}
+
           {/* Openings & work mode */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="field">
@@ -464,7 +537,7 @@ export default function PostJob() {
             <div className="flex items-center justify-between">
               <label className="label mb-0">Salary</label>
               <div className="flex gap-1.5">
-                {[{ v: "monthly", l: "Monthly" }, { v: "yearly", l: "Yearly" }].map((p) => (
+                {[{ v: "monthly", l: "Monthly" }, f.job_type === "contract" ? { v: "daily", l: "Daily" } : { v: "yearly", l: "Yearly" }].map((p) => (
                   <button key={p.v} type="button" onClick={() => setF({ ...f, salary_period: p.v })} className={`rounded-full px-3 py-1 text-xs font-semibold ${f.salary_period === p.v ? "bg-brand text-white" : "bg-ink-100 text-ink-600"}`}>{p.l}</button>
                 ))}
               </div>
@@ -651,12 +724,14 @@ export default function PostJob() {
             <label className="label">Type of role</label>
             <div className="flex flex-wrap gap-2">
               {JOB_TYPES.map((t) => (
-                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
+                <button key={t.v} type="button" onClick={() => setF({ ...f, job_type: t.v, salary_period: t.v === "contract" && f.salary_period === "yearly" || t.v !== "contract" && f.salary_period === "daily" ? "monthly" : f.salary_period })} className={f.job_type === t.v ? "chip-active" : "chip"}>{t.l}</button>
               ))}
             </div>
           </div>
 
           {/* Walk-in specific fields */}
+          <JoiningUrgencyField value={f.joining_urgency} onChange={value => setF({ ...f, joining_urgency: value || null })} />
+          {f.job_type === "contract" && <ContractFields terms={f.contract_terms ?? {}} onChange={contract_terms => setF({ ...f, contract_terms })} />}
           {f.job_type === "walk_in" && (
             <div className="rounded-2xl border-2 border-violet-200 bg-violet-50/60 p-5 space-y-4">
               <div className="flex items-center gap-2 text-violet-800 font-semibold">
@@ -708,9 +783,9 @@ export default function PostJob() {
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
+          <div ref={reviewButton} className="flex flex-wrap gap-2">
             <Button type="submit" loading={post.isPending} rightIcon={<Icon.ArrowRight size={14} />}>
-              {canPost ? "Publish job" : "Continue to plans"}
+              Review job
             </Button>
             <Button type="button" variant="ghost" onClick={() => router.back()}>Cancel</Button>
           </div>
@@ -752,6 +827,7 @@ export default function PostJob() {
           </div>
         </Card>
       </aside>
+      </div>
 
       {/* "Buy a plan for better job posting" interstitial */}
       {showPlans && (

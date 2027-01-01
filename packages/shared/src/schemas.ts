@@ -1,17 +1,11 @@
+import { RemoteJobSchema } from "./remoteJob";
 import { z } from "zod";
 import { normalizeIndianMobile } from "./phone";
 import {
-  ROLES,
   SIGNUP_ROLES,
-  APPLICATION_STATUSES,
-  JOB_TYPES,
-  JOB_STATUSES,
-  VERIFICATION_STATUSES,
+  JOB_TYPES, JOINING_URGENCIES,
   PAYMENT_TYPES,
-  NOTIFICATION_TYPES,
   FEATURE_TYPES,
-  COMMISSION_EVENTS,
-  PLAN_TYPES,
   LOCALES,
   WORK_MODES,
   SALARY_PERIODS,
@@ -338,6 +332,22 @@ export const EmployerProfileSchema = z.object({
 export type EmployerProfileInput = z.infer<typeof EmployerProfileSchema>;
 
 // -------- Job --------
+export const ScreeningQuestionSchema = z.object({
+  id: z.string().uuid(),
+  prompt: z.string().trim().min(3).max(240),
+  required: z.boolean(),
+});
+export type ScreeningQuestion = z.infer<typeof ScreeningQuestionSchema>;
+
+const ScreeningQuestionsSchema = z.array(ScreeningQuestionSchema).max(8).refine(
+  (items) => new Set(items.map((item) => item.id)).size === items.length, "Each screening question must have a unique ID",
+);
+
+export const ApplyForJobSchema = z.object({
+  job_id: z.number().int().positive().safe(),
+  screening_version: z.number().int().nonnegative().optional(),
+  answers: z.array(z.object({ question_id: z.string().uuid(), answer: z.string().trim().min(1).max(500) })).max(8).default([]),
+});
 // Optional DATE/TIME field: empty HTML inputs send "" which Postgres can't cast
 // to date/time — normalize "" (and undefined) to null before validation.
 const optionalDateTime = z.preprocess(
@@ -352,9 +362,13 @@ const optionalDateTime = z.preprocess(
 const optionalText = (max: number) =>
   z.preprocess((v) => (v === "" || v == null ? null : v), z.string().max(max).nullable().optional());
 
+import { ContractTermsSchema } from "./contract";
+
 export const JobBaseSchema = z.object({
+  contract_terms: ContractTermsSchema.nullish(),
   job_title: z.string().min(3),
   job_description: z.string().min(20),
+  screening_questions: ScreeningQuestionsSchema.optional(),
   salary_min: z.number().int().min(0),
   salary_max: z.number().int().min(0),
   // Monthly by default (Pricing/UX 0021). Existing rows are 'yearly'.
@@ -372,11 +386,13 @@ export const JobBaseSchema = z.object({
   area_address: optionalText(300),
   city: optionalText(120),
   state: optionalText(120),
+  joining_urgency: z.enum(JOINING_URGENCIES).nullish(),
   job_type: z.enum(JOB_TYPES),
   // Number of openings for this role.
   vacancies: z.number().int().min(1).max(9999).default(1),
   // Where the work happens.
   work_mode: z.enum(WORK_MODES).default("onsite"),
+  remote_details: RemoteJobSchema.nullish(),
   // Incentives / extra benefits (e.g. "Food", "Insurance", "Accommodation").
   benefits: z.array(z.string()).default([]),
   // Job timing + week structure.
@@ -409,6 +425,8 @@ export const JobBaseSchema = z.object({
 // a security deposit must say how much and when. Used for CREATE (and UPDATE).
 const walkinRefine = (
   data: {
+    work_mode?: string;
+    remote_details?: unknown;
     job_type?: string;
     walkin_start_date?: string | null;
     walkin_venue?: string | null;
@@ -418,6 +436,10 @@ const walkinRefine = (
   },
   ctx: z.RefinementCtx,
 ) => {
+  if (data.work_mode === "wfh" && !data.remote_details)
+    ctx.addIssue({ code: "custom", path: ["remote_details"], message: "Complete the work from home requirements." });
+  if (data.remote_details && data.work_mode !== "wfh")
+    ctx.addIssue({ code: "custom", path: ["work_mode"], message: "Select work from home to supply remote details." });
   if (data.job_type === "walk_in") {
     if (!data.walkin_start_date) ctx.addIssue({ code: "custom", path: ["walkin_start_date"], message: "Walk-in start date is required" });
     if (!data.walkin_venue) ctx.addIssue({ code: "custom", path: ["walkin_venue"], message: "Walk-in venue is required" });
@@ -428,30 +450,52 @@ const walkinRefine = (
   }
 };
 
-export const JobSchema = JobBaseSchema.superRefine(walkinRefine);
+const contractRefine = (job: Partial<z.infer<typeof JobBaseSchema>>, ctx: z.RefinementCtx) => {
+  if (job.job_type === "contract") {
+    if ("contract_terms" in job && !job.contract_terms) ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Complete the contract terms." });
+    if (job.salary_period === "yearly"
+      || (job.salary_min !== undefined && job.salary_min <= 0)
+      || (job.salary_min !== undefined && job.salary_max !== undefined && job.salary_max < job.salary_min)) {
+      ctx.addIssue({ code: "custom", path: ["salary_min"], message: "Provide a positive monthly or daily salary range." });
+    }
+  } else if (job.job_type !== undefined && (job.contract_terms || job.salary_period === "daily")) {
+    ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Daily pay and contract terms require a contract job." });
+  }
+};
+
+export const JobSchema = JobBaseSchema.superRefine(walkinRefine).superRefine((job, ctx) => {
+  if (job.job_type === "contract" && !job.contract_terms) {
+    ctx.addIssue({ code: "custom", path: ["contract_terms"], message: "Complete the contract terms." });
+  }
+  contractRefine(job, ctx);
+});
 export type JobInput = z.infer<typeof JobSchema>;
 
 // Partial schema for PUT/PATCH /jobs/:id. Only the provided fields are validated,
-// and the walk-in rule still fires if job_type is being set to 'walk_in'.
-export const JobUpdateSchema = JobBaseSchema.partial().superRefine(walkinRefine);
+// and walk-in / contract cross-field rules still fire when relevant fields are present.
+export const JobUpdateSchema = JobBaseSchema.partial().superRefine(walkinRefine).superRefine(contractRefine);
 export type JobUpdateInput = z.infer<typeof JobUpdateSchema>;
 
 export const JobSearchSchema = z.object({
   q: z.string().optional(),
   location: z.string().optional(),
-  salary_min: z.coerce.number().optional(),
-  salary_max: z.coerce.number().optional(),
+  salary_min: z.coerce.number().finite().nonnegative().optional(),
+  salary_max: z.coerce.number().finite().nonnegative().optional(),
   experience: z.coerce.number().optional(),
+  joining_urgency: z.enum(JOINING_URGENCIES).optional(),
   job_type: z.enum(JOB_TYPES).optional(),
   sector: z.string().optional(),    // sector slug
   category: z.string().optional(),  // category slug
   // Near Me
-  lat: z.coerce.number().optional(),
-  lng: z.coerce.number().optional(),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
   radius_km: z.coerce.number().min(1).max(200).default(25),
   sort: z.enum(["recent", "salary_desc", "salary_asc", "nearest"]).default("recent"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+}).refine(({ salary_min, salary_max }) => salary_min == null || salary_max == null || salary_min <= salary_max, {
+  message: "Maximum salary must be at least the minimum salary.",
+  path: ["salary_max"],
 });
 
 // -------- Applications --------
@@ -459,12 +503,21 @@ export const ApplicationActionSchema = z.object({
   application_id: z.number().int(),
 });
 export const ScheduleInterviewSchema = z.object({
-  candidate_id: z.number().int(),
-  application_id: z.number().int(),
-  date: z.string(), // ISO datetime
+  candidate_id: z.number().int().optional(), // accepted from older clients; server derives it from the application
+  application_id: z.number().int().positive().safe(),
+  date: z.string().refine((value) => Number.isFinite(Date.parse(value)), "Invalid interview date"),
   mode: z.enum(["online", "offline", "phone"]),
-  location: z.string().optional(),
-  link: optionalUrl,
+  location: z.string().max(500).optional(),
+  link: optionalUrl.refine((value) => {
+    if (!value) return true;
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch { return false; }
+  }, "Use an HTTPS meeting link"),
+  documents_to_bring: z.array(z.string().trim().min(1).max(120)).max(15).default([]),
+  instructions: z.string().trim().max(2000).optional(),
+  share_contact: z.boolean().default(false),
 });
 
 // -------- Entitlements (Pricing v2) --------

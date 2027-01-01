@@ -11,6 +11,7 @@ export type JobCardData = {
   company_name?: string;
   location?: string;
   job_type?: string;
+  contract_terms?: { months: number } | null;
   salary_min?: number;
   salary_max?: number;
   salary_period?: string;
@@ -34,7 +35,7 @@ export type JobCardData = {
 function fmtSalary(min?: number, max?: number, period?: string) {
   if (!min && !max) return "Salary not disclosed";
   const f = (n: number) => n >= 100000 ? `${(n / 100000).toFixed(1)}L` : `${Math.round(n / 1000)}k`;
-  const suffix = period === "yearly" ? "/yr" : "/mo";
+  const suffix = period === "yearly" ? "/yr" : period === "daily" ? "/day" : "/mo";
   const range = min && max ? `₹${f(min)} – ${f(max)}` : `₹${f((min ?? max)!)}`;
   return `${range}${suffix}`;
 }
@@ -120,7 +121,7 @@ export function JobCard({ job, compact }: { job: JobCardData; compact?: boolean 
               <Icon.MapPin size={11} /> ~{job.distance_km < 1 ? "<1" : job.distance_km.toFixed(1)} km
             </span>
           )}
-          {!isWalkin && job.job_type && <span className="inline-flex items-center gap-1.5"><Icon.Briefcase size={14} /> {job.job_type.replace(/_/g, " ")}</span>}
+          {!isWalkin && job.job_type && <span className="inline-flex items-center gap-1.5"><Icon.Briefcase size={14} /> {job.job_type.replace(/_/g, " ")}{job.contract_terms && ` · ${job.contract_terms.months} mo`}</span>}
           {job.work_mode && job.work_mode !== "onsite" && <span className="inline-flex items-center gap-1.5"><Icon.MapPin size={14} /> {WORK_MODE_LABEL[job.work_mode] ?? job.work_mode}</span>}
           {(job.salary_min || job.salary_max) && <span className="inline-flex items-center gap-1.5"><Icon.Coins size={14} /> {fmtSalary(job.salary_min, job.salary_max, job.salary_period)}</span>}
           {typeof job.experience_required === "number" && <span className="inline-flex items-center gap-1.5"><Icon.TrendingUp size={14} /> {job.experience_required}+ yrs</span>}

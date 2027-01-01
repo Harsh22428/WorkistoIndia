@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { supabaseAdmin } from "../lib/supabase";
 import { JobSearchSchema } from "@workisto/shared";
-import { haversineKm } from "../services/geocode";
 import { HttpError } from "../middleware/error";
+import { publishedWalkInFilter } from "../services/jobPublication";
 
 const r = Router();
 
@@ -170,24 +170,45 @@ r.get("/", async (req, res, next) => {
   try {
     const q = JobSearchSchema.parse(req.query);
     const admin = supabaseAdmin();
-    const today = new Date().toISOString().slice(0, 10);
-    let query = admin
+    const publicListings = (exact: boolean) => admin
       .from("jobs")
       .select(
         "*, employers(company_name, company_logo, verification_status), job_sectors(slug, name_en, icon), job_categories(slug, name_en)",
-        { count: "exact" }
+        exact ? { count: "exact" } : undefined,
       )
       .eq("status", "active")
       // Pricing v3: hide jobs whose employer's plan has lapsed.
       .eq("hidden_by_plan", false)
       // Exclude walk-ins whose end date has passed
-      .or(`job_type.neq.walk_in,walkin_end_date.gte.${today},walkin_end_date.is.null`);
+      .or(publishedWalkInFilter());
+
+    if (q.sort === "nearest" && q.lat != null && q.lng != null) {
+      const { data, error } = await admin.rpc("published_nearby_job_page", {
+        p_lat: q.lat, p_lng: q.lng, p_radius: q.radius_km, p_search: q.q || null, p_location: q.location || null,
+        p_salary_min: q.salary_min ?? null, p_salary_max: q.salary_max ?? null, p_experience: q.experience ?? null,
+        p_joining_urgency: q.joining_urgency ?? null, p_job_type: q.job_type ?? null, p_sector: q.sector || null, p_category: q.category || null, p_page: q.page, p_limit: q.limit,
+      });
+      if (error) throw error;
+      const nearby = data.jobs as { id: number; distance_km: number }[];
+      if (!nearby.length) { res.set("Cache-Control", "no-store").json({ jobs: [], total: data.total, page: q.page, limit: q.limit }); return; }
+      const listings = await publicListings(false).in("id", nearby.map((job) => job.id));
+      if (listings.error) throw listings.error;
+      const rows = new Map(listings.data.map((job) => [job.id, job]));
+      res.set("Cache-Control", "no-store").json({
+        jobs: nearby.flatMap(({ id, distance_km }) => { const job = rows.get(id); return job ? [{ ...job, distance_km }] : []; }),
+        total: data.total, page: q.page, limit: q.limit,
+      });
+      return;
+    }
+
+    let query = publicListings(true);
 
     if (q.q) query = query.ilike("job_title", `%${q.q}%`);
     if (q.location) query = query.ilike("location", `%${q.location}%`);
-    if (q.salary_min) query = query.gte("salary_max", q.salary_min);
-    if (q.salary_max) query = query.lte("salary_min", q.salary_max);
+    if (q.salary_min != null) query = query.gte("salary_max", q.salary_min);
+    if (q.salary_max != null) query = query.lte("salary_min", q.salary_max);
     if (q.experience !== undefined) query = query.lte("experience_required", q.experience);
+    if (q.joining_urgency) query = query.eq("joining_urgency", q.joining_urgency);
     if (q.job_type) query = query.eq("job_type", q.job_type);
 
     // Sector/category filter by slug (join via subquery)
@@ -202,33 +223,12 @@ r.get("/", async (req, res, next) => {
       else { res.json({ jobs: [], total: 0, page: q.page, limit: q.limit }); return; }
     }
 
-    // Near Me: fetch wider set, compute distance in-app, sort and paginate manually
-    if (q.sort === "nearest" && q.lat != null && q.lng != null) {
-      const { data: allJobs, error } = await query
-        .not("lat", "is", null)
-        .not("lng", "is", null)
-        .limit(500);
-      if (error) throw error;
-      const withDist = (allJobs ?? [])
-        .map((j: any) => ({ ...j, distance_km: haversineKm(q.lat!, q.lng!, j.lat, j.lng) }))
-        .filter((j: any) => j.distance_km <= q.radius_km)
-        .sort((a: any, b: any) => a.distance_km - b.distance_km);
-      const from = (q.page - 1) * q.limit;
-      res.json({
-        jobs: withDist.slice(from, from + q.limit),
-        total: withDist.length,
-        page: q.page,
-        limit: q.limit,
-      });
-      return;
-    }
-
     const from = (q.page - 1) * q.limit;
     let orderedQuery = query.range(from, from + q.limit - 1);
-    if (q.sort === "salary_desc") orderedQuery = orderedQuery.order("salary_max", { ascending: false });
+    if (q.sort === "salary_desc") orderedQuery = orderedQuery.order("salary_max", { ascending: false, nullsFirst: false });
     else if (q.sort === "salary_asc") orderedQuery = orderedQuery.order("salary_min", { ascending: true });
     else orderedQuery = orderedQuery.order("created_at", { ascending: false });
-    const { data, count, error } = await orderedQuery;
+    const { data, count, error } = await orderedQuery.order("id", { ascending: false });
     if (error) throw error;
     res.json({ jobs: data, total: count, page: q.page, limit: q.limit });
   } catch (e) { next(e); }
@@ -242,6 +242,7 @@ r.get("/featured", async (_req, res, next) => {
       .eq("status", "active")
       .eq("hidden_by_plan", false)
       .eq("featured_status", true)
+      .or(publishedWalkInFilter())
       .order("created_at", { ascending: false })
       .limit(12);
     if (error) throw error;
@@ -261,6 +262,7 @@ r.get("/:id", async (req, res, next) => {
       .eq("id", id)
       .eq("status", "active")
       .eq("hidden_by_plan", false)
+      .or(publishedWalkInFilter())
       .maybeSingle();
     if (error) throw error;
     if (!data) throw new HttpError(404, "job_not_found");

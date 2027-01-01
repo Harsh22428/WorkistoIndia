@@ -72,7 +72,7 @@ function formatJobList(jobs: any[], showWalkin = false): string {
 }
 
 const MENU =
-  `📋 *WorkistoIndia Bot*\n\n` +
+  `📋 *Jobodaya Bot*\n\n` +
   `Reply with:\n` +
   `• *JOB* — find jobs in your city\n` +
   `• *WALKIN* — walk-in drives near you\n` +
@@ -167,6 +167,14 @@ export async function handleIncoming(phone: string, text: string) {
       return;
     }
 
+    const posting = await admin.from("jobs").select("screening_questions").eq("id", selectedJobId).maybeSingle();
+    if (posting.error) throw posting.error;
+    if (posting.data?.screening_questions?.length) {
+      await replyWA(phone, "This job has screening questions. Open the listing on the Jobodaya website or app to complete your application.");
+      await resetSession(phone);
+      return;
+    }
+
     if (msg === "SKIP") {
       await admin.from("whatsapp_leads").insert({ phone, job_id: selectedJobId, city: context.city ?? null, source: "whatsapp_bot" });
       await replyWA(phone, `✅ Your interest has been recorded!\n\nThe employer may reach out directly. Type JOB to browse more.`);
@@ -181,16 +189,24 @@ export async function handleIncoming(phone: string, text: string) {
     }
 
     const [name, candidatePhone] = parts;
-    const { data: existingUser } = await admin.from("users").select("id").eq("mobile", candidatePhone).maybeSingle();
+    const { data: existingUser, error: userError } = await admin.from("users").select("id").eq("mobile", candidatePhone).eq("role", "candidate").maybeSingle();
+    if (userError) throw userError;
 
     if (existingUser) {
-      await admin.from("applications").insert({
-        candidate_id: existingUser.id,
-        job_id: selectedJobId,
-        application_status: "applied",
-        applied_date: new Date().toISOString(),
-        meta: { source: "whatsapp_bot" },
-      });
+      if (candidatePhone.replace(/\D/g, "") !== phone.replace(/\D/g, "")) {
+        await replyWA(phone, "Use the phone number for this WhatsApp account, or sign in to Jobodaya to apply.");
+        return;
+      }
+      const { data: applied, error } = await admin.rpc("apply_to_published_job", { p_job_id: selectedJobId, p_candidate_id: existingUser.id });
+      if (error) throw error;
+      if (!applied?.application) {
+        const message = applied?.error === "already_applied" ? "You have already applied to this job." :
+          applied?.error === "screening_changed" ? "Open the listing on Jobodaya to answer the screening questions and apply." :
+          "Your application could not be submitted. Open the listing on Jobodaya to check availability.";
+        await replyWA(phone, message);
+        await resetSession(phone);
+        return;
+      }
     } else {
       await admin.from("whatsapp_leads").insert({
         name,

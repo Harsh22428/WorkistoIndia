@@ -96,7 +96,10 @@ r.post("/post-job", async (req, res, next) => {
     const { data: job, error } = await admin.from("jobs").insert({
       employer_id: emp.id, ...input, status: "pending_approval",
     }).select().single();
-    if (error) throw new HttpError(400, error.message);
+    if (error) {
+      const capacityError = ["active_job_limit_reached", "plan_expired"].includes(error.message);
+      throw new HttpError(capacityError ? 402 : 400, error.message);
+    }
     try {
       await chargeEmployer(admin, emp.id, "job_post", job.id);
     } catch (chargeErr) {
@@ -199,10 +202,17 @@ r.post("/activate-free-plan", async (req, res, next) => {
 // leftover credits stay in the wallet.
 r.post("/redeem-referral", async (req, res, next) => {
   try {
-    const { tier } = z.object({ tier: z.enum(["standard", "most_popular", "smart", "corporate"]) }).parse(req.body);
+    const { tier } = z.object({ tier: z.enum(["premium_post", "standard", "most_popular", "smart", "corporate"]) }).parse(req.body);
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
     const cost = REFERRAL_REDEEM_COST[tier];
+    if (tier === "premium_post") {
+      const { data, error } = await admin.rpc("redeem_premium_post", { p_employer: emp.id });
+      if (error) throw error;
+      if (data == null) throw new HttpError(409, "premium_redemption_unavailable");
+      res.json({ ok: true, redeemed: tier, credits_spent: cost, referral_credits: data });
+      return;
+    }
     const balance = Number(emp.referral_credits ?? 0);
     if (balance < cost) throw new HttpError(402, "insufficient_referral_credits");
 
@@ -307,7 +317,17 @@ r.put("/jobs/:id", async (req, res, next) => {
     const input = JobUpdateSchema.parse(req.body);
     const emp = await myEmployer(req.user!.id);
     const admin = supabaseAdmin();
-    const { data } = await admin.from("jobs").update(input).eq("id", req.params.id).eq("employer_id", emp.id).select().single();
+    const resubmit = req.query.resubmit === "1";
+    let edit = admin.from("jobs").update(resubmit ? { ...input, status: "pending_approval", rejection_reason: null } : input)
+      .eq("id", req.params.id).eq("employer_id", emp.id);
+    edit = resubmit ? edit.eq("status", "closed").not("rejection_reason", "is", null) : edit.is("rejection_reason", null);
+    const { data, error } = await edit.select().single();
+    if (error) {
+      const code = error.code === "PGRST116" ? 404
+        : resubmit && /active_job_limit_reached|plan_expired/.test(error.message) ? 402
+        : 400;
+      throw new HttpError(code, error.code === "PGRST116" ? "Job not found" : error.message);
+    }
     if (input.location && data) {
       geocodeLocation(input.location).then((coords) => {
         if (coords) admin.from("jobs").update({ lat: coords.lat, lng: coords.lng }).eq("id", data.id);
@@ -336,8 +356,11 @@ r.put("/jobs/:id/close", async (req, res, next) => {
 r.get("/jobs", async (req, res, next) => {
   try {
     const emp = await myEmployer(req.user!.id);
-    const { data } = await supabaseAdmin().from("jobs").select("*").eq("employer_id", emp.id).order("created_at", { ascending: false });
-    res.json({ jobs: data });
+    const { data, error } = await supabaseAdmin().from("jobs")
+      .select("*, job_candidate_views(count)").eq("employer_id", emp.id).order("created_at", { ascending: false });
+    if (error) throw error;
+    const jobs = data.map(({ job_candidate_views, ...job }) => ({ ...job, candidate_view_count: job_candidate_views?.[0]?.count ?? 0 }));
+    res.json({ jobs });
   } catch (e) { next(e); }
 });
 
@@ -348,14 +371,15 @@ r.get("/applications/:job_id", async (req, res, next) => {
     // Verify job belongs to employer
     const { data: job } = await admin.from("jobs").select("id").eq("id", req.params.job_id).eq("employer_id", emp.id).single();
     if (!job) throw new HttpError(404, "job_not_found");
-    const { data } = await admin
+    const { data, error } = await admin
       .from("applications")
-      .select("*, users!applications_candidate_id_fkey(id, name, email, mobile), candidate_profiles:users!applications_candidate_id_fkey(candidate_profiles(*))")
+      .select("*, interviews(id,scheduled_at,attendance), users!applications_candidate_id_fkey(id, name, email, mobile), candidate_profiles:users!applications_candidate_id_fkey(candidate_profiles(*))")
       .eq("job_id", req.params.job_id)
       // Direct Shortlist Queue: premium applicants (priority=true) surface first.
       .order("priority", { ascending: false })
       .order("applied_date", { ascending: false });
 
+    if (error) throw error;
     // Contact details are PII. Reveal phone/email ONLY for candidates this
     // employer has paid to unlock; everyone else is masked. This is enforced
     // server-side so the frontend literally never receives locked data.
@@ -416,10 +440,32 @@ async function assertEmployerOwnsApplication(applicationId: number, employerId: 
 async function updateAppStatus(applicationId: number, status: string, employerId: number) {
   await assertEmployerOwnsApplication(applicationId, employerId);
   const admin = supabaseAdmin();
-  const { data } = await admin.from("applications").update({ application_status: status, updated_at: new Date().toISOString() }).eq("id", applicationId).select().single();
-  if (data) await notifyApplicationStatus(data.id, status);
+  const change = admin.from("applications").update({ application_status: status, updated_at: new Date().toISOString() }).eq("id", applicationId);
+  const { data, error } = await (status === "viewed" ? change.eq("application_status", "applied") : change.neq("application_status", status)).select().maybeSingle();
+  if (error) throw error;
+  if (data) await notifyApplicationStatus(data.id, status, {}, data.updated_at);
+  if (!data) {
+    const previous = await admin.from("applications").select("*").eq("id", applicationId).single();
+    if (previous.error) throw previous.error;
+    if (previous.data?.application_status === status) await notifyApplicationStatus(applicationId, status, {}, previous.data.updated_at);
+    return previous.data;
+  }
   return data;
 }
+
+r.post("/applications/:id/viewed", async (req, res, next) => {
+  try {
+    const { id } = z.object({ id: z.coerce.number().int().positive().safe() }).parse(req.params);
+    const employer = await myEmployer(req.user!.id);
+    const application = await updateAppStatus(id, "viewed", employer.id);
+    if (application?.candidate_id) {
+      const viewedOn = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const { error } = await supabaseAdmin().from("profile_views").upsert({ candidate_id: application.candidate_id, viewer_id: req.user!.id, viewed_on: viewedOn }, { onConflict: "candidate_id,viewer_id,viewed_on", ignoreDuplicates: true });
+      if (error) throw error;
+    }
+    res.json({ application });
+  } catch (error) { next(error); }
+});
 
 r.post("/shortlist", async (req, res, next) => {
   try { const { application_id } = ApplicationActionSchema.parse(req.body); const emp = await myEmployer(req.user!.id); res.json({ application: await updateAppStatus(application_id, "shortlisted", emp.id) }); } catch (e) { next(e); }
@@ -435,20 +481,25 @@ r.post("/schedule-interview", async (req, res, next) => {
   try {
     const input = ScheduleInterviewSchema.parse(req.body);
     const emp = await myEmployer(req.user!.id);
-    await assertEmployerOwnsApplication(input.application_id, emp.id);
     const admin = supabaseAdmin();
-    const { data } = await admin.from("interviews").insert({
-      application_id: input.application_id,
-      candidate_id: input.candidate_id,
-      scheduled_at: input.date,
-      mode: input.mode, location: input.location, link: input.link,
-    }).select().single();
-    await admin.from("applications").update({ application_status: "shortlisted" }).eq("id", input.application_id);
+    const scheduledAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(input.date) ? `${input.date}+05:30` : input.date;
+    const { data: result, error } = await admin.rpc("record_candidate_interview", {
+      p_employer_id: emp.id,
+      p_application_id: input.application_id,
+      p_details: { scheduled_at: scheduledAt, mode: input.mode, location: input.location || null, link: input.link, documents_to_bring: input.documents_to_bring, instructions: input.instructions, share_contact: input.share_contact },
+    });
+    if (error) throw error;
+    if (result?.error === "application_not_found") throw new HttpError(404, result.error);
+    if (result?.error === "application_not_eligible") throw new HttpError(409, result.error);
+    const data = result?.interview;
+    if (!data) throw new Error("record_candidate_interview returned no interview");
+    if (result.shortlisted_at) {
+      await notifyApplicationStatus(input.application_id, "shortlisted", {}, result.shortlisted_at);
+    }
     // Store the full interview details in the notification meta so the candidate
     // can open it and actually reach the interview (join link / venue / mode).
     const modeLabel = input.mode === "online" ? "Online" : input.mode === "phone" ? "Phone call" : "In-person";
-    let whenLabel = input.date;
-    try { whenLabel = new Date(input.date).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }); } catch { /* keep raw */ }
+    const whenLabel = new Date(data.scheduled_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
     const details = [modeLabel, input.location, input.link].filter(Boolean).join(" · ");
     await notifyApplicationStatus(input.application_id, "interview", {
       date: whenLabel,
@@ -458,9 +509,26 @@ r.post("/schedule-interview", async (req, res, next) => {
       link: input.link ?? null,
       details,
       application_id: input.application_id,
+      interview_id: data.id,
     });
     res.status(201).json({ interview: data });
   } catch (e) { next(e); }
+});
+
+r.patch("/interviews/:id/contact", async (req, res, next) => {
+  try {
+    const { id } = z.object({ id: z.coerce.number().int().positive().safe() }).parse(req.params);
+    const { share_contact } = z.object({ share_contact: z.boolean() }).parse(req.body);
+    const employer = await myEmployer(req.user!.id);
+    const admin = supabaseAdmin();
+    const { data: row, error: lookupError } = await admin.from("interviews").select("application_id").eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!row) throw new HttpError(404, "interview_not_found");
+    await assertEmployerOwnsApplication(row.application_id, employer.id);
+    const { error } = await admin.from("interviews").update({ share_contact }).eq("id", id).eq("application_id", row.application_id);
+    if (error) throw error;
+    res.json({ ok: true });
+  } catch (error) { next(error); }
 });
 
 r.get("/recommended-candidates/:job_id", async (req, res, next) => {

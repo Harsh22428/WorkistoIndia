@@ -1,4 +1,4 @@
-# DigitalOcean App Platform spec — WorkistoIndia
+# DigitalOcean App Platform spec — Jobodaya
 # ----------------------------------------------------------------------------
 # Deploy:
 #   First time:  doctl apps create --spec .do/app.yaml
@@ -14,14 +14,14 @@
 #
 # NEVER commit real secret values to this file.
 # ----------------------------------------------------------------------------
-name: workistoindia
+name: jobodaya
 region: blr            # Bangalore — closest DO region to India
 
 services:
   # ---------------------------------------------------------------- WEB (Next.js)
   - name: web
     github:
-      repo: Harsh22428/WorkistoIndia
+      repo: Harsh22428/Jobodaya
       branch: main
       deploy_on_push: true
     source_dir: /
@@ -57,7 +57,7 @@ services:
   # --------------------------------------------------------------- API (Express)
   - name: api
     github:
-      repo: Harsh22428/WorkistoIndia
+      repo: Harsh22428/Jobodaya
       branch: main
       deploy_on_push: true
     source_dir: /
@@ -176,7 +176,7 @@ jobs:
   - name: db-migrate
     kind: PRE_DEPLOY
     github:
-      repo: Harsh22428/WorkistoIndia
+      repo: Harsh22428/Jobodaya
       branch: main
       deploy_on_push: true
     source_dir: /

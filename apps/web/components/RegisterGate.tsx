@@ -10,7 +10,7 @@ const VISITOR_KEY = "workisto_visitor_mode";
 
 // Legal & safety pages must be readable without an account — the register
 // form itself links to them (Terms checkbox, Safety "Learn more").
-const UNGATED_PATHS = ["/terms", "/privacy", "/refund", "/safety"];
+const UNGATED_PATHS = ["/terms", "/privacy", "/refund", "/safety", "/delete-account", "/mitra", "/contact"];
 
 // Gate for the public site: first-time visitors are asked whether they're
 // looking for a job or hiring, then land straight on the registration form
@@ -83,7 +83,7 @@ export function RegisterGate() {
         <div className="w-full max-w-md sm:max-w-2xl lg:max-w-4xl">
           <div className="mb-5 flex flex-col items-center text-center">
             <Logo size={44} priority />
-            <BrandName className="mt-3 font-display text-lg font-bold text-white">WorkistoIndia Staffing</BrandName>
+            <BrandName className="mt-3 font-display text-lg font-bold text-white">Jobodaya Staffing</BrandName>
             <p className="mt-1 text-sm text-white/70">
               {stage === "role" ? "Tell us who you are to get started." : "Create your free account to continue."}
             </p>

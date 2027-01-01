@@ -184,7 +184,7 @@ export function SiteFooter() {
             </Link>
             <p className="mt-3 max-w-sm text-sm text-ink-600">{t("tagline")}</p>
             <div className="mt-4 flex gap-2">
-              <a className="btn-icon btn-outline" aria-label="Email" href="mailto:support@workistoindia.com"><Icon.Mail /></a>
+              <a className="btn-icon btn-outline" aria-label="Email" href="mailto:support@jobodaya.com"><Icon.Mail /></a>
               <a className="btn-icon btn-outline" aria-label="Phone" href="tel:+91 9569865556"><Icon.Phone /></a>
               <a className="btn-icon btn-outline" aria-label="Website" href="#"><Icon.Globe /></a>
             </div>

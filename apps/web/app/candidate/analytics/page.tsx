@@ -23,8 +23,8 @@ export default function CandidateAnalytics() {
     ];
   }, [appRows]);
 
-  const appsOverTime = useMemo(() => bucketByDay(appRows.map((a: any) => a.applied_at ?? a.created_at)), [appRows]);
-  const viewsOverTime = useMemo(() => bucketByDay((views.data?.rows ?? []).map((v: any) => v.created_at)), [views.data]);
+  const appsOverTime = useMemo(() => bucketByDay(appRows.map((a: any) => a.applied_date)), [appRows]);
+  const viewsOverTime = useMemo(() => bucketByDay((views.data?.views ?? []).map((v: any) => v.created_at)), [views.data]);
 
   return (
     <div className="space-y-4">

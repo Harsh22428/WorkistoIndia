@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 
 type App = {
   id: number;
+  interviews?: { id: number; scheduled_at: string; attendance: "coming" | "not_coming" | null }[];
   candidate_id?: number;
   application_status?: string;
   users?: { id?: number; name?: string };
@@ -17,7 +18,7 @@ type App = {
 export default function Interviews() {
   const { data: jobs } = useQuery({ queryKey: ["emp-jobs-iv"], queryFn: () => api("/api/employer/jobs") });
   const [jobId, setJobId] = useState("");
-  const { data: appsData, isFetching: loadingApps } = useQuery({
+  const { data: appsData, isFetching: loadingApps, refetch, error: appsError } = useQuery({
     enabled: !!jobId,
     queryKey: ["iv-apps", jobId],
     queryFn: () => api(`/api/employer/applications/${jobId}`),
@@ -28,6 +29,10 @@ export default function Interviews() {
   const [mode, setMode] = useState("online");
   const [location, setLocation] = useState("");
   const [link, setLink] = useState("");
+  const [documents, setDocuments] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [shareContact, setShareContact] = useState(false);
+  const [lastShared, setLastShared] = useState<number | null>(null);
 
   const apps: App[] = appsData?.applications ?? [];
   const selectedApp = apps.find((a) => String(a.id) === appId);
@@ -35,18 +40,29 @@ export default function Interviews() {
 
   const schedule = useMutation({
     mutationFn: () =>
-      api("/api/employer/schedule-interview", {
+      api<{ interview: { id: number; share_contact: boolean } }>("/api/employer/schedule-interview", {
         method: "POST",
         body: JSON.stringify({
           application_id: Number(appId),
           candidate_id: Number(candidateId),
-          date,
+          date: `${date}+05:30`,
           mode,
           location: mode === "offline" ? location : "",
           link: mode === "online" ? link : "",
+          documents_to_bring: documents.split("\n").map((value) => value.trim()).filter(Boolean),
+          instructions,
+          share_contact: shareContact,
         }),
       }),
-    onSuccess: () => { setAppId(""); setDate(""); setLocation(""); setLink(""); },
+    onSuccess: ({ interview }) => {
+      void refetch();
+      setLastShared(interview.share_contact ? interview.id : null);
+      setAppId(""); setDate(""); setLocation(""); setLink(""); setDocuments(""); setInstructions(""); setShareContact(false);
+    },
+  });
+  const revokeContact = useMutation({
+    mutationFn: (id: number) => api(`/api/employer/interviews/${id}/contact`, { method: "PATCH", body: JSON.stringify({ share_contact: false }) }),
+    onSuccess: () => setLastShared(null),
   });
 
   const canSubmit = jobId && appId && candidateId && date && !schedule.isPending;
@@ -74,7 +90,7 @@ export default function Interviews() {
         </label>
 
         <label className="block">
-          <span className="label">Date &amp; time</span>
+          <span className="label">Date &amp; time (India time)</span>
           <input className="input" type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
 
@@ -100,6 +116,19 @@ export default function Interviews() {
           </label>
         )}
 
+        <label className="block">
+          <span className="label">Documents to bring</span>
+          <textarea className="textarea" rows={3} value={documents} onChange={(event) => setDocuments(event.target.value)} placeholder="One document per line" maxLength={1800} />
+        </label>
+        <label className="block">
+          <span className="label">Additional instructions</span>
+          <textarea className="textarea" rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)} maxLength={2000} />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={shareContact} onChange={(event) => setShareContact(event.target.checked)} />
+          Let this candidate call my registered mobile number
+        </label>
+
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={!canSubmit} loading={schedule.isPending} leftIcon={<Icon.Calendar size={16} />}>
             Schedule interview
@@ -107,7 +136,18 @@ export default function Interviews() {
           {schedule.isSuccess && <span className="text-sm text-success-600">✓ Scheduled & candidate notified</span>}
           {schedule.isError && <span className="text-sm text-danger-600">{apiErrorMessage(schedule.error)}</span>}
         </div>
+        {lastShared && <Button type="button" variant="outline" loading={revokeContact.isPending} onClick={() => revokeContact.mutate(lastShared)}>Stop sharing contact for this interview</Button>}
+        {revokeContact.isError && <span className="text-sm text-danger-600">{apiErrorMessage(revokeContact.error)}</span>}
       </form>
+      {jobId && <section aria-label="Interview attendance" className="mt-6 space-y-2">
+        <h2 className="font-semibold">Interview attendance</h2>
+        <Button type="button" variant="outline" loading={loadingApps} onClick={() => void refetch()}>Refresh responses</Button>
+        {appsError && <p role="alert">{apiErrorMessage(appsError)}</p>}
+        {!loadingApps && !appsError && !apps.some(a => a.interviews?.length) && <p>No interviews scheduled for this job.</p>}
+        {apps.flatMap(a => (a.interviews ?? []).map(i => <p key={i.id}>
+          {a.users?.name ?? `Applicant #${a.id}`} · {new Date(i.scheduled_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST · {i.attendance === "coming" ? "Coming" : i.attendance === "not_coming" ? "Not coming" : "Awaiting response"}
+        </p>))}
+      </section>}
     </Card>
   );
 }

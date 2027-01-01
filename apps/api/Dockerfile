@@ -48,6 +48,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Production node_modules (with workspace symlinks into packages/*) ...
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/api ./apps/api
+COPY --from=deps /app/packages/db ./packages/db
+COPY --from=deps /app/packages/shared ./packages/shared
 # ... plus only the workspaces the API actually runs — NOT apps/web source.
 COPY package.json ./
 COPY apps/api ./apps/api
