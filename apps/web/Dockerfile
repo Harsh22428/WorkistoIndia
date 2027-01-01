@@ -10,12 +10,13 @@ WORKDIR /app
 # Copy every workspace manifest so `npm ci` can resolve the lockfile.
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/db/package.json packages/db/package.json
 # The web image never runs puppeteer — don't download Chromium here.
 ENV PUPPETEER_SKIP_DOWNLOAD=true
-RUN npm ci
+RUN npm ci --workspace apps/web --workspace packages/shared --include-workspace-root
 
 # ── builder: compile the standalone Next.js server ──
 FROM node:20-slim AS builder

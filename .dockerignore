@@ -1,6 +1,10 @@
 # Keep the build context small and reproducible — let `npm ci` rebuild deps,
 # and never ship local secrets or build output into the image.
 **/node_modules
+**/google-services.json
+**/*.key
+**/*.pem
+**/.expo
 **/.next
 **/dist
 **/.turbo
