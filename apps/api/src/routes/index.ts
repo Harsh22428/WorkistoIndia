@@ -1,4 +1,5 @@
 import { Router } from "express";
+import personProfiles from "./personProfiles";
 import auth from "./auth";
 import candidate from "./candidate";
 import jobs from "./jobs";
@@ -14,9 +15,12 @@ import plans from "./plans";
 import leads from "./leads";
 import internal from "./internal";
 import webhook from "./webhook";
+import recruitment from "./recruitment";
+import mitra from "./mitra";
 
 const r = Router();
 r.use("/auth", auth);
+r.use("/person-profiles", personProfiles);
 r.use("/plans", plans);
 r.use("/leads", leads);
 r.use("/candidate", candidate);
@@ -31,5 +35,7 @@ r.use("/notifications", notifications);
 r.use("/partner", partner);
 r.use("/internal", internal);
 r.use("/webhook", webhook);
+r.use("/recruitment", recruitment);
+r.use("/mitra", mitra);
 
 export default r;

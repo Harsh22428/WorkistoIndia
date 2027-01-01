@@ -13,6 +13,9 @@ const NAV: NavItem[] = [
   { href: "/superadmin", label: "Overview", icon: <Icon.Sparkles size={16} />, group: "Monitor" },
   { href: "/superadmin/timeline", label: "Activity Timeline", icon: <Icon.Document size={16} />, group: "Monitor" },
   { href: "/superadmin/partners", label: "Partners (ARC)", icon: <Icon.Users size={16} />, group: "Oversight" },
+  { href: "/superadmin/candidate-deletions", label: "Candidate Deletions", icon: <Icon.Document size={16} />, group: "Oversight" },
+  { href: "/superadmin/recruitment-reports", label: "Conversation Reports", icon: <Icon.Document size={16} />, group: "Oversight" },
+  { href: "/superadmin/mitra", label: "Jobodaya Mitra", icon: <Icon.Wallet size={16} />, group: "Oversight" },
 ];
 
 export default function SuperadminLayout({ children }: { children: React.ReactNode }) {

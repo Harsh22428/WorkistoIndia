@@ -1,4 +1,4 @@
-# WorkistoIndia — Full-Stack Security Audit
+# Jobodaya — Full-Stack Security Audit
 
 **Date:** 2026-07-29
 **Branch audited:** `qa/smoke-test-fixes` @ `41f13af`

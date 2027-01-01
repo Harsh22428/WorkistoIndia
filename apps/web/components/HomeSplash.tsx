@@ -51,7 +51,7 @@ export function HomeSplash() {
     <div
       role="status"
       aria-live="polite"
-      aria-label="Loading WorkistoIndia"
+      aria-label="Loading Jobodaya"
       className="fixed inset-0 z-[100] grid place-items-center bg-white"
       style={{
         opacity: fading ? 0 : 1,
@@ -64,7 +64,7 @@ export function HomeSplash() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo.png"
-          alt="WorkistoIndia"
+          alt="Jobodaya"
           width={260}
           height={170}
           className="h-auto w-[220px] select-none animate-logo-pulse drop-shadow-[0_8px_24px_rgba(31,67,240,0.18)] md:w-[260px]"

@@ -1,6 +1,8 @@
 import puppeteer from "puppeteer";
+import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "../lib/supabase";
-import { resolveResumeUrl } from "../lib/storage";
+import { resolveResumeUrl, resumesBucket } from "../lib/storage";
+import { HttpError } from "../middleware/error";
 
 function esc(s: any): string {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c] as string));
@@ -150,29 +152,48 @@ ul{margin:4px 0;padding-left:18px}
 const TEMPLATES = { simple: SIMPLE, modern: MODERN, corporate: CORPORATE, ats: ATS };
 export type ResumeTemplate = keyof typeof TEMPLATES;
 
-export async function generateResumePdf(userId: number, template: ResumeTemplate = "simple") {
+export async function generateResumePdf(userId: number, template: ResumeTemplate = "simple", preview = false) {
   const admin = supabaseAdmin();
-  const { data: user } = await admin.from("users").select("name, email, mobile").eq("id", userId).single();
-  const { data: profile } = await admin.from("candidate_profiles").select("*").eq("user_id", userId).single();
+  const [account, candidate] = await Promise.all([
+    admin.from("users").select("name,email,mobile").eq("id", userId).single(),
+    admin.from("candidate_profiles").select("current_location,preferred_location,professional_summary,experience_years,skills,education,highest_qualification,expected_salary,referral_resume_unlocked").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (account.error || candidate.error) throw account.error ?? candidate.error;
+  const { data: user } = account;
+  const { data: profile } = candidate;
+  if (!profile) throw new HttpError(409, "profile_required");
+  if (!preview && !profile.referral_resume_unlocked) throw new HttpError(403, "resume_referral_reward_required");
   const render = TEMPLATES[template] ?? SIMPLE;
   const html = render({
     ...user,
     ...profile,
     location: profile?.current_location ?? profile?.preferred_location,
-    summary: profile?.summary ?? `Professional with ${profile?.experience_years ?? 0} years of experience.`,
+    summary: profile.professional_summary,
+    education: profile.highest_qualification || profile.education,
   });
 
   const browser = await puppeteer.launch({ args: ["--no-sandbox", "--disable-setuid-sandbox"] });
   try {
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "networkidle0" });
+    await page.setViewport({ width: 794, height: 1123 });
+    await page.setContent(html, { waitUntil: "domcontentloaded" });
+    if (preview) {
+      const height = Math.min(10000, await page.evaluate(() => Math.max(1123, document.documentElement.scrollHeight)));
+      const data = await page.screenshot({ type: "jpeg", quality: 84, encoding: "base64", captureBeyondViewport: true, clip: { x: 0, y: 0, width: 794, height } });
+      return { image: "data:image/jpeg;base64," + data, width: 794, height };
+    }
     const pdf = await page.pdf({ format: "A4", margin: { top: "20mm", bottom: "20mm", left: "15mm", right: "15mm" } });
-    const bucket = process.env.SUPABASE_STORAGE_BUCKET_RESUMES ?? "resumes";
-    const path = `${userId}/generated_${template}_${Date.now()}.pdf`;
-    await admin.storage.from(bucket).upload(path, pdf, { contentType: "application/pdf", upsert: true });
-    // Store the private storage path; serve a short-lived signed URL to the client.
-    await admin.from("resumes").insert({ user_id: userId, resume_file: path, resume_score: 85 });
-    return (await resolveResumeUrl(path)) ?? "";
+    const path = `${userId}/generated_${template}_${randomUUID()}.pdf`;
+    const bucket = admin.storage.from(resumesBucket());
+    const { error: uploadError } = await bucket.upload(path, pdf, { contentType: "application/pdf" });
+    if (uploadError) throw uploadError;
+    const url = await resolveResumeUrl(path);
+    const save = url && await admin.from("resumes").insert({ user_id: userId, resume_file: path, source: "generated" });
+    if (!save || save.error) {
+      await bucket.remove([path]);
+      throw (save && save.error) || new HttpError(502, "resume_link_unavailable");
+    }
+    return { url };
   } finally {
     await browser.close();
   }

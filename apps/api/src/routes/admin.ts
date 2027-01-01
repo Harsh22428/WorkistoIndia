@@ -7,7 +7,7 @@ import {
   QrRejectSchema,
 } from "@workisto/shared";
 import { HttpError } from "../middleware/error";
-import { refundEmployer } from "../services/entitlements";
+
 import { activateAfterPayment } from "../services/paymentActivation";
 import { resolvePaymentScreenshotUrl } from "../lib/storage";
 import { notifyWalkinAlert } from "../services/notifications";
@@ -16,6 +16,7 @@ import { loadCompletePartnerUserIds } from "../services/partnerKyc";
 
 const r = Router();
 r.use(authJwt, requireAdmin());
+const reportStatus = z.enum(["open", "reviewing", "resolved"]);
 
 // Semantic admin audit → unified activity_log (single source of truth for the
 // /superadmin console). Replaces the legacy admin_activity_log writes.
@@ -125,6 +126,30 @@ r.get("/jobs", async (_req, res, next) => {
     const { data } = await supabaseAdmin().from("jobs").select("*, employers(company_name)").order("created_at", { ascending: false }).limit(500);
     res.json({ jobs: data });
   } catch (e) { next(e); }
+});
+
+r.get("/job-reports", requireAdmin("super_admin", "moderator"), async (req, res, next) => {
+  try {
+    const { status } = z.object({ status: reportStatus.default("open") }).parse(req.query);
+    const { data, error } = await supabaseAdmin().from("candidate_job_reports")
+      .select("id, job_id, reason, details, status, created_at, jobs(job_title)")
+      .eq("status", status).order("created_at", { ascending: true }).order("id", { ascending: true }).limit(100);
+    if (error) throw error;
+    res.json({ reports: data });
+  } catch (error) { next(error); }
+});
+
+r.patch("/job-reports/:id", requireAdmin("super_admin", "moderator"), async (req, res, next) => {
+  try {
+    const { id } = z.object({ id: z.coerce.number().int().positive().safe() }).parse(req.params);
+    const { status } = z.object({ status: reportStatus }).parse(req.body);
+    const { data, error } = await supabaseAdmin().from("candidate_job_reports")
+      .update({ status, updated_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, "report_not_found");
+    await logAdmin(req.user!.id, "review_job_report", "job_report", id, { status });
+    res.json({ ok: true });
+  } catch (error) { next(error); }
 });
 
 r.get("/applications", async (_req, res, next) => {
@@ -395,7 +420,13 @@ r.post("/approve-job", async (req, res, next) => {
     const { job_id } = ApproveJobSchema.parse(req.body);
     const admin = supabaseAdmin();
     const { data: job } = await admin.from("jobs").select("job_type").eq("id", job_id).single();
-    await admin.from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id);
+    if (!job) throw new HttpError(404, "job_not_found");
+    const { error } = await admin.from("jobs").update({ status: "active", approved_at: new Date().toISOString() }).eq("id", job_id).eq("status", "pending_approval").select("id").single();
+    if (error) {
+      if (error.code === "PGRST116") throw new HttpError(409, "Job is no longer pending review.");
+      if (["active_job_limit_reached", "plan_expired"].includes(error.message)) throw new HttpError(409, error.message);
+      throw error;
+    }
     await logAdmin(req.user!.id, "approve_job", "job", job_id);
     // Fire-and-forget walk-in city fan-out (non-blocking)
     if (job?.job_type === "walk_in") {
@@ -405,36 +436,15 @@ r.post("/approve-job", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Rejecting a pending job refunds the job-post charge (quota slot or credits),
-// fulfilling the "refunded automatically if your post is rejected" promise.
-// Idempotent: the refund ledger row is keyed to the job so a double-reject
-// can't double-refund.
 r.post("/reject-job", async (req, res, next) => {
   try {
-    const { job_id } = ApproveJobSchema.parse(req.body);
-    const admin = supabaseAdmin();
-    const { data: job } = await admin.from("jobs").select("id, employer_id, status").eq("id", job_id).single();
-    if (!job) throw new HttpError(404, "job_not_found");
-
-    await admin.from("jobs").update({ status: "closed" }).eq("id", job_id);
-
-    // Find the original charge for this job and refund symmetrically, once.
-    const { data: charge } = await admin
-      .from("employer_credit_ledger")
-      .select("id, reason, delta")
-      .eq("ref_id", job_id)
-      .in("reason", ["job_post", "job_post_quota"])
-      .maybeSingle();
-    const { data: alreadyRefunded } = await admin
-      .from("employer_credit_ledger")
-      .select("id").eq("ref_id", job_id).in("reason", ["job_post_refund", "job_post_refund_quota"]).maybeSingle();
-
-    if (charge && !alreadyRefunded) {
-      const source = charge.reason === "job_post_quota" ? "quota" : "credit";
-      await refundEmployer(admin, job.employer_id, "job_post", source);
-    }
+    const { job_id, reason } = ApproveJobSchema.extend({ reason: z.string().trim().min(1).max(1000) }).parse(req.body);
+    const { error } = await supabaseAdmin().from("jobs").update({ status: "closed", rejection_reason: reason })
+      .eq("id", job_id).eq("status", "pending_approval").select("id").single();
+    if (error?.code === "PGRST116") throw new HttpError(409, "Job is no longer pending review.");
+    if (error) throw error;
     await logAdmin(req.user!.id, "reject_job", "job", job_id);
-    res.json({ ok: true, refunded: !!charge && !alreadyRefunded });
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 

@@ -31,6 +31,15 @@ export const APPLICATION_STATUSES = [
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
+export const JOINING_URGENCIES = ["immediate", "within_week", "within_month", "flexible"] as const;
+export type JoiningUrgency = (typeof JOINING_URGENCIES)[number];
+export const joiningLabels: Record<JoiningUrgency, { en: string; hi: string }> = {
+  immediate: { en: "Immediate", hi: "तुरंत" },
+  within_week: { en: "Within a week", hi: "एक सप्ताह में" },
+  within_month: { en: "Within a month", hi: "एक महीने में" },
+  flexible: { en: "Flexible", hi: "सुविधानुसार" },
+};
+
 export const JOB_TYPES = [
   "full_time",
   "part_time",
@@ -48,7 +57,7 @@ export const WORK_MODES = ["onsite", "wfh", "hybrid"] as const;
 export type WorkMode = (typeof WORK_MODES)[number];
 
 // Salary entered per-month by default; existing pre-0021 rows are 'yearly'.
-export const SALARY_PERIODS = ["monthly", "yearly"] as const;
+export const SALARY_PERIODS = ["monthly", "yearly", "daily"] as const;
 export type SalaryPeriod = (typeof SALARY_PERIODS)[number];
 
 // Who the job targets on the experience axis.

@@ -27,11 +27,12 @@ r.use(verifyHmac);
 // Fired on UPDATE to applications.application_status.
 r.post("/application-status", async (req, res, next) => {
   try {
-    const { application_id, new_status } = z.object({
+    const { application_id, new_status, event_at } = z.object({
       application_id: z.number().int(),
       new_status: z.string(),
+      event_at: z.string().datetime({ offset: true }).optional(),
     }).parse(req.body);
-    await notifyApplicationStatus(application_id, new_status);
+    await notifyApplicationStatus(application_id, new_status, {}, event_at);
     res.json({ ok: true });
   } catch (e) { next(e); }
 });

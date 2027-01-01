@@ -30,9 +30,9 @@ const SERVICES = [
     cta: { label: "Discuss your hiring need", href: "/contact" },
   },
   {
-    id: "why-choose-workistoindia",
+    id: "why-choose-jobodaya",
     icon: <Icon.ShieldCheck />,
-    title: "Why choose WorkistoIndia",
+    title: "Why choose Jobodaya",
     body: "Experienced recruiters, verified candidate databases, faster hiring, quality screening, and long-term partnership support.",
     points: ["Experienced team", "Cost-effective hiring", "End-to-end support", "Quality screening"],
     cta: { label: "Start hiring", href: "/register?role=employer" },
@@ -48,7 +48,7 @@ const SERVICES = [
 ];
 
 const FUTURE_TALENT = [
-  { title: "WorkistoIndia staffing vacancies", body: "Candidates can submit profiles for future internal openings." },
+  { title: "Jobodaya staffing vacancies", body: "Candidates can submit profiles for future internal openings." },
   { title: "Other company vacancies", body: "Talent pool submissions for client-company opportunities." },
 ];
 
@@ -69,7 +69,7 @@ export default function Services() {
               Recruitment services designed to map every hiring need
             </h1>
             <p className="mt-4 text-base text-ink-600 md:text-lg">
-              WorkistoIndia Staffing organizes hiring into clear services for employers, partners, and future talent submissions. The goal is faster hiring, better fit, and less confusion.
+              Jobodaya Staffing organizes hiring into clear services for employers, partners, and future talent submissions. The goal is faster hiring, better fit, and less confusion.
             </p>
             <div className="mt-6 flex flex-wrap gap-2">
               <Button href="#permanent-hiring" variant="primary">Explore services</Button>
@@ -105,7 +105,7 @@ export default function Services() {
 
       <Section className="!pt-0" eyebrow="Current openings" title="Internal hiring status">
         <div className="rounded-3xl border border-ink-100 bg-ink-50 p-6 md:p-8">
-          <div className="font-display text-lg font-semibold text-ink-900">Currently, WorkistoIndia Staffing has no internal hiring requirements.</div>
+          <div className="font-display text-lg font-semibold text-ink-900">Currently, Jobodaya Staffing has no internal hiring requirements.</div>
           <p className="mt-2 max-w-2xl text-sm text-ink-600">This section is ready to display vacancies in the future without changing the page structure.</p>
         </div>
       </Section>
