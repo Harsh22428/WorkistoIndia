@@ -9,13 +9,14 @@ FROM node:20-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY packages/shared/package.json packages/shared/package.json
 COPY packages/db/package.json packages/db/package.json
 # Don't pull puppeteer's bundled Chromium — we install system Chromium below.
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 # --omit=dev: no devDependencies. tsx/dotenv are prod deps, so start:prod works.
-RUN npm ci --omit=dev \
+RUN npm ci --omit=dev --workspace apps/api --workspace packages/shared --workspace packages/db \
  && rm -rf apps/web/node_modules \
  && npm cache clean --force
 

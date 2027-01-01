@@ -15,6 +15,7 @@ Full-stack job portal — candidates, employers, partners, admin. AI-powered mat
 apps/
   web/           Next.js frontend (all screens)
   api/           Express backend (REST + cron + queues)
+  mobile/        React Native candidate app (Expo Go on Android)
 packages/
   db/            Supabase SQL migrations + seed
   shared/        zod schemas, TS types, enums
@@ -36,6 +37,26 @@ npm run dev
 
 ## Roles
 `candidate`, `employer`, `admin`, `registration_partner`, `bd_partner`
+
+## Mobile app on Windows
+
+Use VS Code, Node.js and Expo Go for SDK 58 on a physical Android phone. Android Studio and Java are not required.
+
+```powershell
+npm.cmd ci
+npm.cmd run mobile:setup
+```
+
+Fill in `apps/mobile/.env.local` with the API origin, Supabase URL and public key, and website origin. Setup keeps an existing environment file unchanged. Then run:
+
+```powershell
+npm.cmd run mobile:check
+npm.cmd run mobile
+```
+
+Scan the terminal QR code with Expo Go on the same Wi-Fi. Use `npm.cmd run mobile -- --clear` after dependency or environment changes, or `npm.cmd run mobile:tunnel` if Metro cannot be reached over Wi-Fi. For public deployment connection checks, run `npm.cmd run mobile:check -- --network`.
+
+See [the mobile setup guide](apps/mobile/README.md) for configuration, troubleshooting and optional native builds.
 
 ## Scripts
 | Script | Purpose |
